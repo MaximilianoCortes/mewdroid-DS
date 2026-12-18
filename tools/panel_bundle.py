@@ -79,12 +79,14 @@ def idioma(assets, out, lang, col):
     capas = json.load(open(os.path.join(assets, 'obj_capas.json')))
     o = os.path.join(assets, 'out')
 
-    # --- habilidades: id → [nombre, descripción, icono, maná, emblema, elementos]
+    # --- habilidades: id → [nombre, descripción, icono, maná, emblema, elementos, clase] (clase: la de su collar o
+    #     «Colorless» para las universales; el panel pinta cada carta de ese color)
     abdir = glob.glob(os.path.join(o, 'abil', '*', 'sprites')) or glob.glob(os.path.join(o, 'abil', '*'))
     HAB, iconos = {}, set()
     for k, v in hab.items():
         if v.get('nombre') or v.get('desc'):
-            HAB[k] = [v.get('nombre') or '', v.get('desc') or '', v.get('icono'), v.get('mana'), v.get('tipo') or '', v.get('elementos') or []]
+            HAB[k] = [v.get('nombre') or '', v.get('desc') or '', v.get('icono'), v.get('mana'), v.get('tipo') or '', v.get('elementos') or [],
+                      v.get('clase') or '']
             if v.get('icono'):
                 iconos.add(v['icono'])
     for i in iconos:

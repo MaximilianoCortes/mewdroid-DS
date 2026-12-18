@@ -231,12 +231,14 @@ static void unit_json(jbuf *b, uint64_t u, int full)
          * (vtable 0x140f8aac8, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
          * (la pone a 0 la función 0x14077b2b0). El panel la sigue: así se entera de B, Esc o de elegir arriba.
          * "sel": "no" nada · "mov" moverse · "bas" ataque básico · "h0".."h7" hueco · "?" otra cosa.
-         * Ojo: la comida y los objetos que se usan en uno mismo no pasan por aquí: la primera pulsación de su tecla los
-         * deja «preparados» (se ilumina el retrato) con "sel" en "no", y la segunda los usa. Ese estado no está en
-         * PlayerBrain (+0x3d8, +0x350 y +0x2c8 siguen a 0, comprobado en la Thor el 18-dic). */
+         * Lo que se usa en uno mismo (comida, «Hacerse el muerto»…) no pasa por aquí: la primera pulsación de su tecla lo
+         * deja «preparado» (se ilumina el retrato) con "sel" en "no", y la segunda lo usa. Ese estado es
+         * PlayerBrain+0x3f8 (1 = preparado): "prep". Sacado comparando volcados con y sin algo preparado (18-dic). */
         uint64_t br = rd_q(u + 0x68), vt = 0;
         if (br && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == PB_VT && rd_q(br + 0x38) == u) {
             uint64_t s = rd_q(br + 0x3d8);
+            int prep = 0; rd_i(br + 0x3f8, &prep);
+            jb(b, ",\"prep\":%d", prep == 1);
             if (!s) jb(b, ",\"sel\":\"no\"");
             else if (s == rd_q(u + 0xd0)) jb(b, ",\"sel\":\"mov\"");
             else if (s == rd_q(u + 0xd8)) jb(b, ",\"sel\":\"bas\"");

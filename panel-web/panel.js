@@ -31,7 +31,7 @@ function habilidad(h, tecla) {
   if (!h || !h.id) return null;
   const d = HAB[h.id] || [bonito(h.id), "", null, null];
   return { id: h.id, nombre: d[0] || bonito(h.id), desc: d[1] || "", ic: d[2] ? `img/ab/${d[2]}.png` : null, emb: d[4], el: d[5] || [],
-           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla };
+           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla, cl: CLASES[d[6]] ? d[6] : "" };
 }
 // g: el gato que lo lleva. Varios objetos pueden usar la misma habilidad (las hierbas gateras): se busca el suyo
 function objeto(h, tecla, g) {
@@ -91,7 +91,7 @@ const inicial = n => (n.trim()[0] || "?").toUpperCase();
 
 // ----- estado -----
 let vivo = null, turnos = -1, nombres = {}, ultimoNombre = null, nombreHora = 0, uPendiente = null;
-let ronda = [], prevista = null, elegida = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
+let ronda = [], prevista = null, elegida = -1, armada = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
 let resumen = { remates: {}, usadas: {} }, quienJuega = null, manaAntes = -1;
 
 function emparejar() {
@@ -155,7 +155,7 @@ function linea(l) {
   if (l.startsWith("Trigger Ability")) {
     const id = l.split(" ")[2] || "";
     if (id !== "DefaultMove" && quienJuega) resumen.usadas[quienJuega] = (resumen.usadas[quienJuega] || 0) + 1;
-    if (elegida >= 0) { elegida = -1; pintarMano(); }
+    if (elegida >= 0) { elegida = armada = -1; pintarMano(); }
     return;
   }
   if (l.startsWith("character died:")) {
@@ -175,7 +175,7 @@ const esPropio = n => propios.has(n);
 
 function nuevoCombate() {
   cargada = enMapa = true;
-  nombres = {}; ronda = []; prevista = null; elegida = -1; resumen = { remates: {}, usadas: {} }; enCombate = true;
+  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {} }; enCombate = true;
   turnosCombate = 0; clearTimeout(finPendiente); finPendiente = null; evento = null;
   if (panel.classList.contains("resumiendo")) fuera();   // mientras carga, sigue el equipo a la vista: las cartas salen con el primer turno
 }
@@ -187,7 +187,7 @@ function nuevoTurnoDe(u) {
   // orden de turnos: cuando alguien repite, empieza otra ronda y la anterior sirve de previsión
   if (ronda.includes(u)) { prevista = ronda; ronda = []; }
   ronda.push(u);
-  elegida = -1; manaAntes = -1;
+  elegida = armada = -1; manaAntes = -1;
   const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME";
   pintar();
   const r = mio ? $("#mano") : $("#enemigoF");   // se reparten las cartas / cae el retrato del enemigo
@@ -198,7 +198,7 @@ function nuevoTurnoDe(u) {
 // Sin turno nuevo: solo cambian números (maná, vida, escudo, costes).
 function refrescar() {
   const a = vivo.ahora;
-  if (a.clave === "PLAYER_CAT_NAME" && manaAntes !== a.mana[0]) { if (manaAntes >= 0 && a.mana[0] < manaAntes) elegida = -1; manaAntes = a.mana[0]; pintar(); return; }
+  if (a.clave === "PLAYER_CAT_NAME" && manaAntes !== a.mana[0]) { if (manaAntes >= 0 && a.mana[0] < manaAntes) elegida = armada = -1; manaAntes = a.mana[0]; pintar(); return; }
   if (panel.classList.contains("enemigo")) { barra("#vidaR", a.vida); pintarOrden(); refrescarTropa(); } else if (!panel.classList.contains("leyendo")) pintar();
 }
 
@@ -263,6 +263,8 @@ function mezcla(a, p, b) {
   const A = h(a), B = h(b);
   return "#" + A.map((v, i) => Math.round(v * p + B[i] * (1 - p)).toString(16).padStart(2, "0")).join("");
 }
+// el color de la clase de una habilidad: las de otro collar (por un «Alma de…») con el suyo y las universales en gris
+const colorCarta = c => c && c.cl && !c.esObj ? estilo(claseDe(c.cl)) + ";" : "";
 function estilo(cl) { const d = document.createElement("i"); tema(d, cl.color, cl.fila); return d.getAttribute("style").replace(/"/g, "'"); }
 
 // ----- el cartón recortado a mano de cada botón: tinta gorda, canto de color y el brillo blanco de arriba -----
@@ -377,6 +379,14 @@ const caroPara = (c, mana) => !c.esObj && c.mana !== "X" && c.mana > mana;
 const manoDe = g => [...g.cartas, ...g.objs];
 
 // tocar = elegir (arriba se apunta) · mantener = leerlo entero
+// Al levantar el dedo sobre una carta, el panel cambia de vista y el navegador manda después un «clic» al botón que
+// haya quedado debajo (p. ej. tocar la bolsa elegía el «Tiro en arco»). Estos botones solo responden si el dedo se
+// apoyó en ellos.
+function alToque(b, fn) {
+  let apoyado = false;
+  b.addEventListener("pointerdown", () => { apoyado = true; });
+  b.addEventListener("click", e => { if (!apoyado) return; apoyado = false; fn(e); });
+}
 function tocable(b, c, i, caro) {
   b.setAttribute("aria-label", `${c.esObj ? c.tipo + ": " : ""}${c.nombre}`);
   let t = null, leyendo = false;
@@ -397,7 +407,7 @@ let manoVista = "";
 function pintarMano() {
   const g = ficha; if (!g || !g.cartas) return;
   // se llama varias veces por segundo: si nada ha cambiado no se toca, o se perderían las pulsaciones a medias
-  const visto = [g.nombre, g.mana, elegida, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos)].join("|") + (document.fonts.status === "loaded");
+  const visto = [g.nombre, g.mana, elegida, armada, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos)].join("|") + (document.fonts.status === "loaded");
   if (visto === manoVista) return;
   manoVista = visto;
   const mana = g.mana[0], lista = manoDe(g), sel = lista[elegida];
@@ -412,7 +422,7 @@ function pintarMano() {
   ataques.forEach((c, i) => {
     const [x, y, w, h] = SITIOS[ataques.length][i], caro = caroPara(c, mana), b = document.createElement("button");
     b.className = "ataque" + (w > 1000 ? h > 400 ? " enorme" : " ancho" : h > 400 ? " alto" : "") + (caro ? " sin-mana" : "");
-    b.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;--i:${i}` + (caro ? ";--c:#342d2d;--c-sombra:#171314" : "");
+    b.style.cssText = `${colorCarta(c)}left:${x}px;top:${y}px;width:${w}px;height:${h}px;--i:${i}` + (caro ? ";--c:#342d2d;--c-sombra:#171314" : "");
     b.innerHTML = `${base(w, h, i + 3)}${MARCO(c)}${EMBLEMA(c)}<span class="txt"><b class="nom">${c.nombre}</b><span class="desc">${textoJuego(c.desc)}</span></span>
       ${c.el.length ? `<span class="elems gris">${c.el.map(e => dibujo("elem-" + e)).join("")}</span>` : ""}${COSTE(c)}`;
     tocable(b, c, lista.indexOf(c), caro); m.append(b);
@@ -426,7 +436,7 @@ function pintarMano() {
   if (basico) {
     const b = document.createElement("button"), largo = !g.objs.length, ancho = largo ? 540 : g.objs.length > 1 ? 222 : 244;
     b.className = "basico" + (largo ? " largo" : "");
-    b.style.flexBasis = ancho + "px";
+    b.style.cssText = colorCarta(basico); b.style.flexBasis = ancho + "px";
     b.innerHTML = `${base(ancho, 280, 11, largo ? "" : "corona")}${MARCO(basico)}${EMBLEMA(basico)}<b class="nom">${basico.nombre.replace(/\//g, "/<wbr>")}</b><span class="desc">${textoJuego(basico.desc)}</span>`;
     tocable(b, basico, lista.indexOf(basico), false); bolsa.append(b);
     const n = b.querySelector(".nom"); encajar(n, largo ? 42 : 30, 15, largo ? 2 : 0);
@@ -448,17 +458,33 @@ function revisarLuego() {
   clearTimeout(revision);
   revision = setTimeout(() => { if (vivo && vivo.ahora) { seguirJuego(vivo.ahora); pintarMano(); } }, ESPERA_JUEGO + 60);
 }
-// La comida y los objetos que se usan en uno mismo no se eligen: la primera pulsación los deja «preparados» (sin casillas
-// y sin "sel") y la segunda los usa, como al pulsar dos veces su tecla. Si medio segundo después el juego no tiene nada
-// elegido, se pulsa otra vez. Un objeto que hay que apuntar sí queda elegido y no se toca.
+// Lo que se usa en uno mismo (comida, «Hacerse el muerto», «Barrera creciente»…) no se elige: la primera pulsación lo
+// deja «preparado» (se ilumina el retrato; el juego lo dice con "prep") y la segunda lo usa, como al pulsar dos veces su
+// tecla. Medio segundo después: si está preparado, un objeto se usa ya (pulsando otra vez) y un ataque se queda «armado»
+// y el panel pide confirmarlo con «Usar», porque un toque sin querer podría, p. ej., tumbar al gato. Si no hay nada
+// elegido ni preparado, el juego no lo ha aceptado (p. ej. «Aplastarrocas» sin roca cerca): se avisa y se vuelve.
+// Lo que hay que apuntar sí queda elegido y no se toca.
 function elegir(c, i) {
-  tecla(c.tecla); elegida = i; elegidaHora = Date.now(); pintarMano(); revisarLuego();
-  if (!c.esObj) return;
+  tecla(c.tecla); elegida = i; armada = -1; elegidaHora = Date.now(); pintarMano(); revisarLuego();
   const turno = turnos;
-  setTimeout(() => { const s = vivo && vivo.ahora && vivo.ahora.sel; if (s === "no" && turnos === turno) tecla(c.tecla); }, 450);
+  setTimeout(() => {
+    const a = vivo && vivo.ahora;
+    if (!a || a.sel !== "no" || turnos !== turno || elegida !== i) return;
+    const prep = a.prep === undefined ? true : a.prep;   // libmain.so sin "prep": como antes
+    if (!prep) { vibrar([10, 40, 10]); elegida = -1; pintarMano(); }
+    else if (c.esObj) tecla(c.tecla);
+    else { armada = i; pintarMano(); }
+  }, 450);
+}
+function usarArmada() {
+  const c = ficha && manoDe(ficha)[armada];
+  vibrar(14); if (c) tecla(c.tecla);
+  elegida = armada = -1; elegidaHora = Date.now(); pintarMano(); revisarLuego();
 }
 function seguirJuego(a) {
   if (!a || a.sel === undefined || a.clave !== "PLAYER_CAT_NAME" || Date.now() - elegidaHora < ESPERA_JUEGO) return;
+  if (armada >= 0 && a.sel === "no" && a.prep !== false) { elegida = armada; return; }   // preparada: no cuenta como elegida
+  armada = -1;
   const i = ficha && ficha.cartas ? manoDe(ficha).findIndex(c => c.src === a.sel) : -1;   // «no», «mov» o «?» = nada
   if (i !== elegida) elegida = i;
 }
@@ -466,20 +492,25 @@ function seguirJuego(a) {
 function soltarCarta() {
   vibrar(8);
   const s = vivo && vivo.ahora && vivo.ahora.sel;
-  if (s !== "no" || Date.now() - elegidaHora < ESPERA_JUEGO) tecla("ESC");
-  elegida = -1; elegidaHora = Date.now(); pintarMano(); revisarLuego();
+  // Esc con algo «preparado» también abre la pausa: «Mover» lo sustituye (y eso sí es una selección) y Esc la quita
+  if (armada >= 0) { tecla("1"); setTimeout(() => tecla("ESC"), 220); }
+  else if (s !== "no" || Date.now() - elegidaHora < ESPERA_JUEGO) tecla("ESC");
+  elegida = armada = -1; elegidaHora = Date.now(); pintarMano(); revisarLuego();
 }
 function pintarMira(c, lista, mana) {
+  const armado = armada >= 0 && lista[armada] === c;
   const otras = lista.map((x, i) => [x, i]).filter(([x]) => x !== c);
-  $("#mira").innerHTML = `<div class="carton">${base(1216, 560, 5)}${MARCO(c)}${c.esObj ? USOS(c) : EMBLEMA(c)}<b class="nom">${c.nombre}</b><div class="desc">${textoJuego(c.desc)}</div>${c.esObj ? `<span class="coste">${c.tipo}</span>` : COSTE(c)}
-      <div class="arriba-flecha gris">${dibujo("tipo-buff")}${T`Elige dónde en la pantalla de arriba`}</div></div>
+  $("#mira").innerHTML = `<div class="carton" style="${colorCarta(c)}">${base(1216, 560, 5)}${MARCO(c)}${c.esObj ? USOS(c) : EMBLEMA(c)}<b class="nom">${c.nombre}</b><div class="desc">${textoJuego(c.desc)}</div>${c.esObj ? `<span class="coste">${c.tipo}</span>` : COSTE(c)}
+      <div class="arriba-flecha gris">${dibujo("tipo-buff")}${armado ? T`Va sobre este gato: toca «Usar» para confirmar` : T`Elige dónde en la pantalla de arriba`}</div></div>
     <div class="otras">${otras.map(([x, i]) => `<button class="otra${caroPara(x, mana) ? " sin-mana" : ""}" data-i="${i}" aria-label="${esc(x.nombre)}">${x.ic ? `<img src="${x.ic}" alt="">` : `<span class="ini">${inicial(x.nombre)}</span>`}</button>`).join("")}</div>
-    <button class="cancelar" id="cancelar">${base(1216, 122, 9, "tira")}<span>${T`Cancelar`}</span></button>`;
+    ${armado ? `<button class="cancelar usar" id="usar">${base(796, 122, 12, "tira")}<span>${T`Usar`}</span></button><button class="cancelar corto" id="cancelar">${base(404, 122, 9, "tira")}<span>${T`Cancelar`}</span></button>`
+      : `<button class="cancelar" id="cancelar">${base(1216, 122, 9, "tira")}<span>${T`Cancelar`}</span></button>`}`;
   const n = $("#mira .nom"), d = $("#mira .desc"); let t = parseFloat(getComputedStyle(d).fontSize); encajar(n, 70, 44, 2);
   const y = 62 + n.offsetHeight; d.style.top = y + "px";
   while (y + d.offsetHeight > 462 && t > 24) d.style.fontSize = --t + "px";
-  $("#cancelar").onclick = soltarCarta;
-  $("#mira").querySelectorAll(".otra").forEach(b => b.onclick = () => { const i = +b.dataset.i; if (caroPara(lista[i], mana)) { vibrar([10, 40, 10]); return; } vibrar(12); elegir(lista[i], i); });
+  alToque($("#cancelar"), soltarCarta);
+  if (armado) alToque($("#usar"), usarArmada);
+  $("#mira").querySelectorAll(".otra").forEach(b => alToque(b, () => { const i = +b.dataset.i; if (caroPara(lista[i], mana)) { vibrar([10, 40, 10]); return; } vibrar(12); elegir(lista[i], i); }));
 }
 
 // ----- hoja -----
@@ -618,7 +649,7 @@ const cajaAhora = e => {
   if (!!e.casa !== casaViva) { despertar(); cerrar(); }   // la casa acaba de cargarse (o de cerrarse): que se vea, sin fichas de la escena anterior
   if (e.casa && !casaViva) {
     enMapa = false;
-    if (enCombate) { enCombate = false; elegida = -1; clearTimeout(finPendiente); finPendiente = null; cerrar(); fuera(); }   // derrota o huida: de vuelta en casa
+    if (enCombate) { enCombate = false; elegida = armada = -1; clearTimeout(finPendiente); finPendiente = null; cerrar(); fuera(); }   // derrota o huida: de vuelta en casa
   }
   if (e.casa) preparando = []; else if (casaViva && enCaja.size) preparando = [...enCaja];
   casaViva = !!e.casa; if (casaViva) { cargada = true; evento = null; }
@@ -736,7 +767,7 @@ function modelo(g, r) {
     else if (g.hp >= 0) vida = [g.hp, g.hp];
   }
   return { ...m, nombre: g ? g.n : r.nombre, cl: claseDe(r && r.clase ? r.clase : g.cl), st, base, g,
-    vida, sala: !r && g && g.hab ? SALA[g.hab] || bonito(g.hab) : "", caido: !!(r && r.vida && r.vida[0] <= 0),
+    vida, sala: !r && g && g.hab ? SALA[g.hab] || bonito(g.hab) : "", caido: !!(vida && vida[0] <= 0),   // con la vida de ahora: la del combate anterior (en el que cayó) ya no vale
     // jubilado: ya ha ido de aventura y no puede volver a salir · jubiladísimo: ya ha defendido la casa y no lucha más
     les: g && g.les && LES[g.les] ? LES[g.les] : null,
     nv: g && g.nv ? g.nv : null,
@@ -1183,7 +1214,7 @@ $("#listo").onclick = cerrarAjustes;
 $("#uExaminar").onclick = () => { vibrar(10); mew.toggles(MEW.examinar(), $("#uTactica").classList.contains("on")); };
 $("#uTactica").onclick = () => { vibrar(10); mew.toggles($("#uExaminar").classList.contains("on"), MEW.tactica()); };
 $("#mover").onclick = () => { vibrar(12); tecla("1"); };
-$("#fin").onclick = e => { vibrar(20); tecla("F5"); elegida = -1; const b = e.currentTarget; b.classList.add("va"); setTimeout(() => b.classList.remove("va"), 700); };
+$("#fin").onclick = e => { vibrar(20); tecla("F5"); elegida = armada = -1; const b = e.currentTarget; b.classList.add("va"); setTimeout(() => b.classList.remove("va"), 700); };
 document.querySelectorAll("[data-pz]").forEach(e => e.innerHTML = dibujo(e.dataset.pz));
 
 // textos fijos de index.html

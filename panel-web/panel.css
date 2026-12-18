@@ -181,6 +181,9 @@ canvas.gato.ya { opacity: 1; }
 .cancelar { position: absolute; left: 12px; right: 12px; bottom: 22px; height: 122px; color: #000; font-size: 60px; transition: transform .08s; }
 .cancelar .base { position: absolute; inset: 0; overflow: visible; --c: #cfcac7; --c-sombra: #6b6362; }
 .cancelar span { position: relative; } .cancelar:active { transform: scale(.975) translateY(5px); }
+/* preparado (va sobre el propio gato): «Usar» con el color de la clase y «Cancelar» corto al lado */
+.cancelar.usar { right: auto; width: 796px; color: var(--sobre); } .cancelar.usar .base { --c: inherit; --c-sombra: inherit; }
+.cancelar.corto { left: auto; width: 404px; font-size: 48px; }
 .otras { position: absolute; left: 12px; right: 12px; bottom: 160px; height: 108px; display: flex; gap: 14px; align-items: center; justify-content: center; }
 .otra { position: relative; width: 106px; height: 106px; background: #000; padding: 6px; transition: transform .08s; }
 .otra img { width: 100%; height: 100%; object-fit: contain; display: block; background: var(--papel); } .otra .ini { display: grid; place-items: center; width: 100%; height: 100%; background: var(--papel); color: #000; font-size: 60px; }

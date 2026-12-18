@@ -5,6 +5,11 @@
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).
 - The panel follows the ability the game has selected (read from `PlayerBrain`), so cancelling with B or Esc, or picking an ability on the top screen, shows below too. Cancel no longer sends Esc when nothing is selected (that opened the pause menu). Items use the key of their type (weapon 2, trinket/food 3); self-use items get the second press the game needs.
 - Items show how many uses they have left (ability +0x38, read live), with a tag like the game's.
+- Self-cast abilities (Play Dead, Burgeoning Barrier…) ask for confirmation: the first press arms them (read from `PlayerBrain+0x3f8`) and the panel shows Use / Cancel; Cancel disarms them without opening the pause menu. An ability the game refuses (no target in range) returns to the cards.
+- Buttons in the aim view only react if the finger went down on them: the click that follows a tap on a card no longer picks the button that appears under it.
+- Each ability card takes the colour of its class (collarless ones in grey, borrowed ones in their own class colour).
+- On the adventure view, a cat is shown as fallen only if its current health is 0, not because it fell in the previous fight.
+- `tools/save_lab.py`: copies a save and edits it for tests (item uses, ability slots).
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).
