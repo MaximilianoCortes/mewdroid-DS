@@ -32,3 +32,4 @@ tools/local.env
 *.jks
 *.keystore
 preview/
+__pycache__/
