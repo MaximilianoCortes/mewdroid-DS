@@ -252,10 +252,11 @@ final class MewSave {
         // la casa: «jubiladísimo», ya no lucha) y, 12 bytes después de esa lista, un byte que pasa de 0 a 1 al salir
         // de aventura («jubilado»: ya no puede volver a salir). Visto en las copias de la partida, ver docs/second-screen.md.
         int t = pos.get(pos.size() - 1)[0] + 8 + pos.get(pos.size() - 1)[1];
-        int jub = -1, def = -1;
+        // Justo tras esa lista, la etapa (0 → 1 → 2 con los días): a los viejos (2) el juego les pinta canas y arrugas.
+        int jub = -1, def = -1, etapa = 0;
         if (t + 36 <= x.length) {
             long n = b.getLong(t + 28);
-            if (n >= 0 && n <= 64 && t + 36 + n + 13 <= x.length) { def = (int) n; jub = x[t + 36 + (int) n + 12] & 0xFF; }
+            if (n >= 0 && n <= 64 && t + 36 + n + 13 <= x.length) { def = (int) n; jub = x[t + 36 + (int) n + 12] & 0xFF; etapa = b.getInt(t + 36 + (int) n); }
         }
         // Tras DefaultMove: 5 activas + 4 (mejoras) y 4 casillas de pasivas/trastornos, cada una seguida de un u32
         // con su nivel (2 = mejorada); luego el equipo (5 casillas) hasta la clase, que es la última cadena.
@@ -284,8 +285,17 @@ final class MewSave {
         String les = null;
         if (dm >= 1) { String t0 = strs.get(dm - 1); if (t0.matches("[a-z]{3,10}") && !t0.equals("none")) les = t0; }
         JSONObject g = new JSONObject();
-        JSONArray mut = partes(x, b, strs, pos, dm);
-        if (mut.length() > 0) g.put("mut", mut);
+        int ip = piezas(b, strs, pos, dm);
+        if (ip > 0) {
+            JSONArray mut = partes(b, ip), dib = new JSONArray();
+            if (mut.length() > 0) g.put("mut", mut);
+            // para dibujarlo: textura, fila de palette.png del pelaje y la de su clase (−1 sin clase), y las 14 piezas
+            // con la textura de cada una, en el orden de PARTES
+            for (int i = 0; i < 3; i++) dib.put(b.getInt(ip - 12 + 4 * i));
+            for (int i = 0; i < 14; i++) dib.put(b.getInt(ip + 20 * i)).put(b.getInt(ip + 20 * i + 4));
+            if (etapa == 2) dib.put(b.getInt(ip + 280)).put(b.getInt(ip + 284));   // sus canas y sus arrugas (1 a 10)
+            g.put("dib", dib);
+        }
         g.put("n", name);
         g.put("pas", pas);
         g.put("obj", obj);
@@ -295,6 +305,8 @@ final class MewSave {
         // día en que nació: 12 bytes tras la clase. El juego lo trata como gatito (no puede ir de aventura)
         // mientras día actual − nacimiento ≤ 1 (L_0001400D3130)
         if (t + 16 <= x.length) g.put("nac", b.getInt(t + 12));
+        // y 8 bytes después, el día en que murió (−1 = vive): su cuerpo sigue en casa hasta que lo quitas
+        if (t + 24 <= x.length && b.getInt(t + 20) > 0) g.put("mue", b.getInt(t + 20));
         // nivel: u32 justo tras la clase (Opera O 2, Shak 1, Halowee 1, como en el mapa del juego)
         if (t + 4 <= x.length) { int nv = b.getInt(t); if (nv >= 1 && nv <= 99) g.put("nv", nv); }
         g.put("jub", jub);
@@ -315,8 +327,8 @@ final class MewSave {
     private static final String[] PARTES = { "body", "head", "tail", "legs", "legs", "legs", "legs",
             "eyes", "eyes", "eyebrows", "eyebrows", "ears", "ears", "mouth" };
 
-    private static JSONArray partes(byte[] x, ByteBuffer b, List<String> strs, List<int[]> pos, int hasta) {
-        JSONArray out = new JSONArray();
+    /** Dónde empieza la lista de piezas, o −1. */
+    private static int piezas(ByteBuffer b, List<String> strs, List<int[]> pos, int hasta) {
         for (int j = 0; j < hasta && j < strs.size(); j++) {
             int p = pos.get(j)[0];
             if (p > 0x400) break;
@@ -327,14 +339,18 @@ final class MewSave {
                 int q = o + 20 * k, id = b.getInt(q);
                 ok = id >= -10 && id < 5000 && ent(b, q + 4, 5000) && ent(b, q + 8, 5000) && ent(b, q + 12, 100) && ent(b, q + 16, 100);
             }
-            if (!ok) continue;
-            java.util.LinkedHashSet<String> v = new java.util.LinkedHashSet<>();
-            int tx = b.getInt(o - 12);
-            if (tx >= 300) v.add("texture:" + tx);
-            for (int k = 0; k < 14; k++) { int id = b.getInt(o + 20 * k); if (id >= 300 || id < 0) v.add(PARTES[k] + ":" + id); }
-            for (String s : v) out.put(s);
-            break;
+            if (ok) return o;
         }
+        return -1;
+    }
+
+    private static JSONArray partes(ByteBuffer b, int o) {
+        java.util.LinkedHashSet<String> v = new java.util.LinkedHashSet<>();
+        int tx = b.getInt(o - 12);
+        if (tx >= 300) v.add("texture:" + tx);
+        for (int k = 0; k < 14; k++) { int id = b.getInt(o + 20 * k); if (id >= 300 || id < 0) v.add(PARTES[k] + ":" + id); }
+        JSONArray out = new JSONArray();
+        for (String s : v) out.put(s);
         return out;
     }
 

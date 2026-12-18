@@ -46,6 +46,8 @@ def main():
             'habilidad': v.get('ability'), 'consumible': v.get('consumable') == 'true',
             'usos': v.get('durability'), 'rareza': v.get('rarity'),
         }
+        if isinstance(v.get('aux'), str):   # «Obtiene {aux} de maná»: cada objeto tiene su cifra
+            objetos[k]['desc'] = objetos[k]['desc'].replace('{aux}', v['aux'])
 
     # --- enemigos (y jefes): nombre, descripción, vida, habilidades, retrato
     enemigos = {}
@@ -63,7 +65,7 @@ def main():
             'vida': props.get('health'), 'mueve': props.get('movement'), 'bando': props.get('faction'),
             'ataque': ab.get('attack'), 'hechizos': [h for h in hechizos if isinstance(h, str)],
             'retrato': (mc + 'Portrait') if mc and (mc + 'Portrait') in retratos else None,
-            'archivo': v['_file'],
+            'archivo': v['_file'], 'gato': g.get('custom_cat_data') if g.get('movieclip') == '_CAT' else None,
         }
 
     # --- pasivas de gato

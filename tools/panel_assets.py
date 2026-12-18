@@ -16,11 +16,12 @@ WORK = os.path.join(ROOT, 'work', 'panel-assets')
 OUT = os.path.join(WORK, 'out')
 FFDEC_URL = 'https://github.com/jindrapetrik/jpexs-decompiler/releases/download/version26.6.0/ffdec_26.6.0.zip'
 FFDEC_SHA = '91ca988d223ba111e0c73b70b2c4929e1d042083cae9c5be13bf605c5f5c2615'
-SWFS = ('ability_icons', 'catparts', 'portraits', 'ui', 'map', 'fonts')
+SWFS = ('ability_icons', 'catparts', '2d_catanis', 'portraits', 'ui', 'map', 'fonts')
 CLASES = ('Colorless', 'Jester', 'Butcher', 'Monk', 'Tinkerer', 'Druid', 'Psychic', 'Necromancer', 'Cleric', 'Thief',
           'Tank', 'Hunter', 'Mage', 'Fighter')
 CASA = ('evolution', 'health', 'poop', 'heart', 'stimulation', 'comfort', 'appeal', 'female', 'neutral', 'male')
 STATS = ('str', 'dex', 'con', 'int', 'spd', 'cha', 'lck')
+PAPEL = (1, 112, 151, 193, 840, 867, 1167, 2973, 3629, 3634, 3725, 3868)      # ui.swf: paper, tape and ribbons
 LOGO = 2580      # ui.swf: the title logo has no symbol name
 
 
@@ -148,7 +149,7 @@ def main():
     os.makedirs(OUT)
 
     print('== game files', flush=True)
-    for sub in [f'swfs/{s}.swf' for s in SWFS] + ['data/']:
+    for sub in [f'swfs/{s}.swf' for s in SWFS] + ['data/', 'textures/palette.png']:
         subprocess.run([sys.executable, os.path.join(HERE, 'gpak.py'), 'extract', gpak, WORK, sub], check=True)
     swf = {s: Swf(os.path.join(WORK, 'swfs', s + '.swf')) for s in SWFS}
     ui, cat, por, abi = swf['ui'], swf['catparts'], swf['portraits'], swf['ability_icons']
@@ -173,12 +174,13 @@ def main():
         ('objetos-limpios', 'catparts', dibujos, both, '-zoom', '2'),
         ('estados', 'ui', set(estados.values()), both, '-zoom', '2'),
         ('retratos', 'portraits', set(retratos.values()), png, '-zoom', '2'),
-        ('abil', 'ability_icons', [abi.id('AbilityIcon')], png, '-zoom', '2'),
-        ('ui', 'ui', icon(CLASES) + [ui.id('ManaIcon'), ui.id('HealthIcon'), ui.id('UI_Meat')], png, '-zoom', '2'),
+        ('abil', 'ability_icons', [abi.id('AbilityIcon')], png, '-zoom', '4'),
+        ('ui', 'ui', icon(CLASES) + [ui.id('ManaIcon'), ui.id('HealthIcon')], png, '-zoom', '2'),
         ('stats', 'ui', icon(STATS), png, '-zoom', '3'),
         ('ui-extra', 'ui', icon(CASA + ('retired',)), png, '-zoom', '4'),
         ('map', 'map', [swf['map'].id('CoinZoomer'), swf['map'].id('FoodZoomer')], png, '-zoom', '2'),
         ('titulo', 'ui', [LOGO], 'sprite:svg', '-select', '1'),
+        ('papel', 'ui', PAPEL, 'image:png'),
         ('letras', 'fonts', range(1, 9), 'font:ttf'),
     ]
     with cf.ThreadPoolExecutor(int(os.environ.get('FFDEC_JOBS', '2'))) as ex:
@@ -191,7 +193,6 @@ def main():
     shutil.copy(one('letras/1_TikaFont_*.ttf'), os.path.join(fijos, 'TikaFont.ttf'))
     shutil.copy(one('ui/*_HealthIcon/1.png'), os.path.join(fijos, 'img', 'vida.png'))
     shutil.copy(one('ui/*_ManaIcon/1.png'), os.path.join(fijos, 'img', 'mana.png'))
-    Image.open(one('ui/*_UI_Meat/1.png')).convert('RGBA').resize((1240, 1080), Image.LANCZOS).save(os.path.join(fijos, 'img', 'borde-carne.png'))
     for k in STATS:
         shutil.copy(one(f'stats/*_FontIcon_{k}/1.png'), os.path.join(fijos, 'img', f'st-{k}.png'))
     shutil.move(os.path.dirname(one('ui-extra/*_FontIcon_retired/1.png')), os.path.join(OUT, 'ui'))

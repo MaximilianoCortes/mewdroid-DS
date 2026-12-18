@@ -1,8 +1,9 @@
 # Second-screen companion panel
 
-On devices with two displays (developed and tested on an AYN Thor) the game keeps the main screen and the other one shows
-a touch panel: cards with their cost, turn order, health and mana during your turn; the cats at home, rooms and team
-suggestions; the map team and what each event option can do. Devices with a single screen are not affected: nothing is
+On devices with two displays (developed and tested on an AYN Thor) the game keeps the main screen and the other one becomes
+a touch screen in the style of the game: large attack plates, turn order, health and mana during your turn; your team's live
+health during the enemy's; the cats at home, which you can drag into the adventure box; the map team and what each event
+option can do. The look is described in [`panel-web/DESIGN.md`](../panel-web/DESIGN.md). Devices with a single screen are not affected: nothing is
 shown and no setting changes.
 
 **Experimental.** The panel follows the game's language: Spanish if the game is in Spanish, English for every other language.
@@ -38,7 +39,7 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `MewPanel.java` | `Presentation` with a WebView; four times a second passes combat log lines and live data to the page, and sends key presses back |
 | `MewSave.java` | Reads a **copy** of the save, read-only, whenever it changes (cats, rooms, family, adventure team) |
 | `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `ingles.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
-| `tools/panel_assets.py` | Takes art and text out of `resources.gpak` (JPEXS FFDec) and builds the package with `panel_tablas.py`, `panel_habilidades.py`, `eventos.py`, `stat_mods.py` and `panel_bundle.py` |
+| `tools/panel_assets.py` | Takes art and text out of `resources.gpak` (JPEXS FFDec) and builds the package with `panel_tablas.py`, `panel_habilidades.py`, `panel_art.py` (cat parts, poses, paper and signs), `eventos.py`, `stat_mods.py` and `panel_bundle.py` |
 
 ### Game structures (build 1.1.21239)
 `glaiel::Character`, vtable `0x140f12b58`, one every `0xEE0` bytes:
@@ -59,8 +60,10 @@ Functions hooked: `140952760` (game log line), `14010A9B0` (turn begins), `1401F
 
 ## Also in this branch (all AOT devices)
 - **End-of-night crash guard** (`tools/mew_box_patch.py`): the adventure box can pick up a cat that is not in a scene yet and
-  play a sound on it, which read a null pointer. The cat now goes in without the sound and `runtime.log` gets a `[nulo]`
-  line. Found from one crash dump; not reproduced since.
+  play a sound on it, which read a null pointer. The cat now goes in without the sound and `runtime.log` gets a `[nulo]` line.
+- **Box requests expire** (`android_main.c`): on days without an adventure box, a request from the panel used to wait and was
+  served the next morning while the cats were still being placed, which could close the game (`dispatch to unknown guest
+  address`). It now expires in under a second, and the box and the cat must have been on screen for 20 frames.
 - **One window only** (`sdl_bridge.c`): when the game recreates its window to show a warning it gets the same window and context
   back; Android allows only one, and the game used to close.
 - **Window size cache** (`sdl_bridge.c`): `SDL_GetWindowSizeInPixels` took 18.6 % of the game thread in the house. On the

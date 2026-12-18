@@ -130,6 +130,24 @@ def main():
         s = re.sub(r'&nbsp;', ' ', s)
         return s
 
+    # emblema del marco, como en el juego: el que diga la habilidad o, si no dice nada, el de su plantilla
+    emblema = {'movement': 'move teleport swap leave return jump_move', 'spawn': 'spawn', 'buff': 'self_buff multihit_self_buff',
+               'melee': 'melee_attack melee_spell dash_attack trample_dash jump_attack tile_targeted_melee_attack',
+               'ranged': 'ranged_attack lobbed_attack throw_attack straightshot_attack laser', 'magic': 'spell', 'debuff': 'targeted_status'}
+    emblema = {t: e for e, ts in emblema.items() for t in ts.split()}
+    otros = {'attack': 'melee', 'move': 'movement'}
+
+    def elementos(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k in ('elements', 'element'):
+                    yield from ([x] if isinstance(x, str) else [e for e in x if isinstance(e, str)])
+                else:
+                    yield from elementos(x)
+        elif isinstance(v, list):
+            for x in v:
+                yield from elementos(x)
+
     out = {}
     for name in raw:
         a = resolved(name)
@@ -145,7 +163,8 @@ def main():
             'desc': text(meta.get('desc')),
             'mana': cost.get('mana'),
             'clase': meta.get('class'),
-            'tipo': meta.get('type_icon') or a.get('type_icon'),
+            'tipo': (lambda t: otros.get(t, t))(meta.get('type_icon') or a.get('type_icon') or emblema.get(a.get('template'))),
+            'elementos': list(dict.fromkeys(e.lower() for e in elementos(a)))[:3],
             'icono': icon,
             'archivo': a.get('_file'),
         }

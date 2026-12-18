@@ -77,6 +77,23 @@ SIN_TEXTO = {'ChangeTileUnderCharacterAtStart': ('El suelo cambia bajo el gato',
              'AbilityOnBattleStart': ('Usa una habilidad al empezar', 'Uses an ability at the start')}
 
 
+def pulir(g, b):
+    """Retoques a los textos de una opción: «Inteligencia aumentada -3» -> «−3 Inteligencia», y fuera lo raro que ya es seguro."""
+    for rama in (g, b):
+        for lista in (rama or {}).values():
+            for e in lista:
+                if re.search(r'(?:aumentad[oa]|Up) -\d', e[1]):
+                    e[0] = 'm'
+                e[1] = re.sub(r'(\w+) (?:aumentad[oa]|Up) -(\d+)', r'−\2 \1', e[1])
+                e[1] = re.sub(r'(\w+) (?:aumentad[oa]|Up) (\d+)', r'+\2 \1', e[1])
+                e[1] = re.sub(r'(?<![\w–-])-(\d)', r'−\1', e[1])
+        if rama and rama.get('r') and rama.get('c'):
+            seguro = [x for _, x in rama['c']]
+            rama['r'] = [e for e in rama['r'] if e[1] not in seguro]
+            if not rama['r']:
+                del rama['r']
+
+
 def rango(v):
     if isinstance(v, list):
         v = [x for x in v if not isinstance(x, list)]
@@ -108,9 +125,12 @@ class Resumen:
                 if len(partes) == 1:
                     r += partes[0]
                 elif partes:
+                    textos = list(dict.fromkeys(', '.join(x for _, x in p[:2]) for p in partes))   # sin repetir la misma
+                    if len(textos) == 1:
+                        r += partes[0]; continue
                     tonos = {t for p in partes for t, _ in p}
                     tono = 'b' if tonos == {'b'} else 'm' if tonos == {'m'} else 'n'
-                    r.append([tono, t_('Una de: ', 'One of: ') + ' / '.join(', '.join(t for _, t in p[:2]) for p in partes[:4])])
+                    r.append([tono, t_('Una de: ', 'One of: ') + ' / '.join(textos[:4])])
             elif k in ('party_heal', 'heal', 'self_heal'):
                 r.append(['b', t_('Cura al equipo', 'Heals the team') if v == '100%' and k == 'party_heal' else t_(f'Cura {v}', f'Heal {v}') + todos(k == 'party_heal')])
             elif k == 'full_heal':
@@ -254,6 +274,7 @@ def eventos(assets, loc, estado, objeto=None, lang='es'):
                 if st in STAT:
                     d['st'] = st
                 g, b = R.rama(get(op, 'good')), R.rama(get(op, 'bad'))
+                pulir(g, b)
                 if g and (g.get('c') or g.get('r')):
                     d['g'] = g
                 if b and (b.get('c') or b.get('r')) and st in STAT:

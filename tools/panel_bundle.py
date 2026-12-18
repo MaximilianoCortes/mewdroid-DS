@@ -15,6 +15,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 
+def sin_marco(de, a):
+    """Ability picture without the black frame the game draws around it (the panel draws its own)."""
+    from PIL import Image
+    im = Image.open(de).convert('RGBA'); w, h = im.size
+    im.crop((round(w * .0735), round(h * .173), round(w * .9195), round(h * .936))).save(a, optimize=True)
+
+
 def main():
     assets = sys.argv[1]
     prev = os.path.join(assets, 'fijos')   # letra, vida, maná, borde y características
@@ -23,18 +30,45 @@ def main():
 
     if os.path.isdir(out):
         shutil.rmtree(out)
-    for d in ('img/ab', 'img/obj', 'img/ret', 'img/est', 'img/clase', 'img/casa'):
+    for d in ('img/ab', 'img/obj', 'img/ret', 'img/est', 'img/clase', 'img/casa', 'img/papel'):
         os.makedirs(os.path.join(out, d))
-    for f in ('index.html', 'panel.js', 'ingles.js', 'terreno.svg'):
+    for f in ('index.html', 'panel.css', 'panel.js', 'gatos.js', 'ingles.js', 'terreno.svg'):
         shutil.copy(os.path.join(ROOT, 'panel-web', f), out)
     shutil.copy(os.path.join(prev, 'TikaFont.ttf'), out)
     for f in glob.glob(os.path.join(prev, 'img', '*.png')):
         n = os.path.basename(f)
-        if n in ('vida.png', 'mana.png', 'borde-carne.png') or n.startswith('st-'):
+        if n in ('vida.png', 'mana.png') or n.startswith('st-'):
             shutil.copy(f, os.path.join(out, 'img', n))
 
+    papeles(assets, os.path.join(out, 'img', 'papel'))
+    from panel_art import main as arte
+    arte(assets, out)
     for lang, col in (('es', 'sp'), ('en', 'en')):
         idioma(assets, out, lang, col)
+
+
+# papeles, cintas y celo del juego (imágenes de ui.swf): id → nombre
+PAPEL = {1: 'hoja', 112: 'ficha', 151: 'celo', 867: 'celo2', 193: 'nota', 1167: 'cinta', 2973: 'tira', 3629: 'hoja-ancha',
+         3634: 'cajas', 3725: 'noche', 3868: 'mancha', 840: 'pata'}
+
+
+def papeles(assets, dst):
+    from PIL import Image
+    for i, n in PAPEL.items():
+        im = Image.open(os.path.join(assets, 'out', 'papel', f'{i}.png')).convert('RGBA')
+        if n == 'cajas':                  # la fila de cajas del inventario: la del medio, abierta
+            a = im.getchannel('A').load()
+            lleno = [any(a[x, y] for y in range(0, im.height, 3)) for x in range(im.width)]
+            tramos, ini = [], None
+            for x, v in enumerate(lleno + [False]):
+                if v and ini is None:
+                    ini = x
+                elif not v and ini is not None:
+                    tramos.append((ini, x)); ini = None
+            ini, fin = tramos[len(tramos) // 2]
+            im, n = im.crop((ini, 0, fin, im.height)), 'caja'
+            im = im.crop(im.getbbox())
+        im.save(os.path.join(dst, n + '.webp'), quality=88, method=6)
 
 
 def idioma(assets, out, lang, col):
@@ -45,19 +79,19 @@ def idioma(assets, out, lang, col):
     capas = json.load(open(os.path.join(assets, 'obj_capas.json')))
     o = os.path.join(assets, 'out')
 
-    # --- habilidades: id → [nombre, descripción, icono, maná]
+    # --- habilidades: id → [nombre, descripción, icono, maná, emblema, elementos]
     abdir = glob.glob(os.path.join(o, 'abil', '*', 'sprites')) or glob.glob(os.path.join(o, 'abil', '*'))
     HAB, iconos = {}, set()
     for k, v in hab.items():
         if v.get('nombre') or v.get('desc'):
-            HAB[k] = [v.get('nombre') or '', v.get('desc') or '', v.get('icono'), v.get('mana')]
+            HAB[k] = [v.get('nombre') or '', v.get('desc') or '', v.get('icono'), v.get('mana'), v.get('tipo') or '', v.get('elementos') or []]
             if v.get('icono'):
                 iconos.add(v['icono'])
     for i in iconos:
         for d in abdir:
             f = os.path.join(d, f'{i}.png')
             if os.path.isfile(f):
-                shutil.copy(f, os.path.join(out, 'img', 'ab', f'{i}.png'))
+                sin_marco(f, os.path.join(out, 'img', 'ab', f'{i}.png'))
                 break
 
     # --- objetos: habilidad wp_X → ficha (si varios usan la misma, gana el que se llama X)
@@ -97,7 +131,7 @@ def idioma(assets, out, lang, col):
             g = dibujo_objeto(v.get('tipo'), v.get('fotograma'))
             if g:
                 shutil.copy(g, f)
-        OBJK[k] = [v['nombre'], v.get('desc') or '', v.get('tipo'), os.path.isfile(f)]
+        OBJK[k] = [v['nombre'], v.get('desc') or '', v.get('tipo'), os.path.isfile(f), v.get('fotograma'), v.get('habilidad'), v.get('rareza')]
     pas = J('pasivas.json')
     PAS = {k: [v['nombre'], v.get('desc') or '', v.get('clase')] for k, v in pas.items() if v.get('nombre')}
 
@@ -109,6 +143,22 @@ def idioma(assets, out, lang, col):
             if isinstance(g, dict) and isinstance(g.get('name'), str):
                 claves.setdefault(g['name'], k)
     retdir = {re.sub(r'^DefineSprite_\d+_', '', os.path.basename(d)): d for d in glob.glob(os.path.join(o, 'retratos', '*'))}
+    # enemigos que son gatos: no traen retrato, el juego los monta con las piezas de custom_cats.gon (y el panel también)
+    raros = parse(open(os.path.join(assets, 'data', 'custom_cats.gon'), encoding='utf-8-sig').read())
+    num = lambda v, d=None: int(v) if str(v).lstrip('-').isdigit() else d
+
+    def piezas(nombre):
+        c = raros.get(nombre) if isinstance(nombre, str) else None
+        if not isinstance(c, dict) or num(c.get('default_frame')) is None or num(c.get('palette')) is None:
+            return None
+        base, tex = num(c['default_frame']), num(c.get('texture'), 1)
+        cara = num(c.get('default_face'), base)
+        dib = [tex, num(c['palette']), -1]
+        for p in ('body', 'head', 'tail', 'leg1', 'leg2', 'arm1', 'arm2'):
+            dib += [num(c.get(p), base), tex]
+        for p in ('lefteye', 'righteye', 'lefteyebrow', 'righteyebrow', 'leftear', 'rightear', 'mouth'):
+            dib += [num(c.get(p), base if 'ear' in p else cara), tex if 'ear' in p else 0]
+        return dib
     ENE = {}
     for clave, k in claves.items():
         v = ene.get(k)
@@ -122,6 +172,9 @@ def idioma(assets, out, lang, col):
         ENE[clave] = {'n': v['nombre'], 'd': v.get('desc') or '', 'ret': ret,
                       'ab': [a for a in [v.get('ataque')] + (v.get('hechizos') or []) if a],
                       'b': v.get('bando') or 'enemies'}
+        dib = None if ret else piezas(v.get('gato'))
+        if dib:
+            ENE[clave]['dib'] = dib
 
     # --- clases: nombre oficial en español, color de su collar (sprite ClassCollar de ui.swf) y su icono
     loc = {}
@@ -133,13 +186,22 @@ def idioma(assets, out, lang, col):
                'Thief': '#FFFBB5', 'Monk': '#787878', 'Butcher': '#AC4457', 'Druid': '#5B4237', 'Tinkerer': '#97DFCB',
                'Necromancer': '#3E3A3D', 'Psychic': '#645379', 'Jester': '#FFFAFF', 'Colorless': '#909090'}
     icono_clase = {'Medic': 'Cleric'}
+    # fila de palette.png con la que el juego tiñe a cada clase (y su menú, si lleva otra)
+    filas = {}
+    for f in glob.glob(os.path.join(assets, 'data', 'classes', '*.gon')):
+        for c, v in parse(open(f, encoding='utf-8-sig').read()).items():
+            g = v.get('graphics') if isinstance(v, dict) else None
+            if isinstance(g, dict):
+                n = g.get('hud_palette') or g.get('palette')
+                if isinstance(n, str) and n.isdigit():
+                    filas[c] = int(n)
     CLASES = {}
     for c, tinte in colores.items():
         nombre = loc.get(f'CAT_CLASS_{c.upper()}_NAME') or c
         d = glob.glob(os.path.join(o, 'ui', f'DefineSprite_*_FontIcon_{icono_clase.get(c, c)}'))
         if d and os.path.isfile(os.path.join(d[0], '1.png')):
             shutil.copy(os.path.join(d[0], '1.png'), os.path.join(out, 'img', 'clase', f'{c}.png'))
-        CLASES[c] = [nombre, tinte]
+        CLASES[c] = [nombre, tinte, filas.get(c)]
     # clases añadidas por mods (work/mods/<mod>/): nombre del csv del mod, color e icono de su carpeta panel/
     MODS = os.environ.get('MEW_MODS', os.path.join(os.path.dirname(__file__), '..', 'work', 'mods'))
     for mod in sorted(glob.glob(os.path.join(MODS, '*'))):
@@ -158,7 +220,7 @@ def idioma(assets, out, lang, col):
                     continue
                 meta = get(v, 'meta')
                 clave = get(meta, 'name') if isinstance(meta, list) else None
-                CLASES[c] = [loc.get(clave or '', c), (extra.get(c) or {}).get('color', '#909090')]
+                CLASES[c] = [loc.get(clave or '', c), (extra.get(c) or {}).get('color', '#909090'), None]
                 ic = os.path.join(mod, 'panel', f'{c}.png')
                 if os.path.isfile(ic):
                     shutil.copy(ic, os.path.join(out, 'img', 'clase', f'{c}.png'))

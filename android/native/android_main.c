@@ -278,15 +278,23 @@ void mew_turn_hook(uint64_t unit)
  * mew_box_take/mew_box_done: desde la actualización de la caja (hilo del juego) sirven la petición del panel.
  * El panel pide con nativeCaja(id) y lee nativeCajaEstado(): resultado y quién está en la caja. */
 #define HC_MAX 96
-static struct { uint64_t id, ptr, visto, cont; } g_hc[HC_MAX];   /* cont: su habitación (contenedor fuera de la caja) */
+static struct { uint64_t id, ptr, visto, cont, desde; } g_hc[HC_MAX];   /* cont: su habitación (contenedor fuera de la caja) */
 static volatile uint64_t g_sala;            /* una habitación cualquiera, para gatos que solo se han visto en la caja */
 static volatile int g_caja_op = 1;          /* 1 meter en la caja · 2 sacar de la caja */
 static int g_nhc;
 static volatile uint64_t g_hc_tick;          /* sube mientras hay gatos de casa en pantalla (casa cargada) */
 static volatile uint64_t g_box_frame, g_box_ptr, g_box_visto;
 static volatile int64_t g_caja_id = -1;     /* gato pedido, -1 = nada */
-static volatile int g_caja_res = 0;         /* 0 nada · 1 dentro · 2 el juego no lo deja · 3 no está en casa · 4 pendiente */
+static volatile int g_caja_res = 0;         /* 0 nada · 1 dentro · 2 el juego no lo deja · 3 no está en casa · 4 pendiente · 5 no hay caja */
 static volatile int64_t g_caja_res_id = -1;
+/* Una petición solo vale en el momento. El 18-dic se quedó una esperando (esa tarde no había caja, al volver de una
+ * aventura) y se cumplió a la mañana siguiente, en pleno cambio de noche a día, con un gato a medio colocar: el juego
+ * se cerraba («dispatch to unknown guest address», L_00014004A300). Por eso caduca, y además la caja y el gato tienen
+ * que llevar un rato en pantalla. */
+#define ASENTADO 20                          /* fotogramas seguidos */
+static volatile uint64_t g_caja_ms, g_box_ms, g_box_desde;
+static int hay_caja(void) { return g_box_ms && vol_now_ms() - g_box_ms < 500; }
+static int caja_caducada(void) { return vol_now_ms() - g_caja_ms > (hay_caja() ? 2500 : 700); }
 
 /* nombre de la clase C++ de un objeto (RTTI de MSVC), para el registro */
 static const char *rtti(uint64_t o)
@@ -314,11 +322,13 @@ void mew_housecat_hook(uint64_t hc)
     }
     int libre = -1;
     for (int i = 0; i < g_nhc; i++) {
-        if (g_hc[i].id == id) { g_hc[i].ptr = hc; g_hc[i].visto = g_box_frame; if (cont) g_hc[i].cont = cont; return; }
+        if (g_hc[i].id == id) {
+            if (g_hc[i].ptr != hc || g_hc[i].visto + 2 < g_box_frame) g_hc[i].desde = g_box_frame;   /* otro objeto, o no se veía */
+            g_hc[i].ptr = hc; g_hc[i].visto = g_box_frame; if (cont) g_hc[i].cont = cont; return; }
         if (libre < 0 && g_box_frame > g_hc[i].visto + 120) libre = i;   /* hueco de un gato que ya no se ve */
     }
     if (libre < 0) { if (g_nhc >= HC_MAX) return; libre = g_nhc++; }
-    g_hc[libre].id = id; g_hc[libre].ptr = hc; g_hc[libre].visto = g_box_frame; g_hc[libre].cont = cont;
+    g_hc[libre].id = id; g_hc[libre].ptr = hc; g_hc[libre].visto = g_box_frame; g_hc[libre].cont = cont; g_hc[libre].desde = g_box_frame;
 }
 
 /* dest: dónde meterlo (la caja, o su habitación si se saca) */
@@ -327,7 +337,8 @@ int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
     g_box_frame++;
     uint64_t b = box & 0x00FFFFFFFFFFFFFFull;
     if (!*(uint8_t *)(uintptr_t)(b + 0xf0)) return 0;               /* caja apagada: no es la de aventura */
-    g_box_ptr = b; g_box_visto = g_box_frame;
+    if (g_box_ptr != b || g_box_visto + 2 < g_box_frame || !hay_caja()) g_box_desde = g_box_frame;
+    g_box_ptr = b; g_box_visto = g_box_frame; g_box_ms = vol_now_ms();
     if ((g_box_frame & 63) == 0) {                                   /* para probar por adb: setprop debug.mew.caja ID */
         static char ant[PROP_VALUE_MAX];
         static int leida;
@@ -338,11 +349,15 @@ int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
         else if (v[0] && strcmp(v, ant)) {
             strcpy(ant, v);
             long long x = strtoll(v, NULL, 10);
-            if (x) { g_caja_op = x < 0 ? 2 : 1; g_caja_id = x < 0 ? -x : x; g_caja_res = 4; }
+            if (x) { g_caja_op = x < 0 ? 2 : 1; g_caja_ms = vol_now_ms(); g_caja_id = x < 0 ? -x : x; g_caja_res = 4; }
         }
     }
     int64_t id = g_caja_id;
     if (id < 0) return 0;
+    if (caja_caducada()) { g_caja_id = -1; g_caja_res_id = id; g_caja_res = 5; return 0; }
+    if (g_saliendo || g_box_desde + ASENTADO > g_box_frame) return 0;                  /* la caja acaba de aparecer */
+    for (int i = 0; i < g_nhc; i++)
+        if (g_hc[i].id == (uint64_t)id && g_hc[i].visto + 2 >= g_box_frame && g_hc[i].desde + ASENTADO > g_box_frame) return 0;
     g_caja_id = -1; g_caja_res_id = id;
     for (int i = 0; i < g_nhc; i++)
         if (g_hc[i].id == (uint64_t)id && g_hc[i].visto + 2 >= g_box_frame) {
@@ -375,7 +390,7 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCaja(JNIEnv *e, jcl
     (void)e; (void)c;
     g_caja_op = id < 0 ? 2 : 1;                 /* negativo = sacar de la caja */
     if (id < 0) id = -id;
-    g_caja_res = 4; g_caja_res_id = id; g_caja_id = id;
+    g_caja_res = 4; g_caja_res_id = id; g_caja_ms = vol_now_ms(); g_caja_id = id;
 }
 
 /* Protecciones contra punteros nulos del juego (tools/mew_box_patch.py): la función fn recibió un objeto vacío y,
@@ -433,9 +448,10 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEn
     if (!casa && pausa) casa = casa_ant;
     pausa_ant = g_pausa_tick; casa_ant = casa;
     if (g_saliendo) casa = casa_ant = 0;
+    if (g_caja_id >= 0 && caja_caducada()) { g_caja_res_id = g_caja_id; g_caja_id = -1; g_caja_res = 5; }   /* nadie la ha atendido */
     if (casa) g_ev_obj = 0;   /* el último evento de la aventura anterior ya no cuenta */
     char out[384], ev[96] = "";
-    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,", casa ? "true" : "false", pausa ? "true" : "false", (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id);
+    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"hay\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,", casa ? "true" : "false", hay_caja() ? "true" : "false", pausa ? "true" : "false", (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id);
     if (g_ev_n && ev_nombre(ev, sizeof ev)) {
         n += snprintf(out + n, sizeof out - n, "\"ev\":\"%s\",\"evn\":%llu,", ev, (unsigned long long)g_ev_n);
         /* el gato que hace el evento: el evento guarda una copia de sus datos; su número de gato está en +0xd78
