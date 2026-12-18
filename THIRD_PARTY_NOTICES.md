@@ -26,6 +26,12 @@
 
 The full license texts ship with each fetched source tree in `third_party/`.
 
+## Fetched only for the optional second-screen panel (`tools/panel_assets.py`), never linked or shipped
+
+| Component | Version | License |
+|---|---|---|
+| [JPEXS Free Flash Decompiler](https://github.com/jindrapetrik/jpexs-decompiler) (exports the art on your PC) | 26.6.0 | GPL-3.0 |
+
 ## Not included
 
 Mewgenics (© Glaiel Games / Edmund McMillen and Tyler Glaiel): neither its executable code, nor

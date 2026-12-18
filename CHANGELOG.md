@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (dual-screen branch)
+- Optional companion panel on a second display, AOT only (`docs/second-screen.md`).
+- Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
+- The game gets the same window and GL context back when it recreates its window (Android allows only one).
+- `SDL_GetWindowSizeInPixels` is cached within a frame.
+- Mods in `files/game/mods/` are passed to the game with `-modpaths`.
+- The logs of the last five sessions are kept.
+
 ## 0.3.7 — 2026-12-10
 - **Qualcomm Adreno Battle-Turn TBO Stall Fix (Issue #12):**
   - `runtime/src/gl_es.c`: Restricted the `v0.3.5`/`v0.3.6` `glBufferData(GL_TEXTURE_BUFFER, ...)` → `glTexBuffer` re-attach workaround strictly to ARM Mali GPUs (or drivers that reject initial `glTexBuffer` with `0x501`/`0x502`).

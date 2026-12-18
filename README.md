@@ -80,6 +80,12 @@ the executable to C (`gen/`, ~56,000 functions), compiles everything for arm64 (
 first time) and writes `out/Mewgenics-Android-<version>.apk`. To sign with your own key set
 `MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS`, `MEW_KEY_PASSWORD` (pass them with `-e`).
 
+### Optional: second-screen panel (AOT only, experimental)
+
+On devices with two displays, such as the AYN Thor, a companion panel can use the other screen: cards, turn order, your
+cats at home and events. It is built from your own game files; see [`docs/second-screen.md`](docs/second-screen.md).
+Single-screen devices behave as before.
+
 ## Install and play
 
 1. `adb install -r out/Mewgenics-Android-<version>.apk`
