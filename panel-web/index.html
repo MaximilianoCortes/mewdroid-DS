@@ -6,7 +6,7 @@
 <title>Panel de abajo · Mewgenics</title>
 <!-- Panel de la segunda pantalla (diseñado a 1240 × 1080; panel.js lo escala y lo centra). Lo abre MewPanel.java en un WebView desde files/panel/.
      Este archivo es solo código: los dibujos, la letra y los textos del juego los pone tools/panel_assets.py
-     en el paquete (img/, TikaFont.ttf, datos.js), que nunca va al repo ni al APK. -->
+     en el paquete (img/, TikaFont.ttf, datos-es.js y datos-en.js), que nunca va al repo ni al APK. -->
 <style>
   @font-face { font-family: "TikaFont"; src: url("TikaFont.ttf"); }
   :root {
@@ -112,7 +112,7 @@
   .detalle img { width: 96px; height: 96px; flex: none; border: 6px solid var(--tinta); border-radius: 12px; background: var(--papel); object-fit: contain; }
   .detalle b { font-weight: normal; font-size: 34px; white-space: nowrap; }
   .detalle .ayuda { font-size: 27px; color: var(--lapiz); }
-  .detalle span { font-size: 26px; line-height: 1.15; color: var(--lapiz); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .detalle .texto > span { font-size: 26px; line-height: 1.15; color: var(--lapiz); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pill { display: inline-block; font-size: .8em; padding: 3px 12px; border-radius: 8px; background: #3a2e30; color: var(--papel); vertical-align: .1em; line-height: 1.1; }
 
   /* ---------- barra de abajo ---------- */
@@ -372,7 +372,7 @@
   /* con el gato del evento conocido: él primero y destacado (ocupa dos huecos), los demás en gris de referencia */
   .equipo .quien-ev > span.hace { grid-column: span 2; background: var(--oro); }
   .equipo .quien-ev > span.hace i, .equipo .quien-ev > span.hace b { color: var(--tinta); }
-  .equipo .quien-ev > span.hace i small { display: block; font-size: 17px; line-height: 1; opacity: .75; }
+  .equipo .quien-ev > span.hace i small { display: block; font-size: 17px; line-height: 1.25; opacity: .75; }
   .equipo .quien-ev > span.hace b { font-size: 36px; }
   .equipo .quien-ev > span.otro { opacity: .5; }
   .equipo .sub .hace-n { font-weight: normal; color: var(--papel); }
@@ -531,7 +531,7 @@
   .listo { all: unset; box-sizing: border-box; cursor: pointer; display: block; margin: 26px 0 0 auto; min-height: 84px; padding: 0 48px; border-radius: 16px;
            background: var(--tinta); color: var(--papel); font-size: 34px; display: grid; place-items: center; width: max-content; }
   .ajustes .nota { font-size: 22px; color: #5f5658; margin: 6px 0 0; }
-  .panel.grande .detalle span, .panel.grande .ayuda { font-size: 32px; }
+  .panel.grande .detalle .texto > span, .panel.grande .ayuda { font-size: 32px; }
   .panel.grande .hoja p { font-size: 42px; }
   .panel.grande .enemigo-f .que { font-size: 33px; }
   .panel.grande .ataque span { font-size: 26px; }
@@ -612,7 +612,13 @@
         <div class="capa atenua" aria-hidden="true"><span>Atenuado para cuidar la pantalla · toca para despertarlo</span></div>
       </div>
 </div>
-<script src="datos.js"></script>
+<script>
+  // MewPanel.java abre index.html#es o #en según el idioma del juego
+  const IDIOMA = location.hash === "#es" ? "es" : "en";
+  document.documentElement.lang = IDIOMA;
+  document.write(`<script src="datos-${IDIOMA}.js"><\/script>`);
+</script>
+<script src="ingles.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

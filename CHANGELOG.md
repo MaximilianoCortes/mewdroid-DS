@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased (dual-screen branch)
-- Optional companion panel on a second display, AOT only (`docs/second-screen.md`).
+- Optional companion panel on a second display, AOT only, in English or Spanish (`docs/second-screen.md`).
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).
 - `SDL_GetWindowSizeInPixels` is cached within a frame.

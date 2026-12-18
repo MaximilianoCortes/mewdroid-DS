@@ -86,6 +86,23 @@ final class MewPanel extends Presentation {
         return null;
     }
 
+    /** Idioma del panel, el del juego (current_language en settings.txt): «es» o, para cualquier otro, «en». */
+    private static String language(android.app.Activity ctx) {
+        File[] ids = new File(Launcher.userDir(ctx), "pref/Glaiel Games/Mewgenics").listFiles();
+        File last = null;
+        if (ids != null) for (File id : ids) {
+            File f = new File(id, "settings.txt");
+            if (f.isFile() && (last == null || f.lastModified() > last.lastModified())) last = f;
+        }
+        if (last != null) try (java.util.Scanner s = new java.util.Scanner(last, "UTF-8")) {
+            while (s.hasNextLine()) {
+                String l = s.nextLine().trim();
+                if (l.startsWith("current_language ")) return l.substring(17).trim().equals("sp") ? "es" : "en";
+            }
+        } catch (java.io.IOException e) { Log.w("Mewgenics", "panel language: " + e); }
+        return java.util.Locale.getDefault().getLanguage().equals("es") ? "es" : "en";   // primer arranque
+    }
+
     MewPanel(MewActivity act, Display display) {
         super(act, display);
         this.act = act;
@@ -116,7 +133,7 @@ final class MewPanel extends Presentation {
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
-        web.loadUrl(index.toURI().toString());
+        web.loadUrl(index.toURI() + "#" + language(act));
     }
 
     @Override protected void onStart() {

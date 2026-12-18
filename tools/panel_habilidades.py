@@ -5,7 +5,7 @@ Lee data/abilities/*.gon y data/ability_templates/*.gon (formato GON de Glaiel G
 bloques {…} y listas […]), resuelve variant_of / template y saca de cada habilidad: nombre y
 descripción en español (data/text/combined.csv), maná, clase, tipo de icono y fotograma del icono.
 
-uso: panel_habilidades.py <carpeta data> <ability_frames.tsv> <salida.json>
+uso: panel_habilidades.py <carpeta data> <ability_frames.tsv> <salida.json> [columna de idioma]
 La salida lleva textos del juego: es para la copia propia, nunca para el repo.
 """
 import csv, glob, json, os, re, sys
@@ -84,6 +84,7 @@ def merge(base, over):
 
 def main():
     data, frames_tsv, out_path = sys.argv[1:4]
+    col = sys.argv[4] if len(sys.argv) > 4 else 'sp'      # columna de combined.csv: sp, en…
     raw = {}
     for f in sorted(glob.glob(os.path.join(data, 'abilities', '*.gon'))):
         for k, v in parse(open(f, encoding='utf-8-sig').read()).items():
@@ -101,7 +102,7 @@ def main():
         for row in csv.DictReader(fh):
             k = row.get('KEY')
             if k:
-                loc[k] = (row.get('sp') or row.get('en') or '').strip()
+                loc[k] = (row.get(col) or row.get('en') or '').strip()
 
     frames = {}
     for line in open(frames_tsv, encoding='utf-8'):
@@ -151,7 +152,7 @@ def main():
     json.dump(out, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1, sort_keys=True)
     con_nombre = sum(1 for v in out.values() if v['nombre'])
     con_icono = sum(1 for v in out.values() if v['icono'])
-    print(f'{len(out)} habilidades · {con_nombre} con nombre en español · {con_icono} con icono')
+    print(f'{len(out)} habilidades · {con_nombre} con nombre ({col}) · {con_icono} con icono')
 
 
 if __name__ == '__main__':

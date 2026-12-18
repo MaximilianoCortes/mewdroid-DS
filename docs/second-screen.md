@@ -5,7 +5,7 @@ a touch panel: cards with their cost, turn order, health and mana during your tu
 suggestions; the map team and what each event option can do. Devices with a single screen are not affected: nothing is
 shown and no setting changes.
 
-**Experimental.** The panel is in Spanish for now.
+**Experimental.** The panel follows the game's language: Spanish if the game is in Spanish, English for every other language.
 
 ## Requirements
 - The **AOT** build made from `Mewgenics.exe` 1.1.21239. The panel reads the game through hooks in the lifted code, so the
@@ -37,7 +37,7 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `android/native/android_main.c` | Hooks; reads the active character and all units from game memory; moves cats in and out of the adventure box on the game's own thread |
 | `MewPanel.java` | `Presentation` with a WebView; four times a second passes combat log lines and live data to the page, and sends key presses back |
 | `MewSave.java` | Reads a **copy** of the save, read-only, whenever it changes (cats, rooms, family, adventure team) |
-| `panel-web/` | The page itself |
+| `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `ingles.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
 | `tools/panel_assets.py` | Takes art and text out of `resources.gpak` (JPEXS FFDec) and builds the package with `panel_tablas.py`, `panel_habilidades.py`, `eventos.py`, `stat_mods.py` and `panel_bundle.py` |
 
 ### Game structures (build 1.1.21239)

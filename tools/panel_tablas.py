@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tablas de objetos, enemigos, pasivas y palabras clave (estados) para el panel (lo usa panel_assets.py).
 
-uso: panel_tablas.py <carpeta data> <carpeta salida> [portraits_symbols.txt]
+uso: panel_tablas.py <carpeta data> <carpeta salida> [portraits_symbols.txt] [columna de idioma]
 Escribe objetos.json, enemigos.json, pasivas.json y palabras.json con los textos en español.
 La salida lleva textos del juego: es para la copia propia, nunca para el repo.
 """
@@ -23,6 +23,7 @@ def cargar(patron):
 
 def main():
     data, salida = sys.argv[1], sys.argv[2]
+    col = sys.argv[4] if len(sys.argv) > 4 else 'sp'      # columna de combined.csv: sp, en…
     retratos = set()
     if len(sys.argv) > 3:
         retratos = {l.split()[1] for l in open(sys.argv[3]) if len(l.split()) > 1}
@@ -31,7 +32,7 @@ def main():
     with open(os.path.join(data, 'text', 'combined.csv'), encoding='utf-8-sig', newline='') as fh:
         for row in csv.DictReader(fh):
             if row.get('KEY'):
-                loc[row['KEY']] = (row.get('sp') or row.get('en') or '').replace('&nbsp;', ' ').strip()
+                loc[row['KEY']] = (row.get(col) or row.get('en') or '').replace('&nbsp;', ' ').strip()
     t = lambda k: loc.get(k, '') if isinstance(k, str) else ''
 
     # --- objetos: arma, comida (abalorio consumible), cuello, cabeza, cara
@@ -82,7 +83,7 @@ def main():
     for nombre, tabla in (('objetos', objetos), ('enemigos', enemigos), ('pasivas', pasivas), ('palabras', palabras)):
         json.dump(tabla, open(os.path.join(salida, nombre + '.json'), 'w', encoding='utf-8'),
                   ensure_ascii=False, indent=1, sort_keys=True)
-        print(f'{nombre}: {len(tabla)} · {sum(1 for x in tabla.values() if x.get("nombre"))} con nombre en español')
+        print(f'{nombre}: {len(tabla)} · {sum(1 for x in tabla.values() if x.get("nombre"))} con nombre ({col})')
     print('enemigos con retrato:', sum(1 for x in enemigos.values() if x['retrato']))
 
 

@@ -70,6 +70,13 @@ BUENOS = {'DivineShield', 'HealthRegenUp', 'AddStartingMana', 'MaxStartingMana',
           'AddInitiative', 'AllStatsUp', 'RandomStatUp'}
 
 
+# estados sin texto propio en el juego
+SIN_TEXTO = {'ChangeTileUnderCharacterAtStart': ('El suelo cambia bajo el gato', 'The tile under the cat changes'),
+             'TempStrengthUp': ('Fuerza temporal', 'Temporary Strength'), 'AlphaTurns': ('Turnos primero', 'Goes first'),
+             'MaxStartingMana': ('Maná inicial al máximo', 'Full starting mana'), 'AddStartingMana': ('Maná inicial', 'Starting mana'),
+             'AbilityOnBattleStart': ('Usa una habilidad al empezar', 'Uses an ability at the start')}
+
+
 def rango(v):
     if isinstance(v, list):
         v = [x for x in v if not isinstance(x, list)]
@@ -78,15 +85,18 @@ def rango(v):
 
 
 class Resumen:
-    def __init__(self, loc, estado, objeto=None):
+    def __init__(self, loc, estado, objeto=None, lang='es'):
         self.loc, self.estado, self.objeto = loc, estado, objeto or (lambda k: None)
+        self.t = (lambda es, en: en) if lang == 'en' else (lambda es, en: es)
+        self.stat = {**({k: k.upper() for k in STAT} if lang == 'en' else STAT), 'random': self.t('al azar', 'random stat')}
 
     def efectos(self, o, quien=''):
         """Lista de [tono, texto]: tono b = bueno, m = malo, n = neutro."""
         r = []
         if not isinstance(o, list):
             return r
-        a = ' a todos' if quien else ''
+        t_ = self.t
+        todos = lambda si: t_(' a todos', ' (everyone)') if si else ''
         for k, v in o:
             if k in ('reward', 'common', 'rare', 'else'):
                 r += self.efectos(v, quien)
@@ -100,99 +110,99 @@ class Resumen:
                 elif partes:
                     tonos = {t for p in partes for t, _ in p}
                     tono = 'b' if tonos == {'b'} else 'm' if tonos == {'m'} else 'n'
-                    r.append([tono, 'Una de: ' + ' / '.join(', '.join(t for _, t in p[:2]) for p in partes[:4])])
+                    r.append([tono, t_('Una de: ', 'One of: ') + ' / '.join(', '.join(t for _, t in p[:2]) for p in partes[:4])])
             elif k in ('party_heal', 'heal', 'self_heal'):
-                r.append(['b', 'Cura al equipo' if v == '100%' and k == 'party_heal' else f'Cura {v}' + (' a todos' if k == 'party_heal' else '')])
+                r.append(['b', t_('Cura al equipo', 'Heals the team') if v == '100%' and k == 'party_heal' else t_(f'Cura {v}', f'Heal {v}') + todos(k == 'party_heal')])
             elif k == 'full_heal':
-                r.append(['b', 'Curación completa'])
+                r.append(['b', t_('Curación completa', 'Full heal')])
             elif k in ('gain_food', 'gain_coins'):
-                que = 'comida' if k == 'gain_food' else 'monedas'
+                que = t_('comida', 'food') if k == 'gain_food' else t_('monedas', 'coins')
                 t = str(rango(v))
                 r.append(['m', f'−{t[1:]} {que}'] if t.startswith('-') else ['b', f'+{t} {que}'])
             elif k in ('damage', 'self_damage', 'party_damage'):
                 t = str(rango(v))
-                txt = 'Casi muere' if t in ('99%', '100%') else f'−{t} vida'
-                r.append(['m', txt + (' a todos' if k == 'party_damage' else '')])
+                txt = t_('Casi muere', 'Nearly dies') if t in ('99%', '100%') else t_(f'−{t} vida', f'−{t} health')
+                r.append(['m', txt + todos(k == 'party_damage')])
             elif k in ('injury', 'party_injury'):
-                r.append(['m', 'Lesión' + (' a todos' if k == 'party_injury' else '')])
+                r.append(['m', t_('Lesión', 'Injury') + todos(k == 'party_injury')])
             elif k in ('heal_injury', 'party_heal_injury'):
-                r.append(['b', 'Cura una lesión'])
+                r.append(['b', t_('Cura una lesión', 'Cures an injury')])
             elif k in ('gain_disorder', 'gain_disorder_from_pool', 'party_gain_disorder_from_pool'):
-                r.append(['m', 'Trastorno' + (' a todos' if k.startswith('party') else '')])
+                r.append(['m', t_('Trastorno', 'Disorder') + todos(k.startswith('party'))])
             elif k in ('heal_disorder', 'party_heal_disorder'):
-                r.append(['b', 'Quita un trastorno'])
+                r.append(['b', t_('Quita un trastorno', 'Removes a disorder')])
             elif k in ('random_mutation', 'mutation', 'random_mutation_from_set', 'party_random_mutation',
                        'party_random_mutation_from_set'):
-                r.append(['n', 'Mutación' + (' a todos' if k.startswith('party') else '')])
+                r.append(['n', t_('Mutación', 'Mutation') + todos(k.startswith('party'))])
             elif k in ('get_item', 'get_and_equip_item'):
                 n = self.objeto(v) if isinstance(v, str) else None
-                r.append(['b', n or 'Objeto'])
+                r.append(['b', n or t_('Objeto', 'Item')])
             elif k in ('get_item_from_pool', 'get_and_equip_item_from_pool', 'get_full_item_set_from_pool'):
-                r.append(['b', 'Objeto al azar'])
+                r.append(['b', t_('Objeto al azar', 'Random item')])
             elif k in ('lose_item', 'lose_specific_item', 'lose_item_from_inventory', 'lose_all_equipped_items'):
-                r.append(['m', 'Pierdes un objeto'])
+                r.append(['m', t_('Pierdes un objeto', 'You lose an item')])
             elif k in ('gain_familiar', 'gain_cat_familiar', 'gain_immortal_familiar', 'gain_clone_familiar'):
-                r.append(['b', 'Mascota'])
+                r.append(['b', t_('Mascota', 'Familiar')])
             elif k in ('permanent_stats', 'party_permanent_stats', 'party_permanent_stats_exclude_self'):
-                quienes = ' a todos' if k.startswith('party') else ''
+                quienes = todos(k.startswith('party'))
                 for s, n in v if isinstance(v, list) else []:
                     try:
                         n = int(n)
                     except (TypeError, ValueError):
                         continue
-                    r.append(['b' if n > 0 else 'm', f'{n:+d} {STAT.get(s, s.upper())} para siempre{quienes}'])
+                    r.append(['b' if n > 0 else 'm', f'{n:+d} {self.stat.get(s, s.upper())}' + t_(' para siempre', ' permanently') + quienes])
             elif k in ('self_status_next_fight', 'party_status_next_fight'):
                 for s, n in v if isinstance(v, list) else []:
                     bueno = s.endswith('Up') or s in BUENOS
-                    txt = self.estado(s) + (f' {n}' if isinstance(n, str) and n.lstrip('-').isdigit() else '')
-                    r.append(['b' if bueno else 'm', f'{txt} en el próximo combate' + (' a todos' if k.startswith('party') else '')])
+                    txt = (self.t(*SIN_TEXTO[s]) if s in SIN_TEXTO else self.estado(s)) + (f' {n}' if isinstance(n, str) and n.lstrip('-').isdigit() else '')
+                    r.append(['b' if bueno else 'm', txt + t_(' en el próximo combate', ' next battle') + todos(k.startswith('party'))])
             elif k == 'spawn_unit_next_fight':
                 lado = get(v, 'spawn_side') if isinstance(v, list) else None
-                r.append(['n', 'Aparecen cosas a tu lado en el próximo combate' if lado == 'cats'
-                          else 'Aparecen cosas en el próximo combate'])
+                r.append(['n', t_('Aparecen cosas a tu lado en el próximo combate', 'Things appear on your side next battle') if lado == 'cats'
+                          else t_('Aparecen cosas en el próximo combate', 'Things appear next battle')])
             elif k == 'ally_ambush_next_fights':
-                r.append(['b', 'Atacas primero en los próximos combates'])
+                r.append(['b', t_('Atacas primero en los próximos combates', 'You ambush enemies in the next battles')])
             elif k == 'ambush_next_basic_fights':
-                r.append(['m', 'Te emboscan en los próximos combates'])
+                r.append(['m', t_('Te emboscan en los próximos combates', 'You get ambushed in the next battles')])
             elif k in ('get_parasite', 'get_parasite_from_pool'):
-                r.append(['m', 'Parásito'])
+                r.append(['m', t_('Parásito', 'Parasite')])
             elif k == 'add_weather':
-                r.append(['n', 'Cambia el tiempo'])
+                r.append(['n', t_('Cambia el tiempo', 'The weather changes')])
             elif k == 'level_up':
-                r.append(['b', 'Sube de nivel'])
+                r.append(['b', t_('Sube de nivel', 'Levels up')])
             elif k in ('learn_ability', 'learn_ability_from_pool'):
-                r.append(['b', 'Aprende una habilidad'])
+                r.append(['b', t_('Aprende una habilidad', 'Learns an ability')])
             elif k in ('learn_passive', 'learn_passive_from_pool'):
-                r.append(['b', 'Aprende una pasiva'])
+                r.append(['b', t_('Aprende una pasiva', 'Learns a passive')])
             elif k in ('upgrade_ability', 'upgrade_passive'):
-                r.append(['b', 'Mejora una habilidad' if k == 'upgrade_ability' else 'Mejora una pasiva'])
+                r.append(['b', t_('Mejora una habilidad', 'Upgrades an ability') if k == 'upgrade_ability' else t_('Mejora una pasiva', 'Upgrades a passive')])
             elif k == 'kill':
-                r.append(['m', 'El gato muere'])
+                r.append(['m', t_('El gato muere', 'The cat dies')])
             elif k == 'leave_party_temporarily':
-                r.append(['m', 'Se va del equipo un tiempo'])
+                r.append(['m', t_('Se va del equipo un tiempo', 'Leaves the team for a while')])
             elif k == 'shop_now':
-                r.append(['n', 'Abre una tienda'])
+                r.append(['n', t_('Abre una tienda', 'Opens a shop')])
             elif k == 'battle':
-                r.append(['m', 'Combate'])
+                r.append(['m', t_('Combate', 'Battle')])
             elif k in ('make_old', 'set_age'):
-                r.append(['m', 'Envejece'])
+                r.append(['m', t_('Envejece', 'Gets old')])
             elif k.startswith('scramble_'):
-                r.append(['n', 'Baraja sus habilidades'])
+                r.append(['n', t_('Baraja sus habilidades', 'Shuffles its abilities')])
             elif k == 'transform_item':
-                r.append(['n', 'Transforma un objeto'])
+                r.append(['n', t_('Transforma un objeto', 'Transforms an item')])
             elif k in ('copy_items_to_party', 'copy_party_items', 'clone_self_to_party'):
-                r.append(['b', 'Copia para el equipo'])
+                r.append(['b', t_('Copia para el equipo', 'Copy for the team')])
             elif k == 'global_effect_next_fight':
                 hecho = False
                 for kk, vv in v if isinstance(v, list) else []:
                     if kk in ('StatusRandomEnemiesOnBattleStart', 'KillEnemyOfTypeAtBattleStart'):
                         est = [self.estado(x) for x, _ in vv if x not in ('count', 'enemy_type')] if isinstance(vv, list) else []
-                        r.append(['b', 'Los enemigos empiezan con ' + ', '.join(est).lower() if est and kk.startswith('Status')
-                                  else 'Mueren enemigos al empezar el próximo combate']); hecho = True
+                        r.append(['b', t_('Los enemigos empiezan con ', 'Enemies start with ') + ', '.join(est).lower() if est and kk.startswith('Status')
+                                  else t_('Mueren enemigos al empezar el próximo combate', 'Enemies die when the next battle starts')]); hecho = True
                     elif kk == 'CharacterTypeGainsStatusAtBattleStart':
-                        r.append(['n', 'Estados al empezar el próximo combate']); hecho = True
+                        r.append(['n', t_('Estados al empezar el próximo combate', 'Status effects when the next battle starts')]); hecho = True
                 if not hecho:
-                    r.append(['n', 'Algo cambia en el próximo combate'])
+                    r.append(['n', t_('Algo cambia en el próximo combate', 'Something changes next battle')])
         # sin repetir
         visto, out = set(), []
         for t in r:
@@ -209,8 +219,8 @@ class Resumen:
             return None
         com, rar = get(rew, 'common'), get(rew, 'rare')
         if com is None and rar is None:
-            return {'c': self.efectos(rew) or [['n', 'Nada']]}
-        d = {'c': self.efectos(com or []) or [['n', 'Nada']]}
+            return {'c': self.efectos(rew) or [['n', self.t('Nada', 'Nothing')]]}
+        d = {'c': self.efectos(com or []) or [['n', self.t('Nada', 'Nothing')]]}
         rr = self.efectos(rar or [])
         if rr:
             d['r'] = rr
@@ -223,8 +233,8 @@ def texto(loc, k):
     return re.sub(r'\s+', ' ', t).strip()
 
 
-def eventos(assets, loc, estado, objeto=None):
-    R = Resumen(loc, estado, objeto)
+def eventos(assets, loc, estado, objeto=None, lang='es'):
+    R = Resumen(loc, estado, objeto, lang)
     EV = {}
     for f in sorted(glob.glob(os.path.join(assets, 'data', 'events', '*.gon'))):
         if os.path.basename(f) in ('debug_events.gon', 'wip_events.gon'):

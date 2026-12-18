@@ -210,9 +210,12 @@ def main():
         f.writelines(f'{n}\t{e}\n' for n, e in abi.labels(abi.id('AbilityIcon')))
     with open(W('portraits_symbols.txt'), 'w', encoding='utf-8') as f:
         f.writelines(f'{i} {n}\n' for n, i in sorted(retratos.items()))
-    for cmd in (['panel_habilidades.py', W('data'), W('ability_frames.tsv'), W('habilidades.json')],
-                ['panel_tablas.py', W('data'), WORK, W('portraits_symbols.txt')],
-                ['panel_bundle.py', WORK, out]):
+    cmds = [['panel_bundle.py', WORK, out]]
+    for lang, col in (('en', 'en'), ('es', 'sp')):      # the panel follows the game's language: Spanish or English
+        os.makedirs(W(lang))
+        cmds[:0] = [['panel_habilidades.py', W('data'), W('ability_frames.tsv'), W(f'{lang}/habilidades.json'), col],
+                    ['panel_tablas.py', W('data'), W(lang), W('portraits_symbols.txt'), col]]
+    for cmd in cmds:
         subprocess.run([sys.executable, os.path.join(HERE, cmd[0]), *cmd[1:]], check=True)
 
 

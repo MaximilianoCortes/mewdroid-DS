@@ -3,9 +3,9 @@
 
 uso: tools/panel_bundle.py <recursos> [salida=work/panel]   (lo llama tools/panel_assets.py, que saca los recursos)
 
-- Código (de este repo): panel-web/index.html y panel-web/panel.js.
+- Código (de este repo): panel-web/.
 - Del juego (de la copia propia, extraído por panel_assets.py): dibujos de habilidades, objetos, retratos, clases y
-  estados, la letra TikaFont y los textos en español → img/, TikaFont.ttf y datos.js.
+  estados, la letra TikaFont y los textos en español y en inglés → img/, TikaFont.ttf, datos-es.js y datos-en.js.
 La salida lleva material del juego: va a work/ (ignorado por git), nunca al repo ni al APK. Se copia con
   tools/panel_push.sh   (adb push suelto no puede crear carpetas en Android/data)
 """
@@ -20,13 +20,12 @@ def main():
     prev = os.path.join(assets, 'fijos')   # letra, vida, maná, borde y características
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'work', 'panel')
     sys.path.insert(0, HERE)
-    from panel_habilidades import parse  # lector de .gon
 
     if os.path.isdir(out):
         shutil.rmtree(out)
     for d in ('img/ab', 'img/obj', 'img/ret', 'img/est', 'img/clase', 'img/casa'):
         os.makedirs(os.path.join(out, d))
-    for f in ('index.html', 'panel.js', 'terreno.svg'):
+    for f in ('index.html', 'panel.js', 'ingles.js', 'terreno.svg'):
         shutil.copy(os.path.join(ROOT, 'panel-web', f), out)
     shutil.copy(os.path.join(prev, 'TikaFont.ttf'), out)
     for f in glob.glob(os.path.join(prev, 'img', '*.png')):
@@ -34,8 +33,16 @@ def main():
         if n in ('vida.png', 'mana.png', 'borde-carne.png') or n.startswith('st-'):
             shutil.copy(f, os.path.join(out, 'img', n))
 
-    J = lambda n: json.load(open(os.path.join(assets, n), encoding='utf-8'))
-    hab, obj, ene, pal, capas = J('habilidades.json'), J('objetos.json'), J('enemigos.json'), J('palabras.json'), J('obj_capas.json')
+    for lang, col in (('es', 'sp'), ('en', 'en')):
+        idioma(assets, out, lang, col)
+
+
+def idioma(assets, out, lang, col):
+    """Textos en un idioma (col = su columna en combined.csv) → datos-<lang>.js, y los dibujos que usan."""
+    from panel_habilidades import parse  # lector de .gon
+    J = lambda n: json.load(open(os.path.join(assets, lang, n), encoding='utf-8'))
+    hab, obj, ene, pal = J('habilidades.json'), J('objetos.json'), J('enemigos.json'), J('palabras.json')
+    capas = json.load(open(os.path.join(assets, 'obj_capas.json')))
     o = os.path.join(assets, 'out')
 
     # --- habilidades: id → [nombre, descripción, icono, maná]
@@ -121,18 +128,18 @@ def main():
     with open(os.path.join(assets, 'data', 'text', 'combined.csv'), encoding='utf-8-sig', newline='') as fh:
         for row in csv.DictReader(fh):
             if row.get('KEY'):
-                loc[row['KEY']] = (row.get('sp') or row.get('en') or '').replace('&nbsp;', ' ').strip()
+                loc[row['KEY']] = (row.get(col) or row.get('en') or '').replace('&nbsp;', ' ').strip()
     colores = {'Fighter': '#B17373', 'Hunter': '#425D3D', 'Mage': '#787899', 'Medic': '#FDFDFD', 'Tank': '#857348',
                'Thief': '#FFFBB5', 'Monk': '#787878', 'Butcher': '#AC4457', 'Druid': '#5B4237', 'Tinkerer': '#97DFCB',
                'Necromancer': '#3E3A3D', 'Psychic': '#645379', 'Jester': '#FFFAFF', 'Colorless': '#909090'}
     icono_clase = {'Medic': 'Cleric'}
     CLASES = {}
-    for c, col in colores.items():
+    for c, tinte in colores.items():
         nombre = loc.get(f'CAT_CLASS_{c.upper()}_NAME') or c
         d = glob.glob(os.path.join(o, 'ui', f'DefineSprite_*_FontIcon_{icono_clase.get(c, c)}'))
         if d and os.path.isfile(os.path.join(d[0], '1.png')):
             shutil.copy(os.path.join(d[0], '1.png'), os.path.join(out, 'img', 'clase', f'{c}.png'))
-        CLASES[c] = [nombre, col]
+        CLASES[c] = [nombre, tinte]
     # clases añadidas por mods (work/mods/<mod>/): nombre del csv del mod, color e icono de su carpeta panel/
     MODS = os.environ.get('MEW_MODS', os.path.join(os.path.dirname(__file__), '..', 'work', 'mods'))
     for mod in sorted(glob.glob(os.path.join(MODS, '*'))):
@@ -140,7 +147,7 @@ def main():
             with open(f, encoding='utf-8-sig', newline='') as fh:
                 for row in csv.DictReader(fh):
                     if row.get('KEY'):
-                        loc[row['KEY']] = (row.get('sp') or row.get('en') or '').strip()
+                        loc[row['KEY']] = (row.get(col) or row.get('en') or '').strip()
         extra = {}
         if os.path.isfile(os.path.join(mod, 'panel', 'clases.json')):
             extra = json.load(open(os.path.join(mod, 'panel', 'clases.json'), encoding='utf-8'))
@@ -211,7 +218,7 @@ def main():
     sys.path.insert(0, HERE)
     from eventos import eventos
     EV = eventos(assets, loc, lambda s: (pal.get(s) or {}).get('nombre') or s,
-                 lambda k: (obj.get(k) or {}).get('nombre'))
+                 lambda k: (obj.get(k) or {}).get('nombre'), lang)
     from stat_mods import stat_mods
     from eventos import parse as parse_gon
     STMOD, TRAST = stat_mods(assets)
@@ -223,14 +230,14 @@ def main():
             t = next((x for kk, x in v if kk == 'text'), '')
             LES[k] = [loc.get(t.strip('"'), k), fila(next((x for kk, x in v if kk == 'stats'), []))]
 
-    with open(os.path.join(out, 'datos.js'), 'w', encoding='utf-8') as fh:
+    with open(os.path.join(out, f'datos-{lang}.js'), 'w', encoding='utf-8') as fh:
         fh.write('// Generado por tools/panel_bundle.py con textos del juego (solo para la copia propia).\n')
         for n, v in (('HAB', HAB), ('OBJ', OBJ), ('OBJK', OBJK), ('PAS', PAS), ('ENE', ENE), ('CLASES', CLASES), ('ST', ST), ('EST', EST),
                      ('CASA', CASA), ('MUE', MUE), ('ENDO', ENDO), ('ZONA', ZONA), ('EVENTOS', EV),
                      ('STMOD', STMOD), ('TRAST', TRAST), ('LES', LES)):
             fh.write(f'const {n} = {json.dumps(v, ensure_ascii=False, separators=(",", ":"))};\n')
     tam = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(out) for f in fs)
-    print(f'habilidades {len(HAB)} ({len(iconos)} dibujos) · objetos {len(OBJ)} · enemigos {len(ENE)} · '
+    print(f'{lang}: habilidades {len(HAB)} ({len(iconos)} dibujos) · objetos {len(OBJ)} · enemigos {len(ENE)} · '
           f'clases {len(CLASES)} · estados {len(EST)} · eventos {len(EV)} · muebles {len(MUE)} · {tam >> 20} MB en {out}')
 
 

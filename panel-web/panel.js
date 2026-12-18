@@ -4,6 +4,9 @@
 //   vivo:   lo que android_main.c lee de la memoria del juego (ficha de quien juega + todas las unidades) o null
 // y el panel manda las acciones al juego por window.Mew (teclas que el propio juego tiene asignadas).
 "use strict";
+// Textos: se escriben en español con T`…`; en inglés se buscan en ingles.js (los huecos son {0}, {1}…).
+const T = (s, ...v) => { const k = s.reduce((a, x, i) => `${a}{${i - 1}}${x}`);
+  return (IDIOMA === "es" ? k : EN[k] || k).replace(/\{(\d)\}/g, (_, i) => v[i]); };
 const $ = s => document.querySelector(s);
 const panel = $("#panel"), escala = $("#escala");
 const ajustar = () => { const k = Math.min(innerWidth / 1240, innerHeight / 1080); escala.style.transformOrigin = "0 0";
@@ -18,7 +21,7 @@ const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
 
 // ----- textos y dibujos del juego (datos.js) -----
 const COLOR_ENEMIGO = "#6F7D45", COLOR_NEUTRO = "#909090";   // gris del collar «Sin collar»
-const STATS = { shield: "Escudo", health: "Salud", mana: "Maná" };
+const STATS = { shield: T`Escudo`, health: T`Salud`, mana: T`Maná` };
 ST.forEach(s => { s[1] = s[1].replace(/\[img:[^\]]*\]\s*/g, "").trim(); STATS[s[0]] = s[1]; });
 const CLAVE_ST = ["str", "dex", "con", "int", "spd", "cha", "lck"];
 const TECLAS_HUECO = ["W", "E", "R", "T", "2", "3"];
@@ -33,9 +36,9 @@ function habilidad(h, tecla) {
 function objeto(h, tecla) {
   if (!h || !h.id) return null;
   const o = OBJ[h.id];
-  if (!o) { const c = habilidad(h, tecla); return c && { ...c, esObj: true, tipo: "Objeto", rareza: "" }; }
-  const tipo = o.c ? "Comida" : o.t === "weapon" ? "Arma" : "Abalorio";
-  const rareza = { common: "común", uncommon: "poco común", rare: "rara", legendary: "legendaria" }[o.r] || "";
+  if (!o) { const c = habilidad(h, tecla); return c && { ...c, esObj: true, tipo: T`Objeto`, rareza: "" }; }
+  const tipo = o.c ? T`Comida` : o.t === "weapon" ? T`Arma` : T`Abalorio`;
+  const rareza = { common: T`común`, uncommon: T`poco común`, rare: T`rara`, legendary: T`legendaria` }[o.r] || "";
   return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla };
 }
 function claseDe(c) { const x = CLASES[c]; return x ? { nombre: x[0], color: x[1], ic: `img/clase/${c}.png` } : { nombre: c || "", color: COLOR_NEUTRO, ic: null }; }
@@ -106,7 +109,7 @@ function linea(l) {
   if (l.startsWith("character died:")) {
     const n = limpiar(l.slice(16));
     if (!turnosCombate) return;                       // cadáveres que el nivel ya trae puestos
-    if (esPropio(n)) aviso(`${n} ha caído`, "", "caida");
+    if (esPropio(n)) aviso(T`${n} ha caído`, "", "caida");
     ultimaPopped = false; clearTimeout(finPendiente); finPendiente = setTimeout(comprobarFin, 3500);
     return;
   }
@@ -131,7 +134,7 @@ function nuevoTurnoDe(u) {
   elegida = -1; manaAntes = -1;
   const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME";
   pintar();
-  if (mio) setTimeout(() => { const n = nombres[u]; if (n) propios.add(n); aviso("¡Te toca!", `${n || ""}${n ? " · " : ""}${claseDe(a.clase).nombre}`); }, 300);
+  if (mio) setTimeout(() => { const n = nombres[u]; if (n) propios.add(n); aviso(T`¡Te toca!`, `${n || ""}${n ? " · " : ""}${claseDe(a.clase).nombre}`); }, 300);
 }
 
 // Sin turno nuevo: solo cambian números (maná, vida, escudo, costes).
@@ -160,7 +163,7 @@ function pintar() {
     cabecera(ficha, false);
     pintarMano();
   } else {
-    const e = enemigoDe(a.clave) || { n: nombre || "Enemigo", d: "", ret: null, ab: [] };
+    const e = enemigoDe(a.clave) || { n: nombre || T`Enemigo`, d: "", ret: null, ab: [] };
     ficha = { nombre: nombre || e.n, vida: a.vida, escudo: a.escudo, ret: e.ret ? `img/ret/${e.ret}.png` : null, desc: e.d,
               ataques: e.ab.map(id => habilidad({ id, m: 0 })).filter(x => x && x.desc) };
     tema(panel, COLOR_ENEMIGO);
@@ -171,11 +174,11 @@ function pintar() {
 }
 
 function sinDatos() {
-  const nombre = quienJuega || "Esperando turno…";
+  const nombre = quienJuega || T`Esperando turno…`;
   aplicarAjustes(); tema(panel, COLOR_NEUTRO); panel.classList.remove("enemigo");
   $("#nombre").textContent = nombre; $("#rol").textContent = ""; $("#chips").innerHTML = "";
   $("#mano").innerHTML = ""; $("#orden").innerHTML = "";
-  $("#detalle").innerHTML = `<div class="ayuda">No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.</div>`;
+  $("#detalle").innerHTML = `<div class="ayuda">${T`No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.`}</div>`;
 }
 
 // ----- colores -----
@@ -217,12 +220,12 @@ function pintarOrden() {
     b.className = "ficha-t" + (mio ? " aliado" : "") + (i === 0 ? " ahora" : "");
     if (mio) { const cl = claseDe(t.clase); b.innerHTML = cl.ic ? `<img class="cl" src="${cl.ic}" alt="">` : `<span class="ini">${inicial(n)}</span>`; tema(b, cl.color); }
     else { const e = enemigoDe(t.clave); b.innerHTML = e && e.ret ? `<img class="rt" src="img/ret/${e.ret}.png" alt="">` : `<span class="ini">${inicial(n)}</span>`; }
-    b.setAttribute("aria-label", `${n} · vida ${t.vida[0]}/${t.vida[1]}`);
-    b.onclick = () => leer({ nombre: n, ic: null, sub: `Vida ${t.vida[0]}/${t.vida[1]}${t.escudo ? ` · escudo ${t.escudo}` : ""}`, desc: mio ? claseDe(t.clase).nombre : ((enemigoDe(t.clave) || {}).d || "") }, false);
+    b.setAttribute("aria-label", T`${n} · vida ${t.vida[0]}/${t.vida[1]}`);
+    b.onclick = () => leer({ nombre: n, ic: null, sub: T`Vida ${t.vida[0]}/${t.vida[1]}` + (t.escudo ? T` · escudo ${t.escudo}` : ""), desc: mio ? claseDe(t.clase).nombre : ((enemigoDe(t.clave) || {}).d || "") }, false);
     o.append(b);
   });
   const sigue = lista[1] ? (nombres[lista[1]] || "") : "";
-  o.insertAdjacentHTML("beforeend", `<div class="ronda">Ahora: <b>${esc(nombres[ahora] || ficha.nombre)}</b>${sigue ? `<br>Sigue: ${esc(sigue)}` : prevista ? "" : "<br><small>orden: en la ronda 2</small>"}</div>`);
+  o.insertAdjacentHTML("beforeend", `<div class="ronda">${T`Ahora:`} <b>${esc(nombres[ahora] || ficha.nombre)}</b>${sigue ? `<br>${T`Sigue:`} ${esc(sigue)}` : prevista ? "" : `<br><small>${T`orden: en la ronda 2`}</small>`}</div>`);
 }
 
 // ----- cabecera -----
@@ -242,19 +245,19 @@ function cabecera(q, enemigo) {
     let f = 62; n.style.fontSize = f + "px";
     while (n.scrollWidth > n.clientWidth && f > 30) n.style.fontSize = --f + "px";
   }
-  $("#rol").textContent = enemigo ? "Enemigo" : q.clase;
+  $("#rol").textContent = enemigo ? T`Enemigo` : q.clase;
   const s = $("#sello"); s.classList.toggle("enemigo", !!enemigo); s.classList.toggle("sin-ret", !!enemigo && !q.ret);
   if (!enemigo && q.cl) $("#claseIc").src = q.cl;
   if (enemigo && q.ret) $("#retIc").src = q.ret;
   $("#selloIni").textContent = inicial(q.nombre);
-  s.setAttribute("aria-label", enemigo ? q.nombre : `Ficha de ${q.nombre}`);
+  s.setAttribute("aria-label", enemigo ? q.nombre : T`Ficha de ${q.nombre}`);
   barra("#vida", q.vida);
   const c = $("#chips"); c.innerHTML = "";
   if (q.escudo > 0) {
     const b = document.createElement("button"); b.className = "chip";
     b.innerHTML = `<img class="est" src="img/est/10.png" alt="">${q.escudo}`;
-    b.setAttribute("aria-label", `Escudo: ${q.escudo}`);
-    b.onclick = () => leer({ nombre: "Escudo", ic: "img/est/10.png", sub: `${q.escudo} de escudo`, desc: "Bloquea el daño que recibe hasta que se gasta." }, false);
+    b.setAttribute("aria-label", T`Escudo: ${q.escudo}`);
+    b.onclick = () => leer({ nombre: T`Escudo`, ic: "img/est/10.png", sub: T`${q.escudo} de escudo`, desc: T`Bloquea el daño que recibe hasta que se gasta.` }, false);
     c.append(b);
   }
 }
@@ -273,13 +276,13 @@ function pintarMano() {
     b.className = "carta" + (c.esObj ? " objeto" : "") + (caro ? " sin-mana" : "") + (i === elegida ? " elegida" : "");
     if (c.esObj) b.dataset.tipo = c.tipo;
     const pie = c.esObj ? `<span class="suave">${c.tipo.toLowerCase()}</span>`
-      : c.mana === "X" ? `<img src="img/mana.png" alt=""><b>todo</b>` : c.mana ? `<img src="img/mana.png" alt=""><b>${c.mana}</b>` : `<span class="suave">gratis</span>`;
+      : c.mana === "X" ? `<img src="img/mana.png" alt=""><b>${T`todo`}</b>` : c.mana ? `<img src="img/mana.png" alt=""><b>${c.mana}</b>` : `<span class="suave">${T`gratis`}</span>`;
     b.innerHTML = `<div class="cuerpo"><div class="dibujo">${c.ic ? `<img src="${c.ic}" alt="">` : `<span class="ini">${inicial(c.nombre)}</span>`}</div><div class="pie">${pie}</div></div>
       <div class="titulo">${c.nombre}</div>`;
     b.setAttribute("aria-label", `${c.esObj ? c.tipo + ": " : ""}${c.nombre}`);
     let t = null, leyendo = false;
     b.addEventListener("pointerdown", e => { b.setPointerCapture(e.pointerId); leyendo = false;
-      t = setTimeout(() => { leyendo = true; vibrar(8); leer(c.esObj ? { ...c, sub: `${c.tipo}${c.rareza ? " " + c.rareza : ""}` } : c, true); }, 380); });
+      t = setTimeout(() => { leyendo = true; vibrar(8); leer(c.esObj ? { ...c, sub: c.rareza ? T`${c.tipo} ${c.rareza}` : c.tipo } : c, true); }, 380); });
     b.addEventListener("pointerup", () => {
       clearTimeout(t);
       if (leyendo) { cerrar(); return; }
@@ -298,12 +301,12 @@ function pintarMano() {
   const gasto = sel && !sel.esObj && sel.mana !== "X" ? sel.mana : sel && sel.mana === "X" ? mana : 0;
   barra("#mana", g.mana, Math.min(gasto, mana));
   if (sel) {
-    d.innerHTML = `${sel.ic ? `<img src="${sel.ic}" alt="">` : ""}<div class="texto"><b>${sel.nombre}</b><span>${textoJuego(sel.desc)}</span></div><button class="cancelar" id="cancelar">Cancelar</button>`;
+    d.innerHTML = `${sel.ic ? `<img src="${sel.ic}" alt="">` : ""}<div class="texto"><b>${sel.nombre}</b><span>${textoJuego(sel.desc)}</span></div><button class="cancelar" id="cancelar">${T`Cancelar`}</button>`;
     $("#cancelar").onclick = () => { vibrar(8); tecla("ESC"); elegida = -1; pintarMano(); };
   } else {
     const nada = lista.every(c => !c.esObj && c.mana !== "X" && c.mana > mana && c.mana > 0);
-    d.innerHTML = `<div class="ayuda">${nada ? "No te llega el maná para ninguna carta.<br>Muévete o termina el turno."
-      : "Toca una carta para elegirla y apunta arriba.<br>Mantenla pulsada para leer qué hace."}</div>`;
+    d.innerHTML = `<div class="ayuda">${nada ? T`No te llega el maná para ninguna carta.<br>Muévete o termina el turno.`
+      : T`Toca una carta para elegirla y apunta arriba.<br>Mantenla pulsada para leer qué hace.`}</div>`;
   }
 }
 
@@ -313,16 +316,16 @@ function abrirHoja({ ic, clase, color, nombre, sub, html, mantenido, ficha: esFi
   if (clase) { cl.querySelector("img").src = ic; tema(cl, color); } else if (ic) i.src = ic; i.classList.toggle("clase", !!clase);
   $("#hNom").textContent = nombre; $("#hCoste").innerHTML = sub; $("#hDesc").innerHTML = html;
   $("#hoja").classList.toggle("ficha", !!esFicha); $("#hoja").classList.toggle("completa", !!completa);
-  $("#hSuelta").textContent = mantenido ? "Suelta para cerrar sin usarla" : "Toca para cerrar";
+  $("#hSuelta").textContent = mantenido ? T`Suelta para cerrar sin usarla` : T`Toca para cerrar`;
   panel.classList.add("leyendo");
 }
 function leer(c, mantenido) {
   abrirHoja({ ic: c.ic, nombre: c.nombre, mantenido,
-    sub: c.sub ? c.sub : (c.mana === "X" ? `<img src="img/mana.png" alt="">Todo el maná` : c.mana ? `<img src="img/mana.png" alt="">${c.mana} de maná` : "Gratis"), html: textoJuego(c.desc) });
+    sub: c.sub ? c.sub : (c.mana === "X" ? `<img src="img/mana.png" alt="">${T`Todo el maná`}` : c.mana ? `<img src="img/mana.png" alt="">${T`${c.mana} de maná`}` : T`Gratis`), html: textoJuego(c.desc) });
 }
 function leerFicha(g) {
   abrirHoja({ ic: g.cl, clase: true, color: g.color, nombre: g.nombre, ficha: true,
-    sub: `${g.clase} · vida ${g.vida.join("/")} · maná ${g.mana.join("/")}${g.objs.length ? `<br>Lleva: ${g.objs.map(o => o.nombre).join(", ")}` : ""}`,
+    sub: T`${g.clase} · vida ${g.vida.join("/")} · maná ${g.mana.join("/")}` + (g.objs.length ? `<br>${T`Lleva:`} ${g.objs.map(o => o.nombre).join(", ")}` : ""),
     html: `<span class="stats-h">${ST.map(([k, n, d]) => { const [v, b] = g.stats[k]; const dif = v - b;
       return `<span class="st"><img src="img/st-${k}.png" alt=""><span><b>${n} <em>${v}${dif ? ` (${dif > 0 ? "+" : ""}${dif})` : ""}</em></b><small>${d}</small></span></span>`; }).join("")}</span>` });
 }
@@ -331,8 +334,8 @@ $("#velo").onclick = () => { cerrar(); cerrarAjustes(); }; $("#hoja").onclick = 
 
 // ----- ficha del enemigo -----
 function pintarEnemigo(e) {
-  $("#enemigoF").innerHTML = `<div class="foto">${e.ret ? `<img src="${e.ret}" alt="">` : `<span class="ini">${inicial(e.nombre)}</span><small>sin retrato en el juego</small>`}</div>
-    <div><p class="que">${textoJuego(e.desc) || "Es su turno. Espera a que acabe."}</p>${e.ataques.length ? `<h2 class="sus">Sus ataques</h2>
+  $("#enemigoF").innerHTML = `<div class="foto">${e.ret ? `<img src="${e.ret}" alt="">` : `<span class="ini">${inicial(e.nombre)}</span><small>${T`sin retrato en el juego`}</small>`}</div>
+    <div><p class="que">${textoJuego(e.desc) || T`Es su turno. Espera a que acabe.`}</p>${e.ataques.length ? `<h2 class="sus">${T`Sus ataques`}</h2>
     ${e.ataques.slice(0, 4).map(a => `<div class="ataque">${a.ic ? `<img src="${a.ic}" alt="">` : ""}<div><b>${a.nombre}</b><span>${textoJuego(a.desc)}</span></div></div>`).join("")}` : ""}</div>`;
 }
 
@@ -356,14 +359,14 @@ function finCombate() {
   eq.forEach(g => { if (EQ.gatos[g.nombre]) EQ.gatos[g.nombre].vida = g.vida; }); guardarEq();
   const filas = eq.map(g => [g, resumen.remates[g.nombre] || 0, resumen.usadas[g.nombre] || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
   const caidos = eq.filter(g => g.vida[0] <= 0).length;
-  $("#resumen").innerHTML = `<h2>Fin del combate</h2><div class="sub">${caidos ? `${caidos} gato${caidos > 1 ? "s" : ""} caído${caidos > 1 ? "s" : ""}` : "Nadie ha caído"}</div>
+  $("#resumen").innerHTML = `<h2>${T`Fin del combate`}</h2><div class="sub">${caidos > 1 ? T`${caidos} gatos caídos` : caidos ? T`1 gato caído` : T`Nadie ha caído`}</div>
     <div class="fila" style="border:0;padding:0 14px 6px"><span></span><span></span>
-      <span class="n"><small>vida</small></span><span class="n"><small>remates</small></span><span class="n"><small>habilidades</small></span></div>
+      <span class="n"><small>${T`vida`}</small></span><span class="n"><small>${T`remates`}</small></span><span class="n"><small>${T`habilidades`}</small></span></div>
     ${filas.map(([g, r, u], i) => `<div class="fila${i === 0 && (r || u) ? " mvp" : ""}">
       <div class="sello" style="${estilo(g.cl.color)}">${g.cl.ic ? `<img class="cl" src="${g.cl.ic}" alt="">` : ""}</div>
       <div><b>${g.nombre}${i === 0 && (r || u) ? CORONA : ""}</b><div class="rolm">${g.cl.nombre}</div></div>
       <div class="n">${Math.max(0, g.vida[0])}</div><div class="n">${r}</div><div class="n">${u}</div></div>`).join("")}
-    <div class="pie-r">Toca para cerrar</div>`;
+    <div class="pie-r">${T`Toca para cerrar`}</div>`;
   panel.classList.remove("leyendo", "enemigo"); panel.classList.add("resumiendo");
 }
 // ----- fuera de combate -----
@@ -378,7 +381,7 @@ let casaViva = false, cargada = false, enMapa = false, enCaja = new Set(), cajaP
 const EQ = Object.assign({ gatos: {}, casa: false }, JSON.parse(localStorage.getItem("mewEquipo") || "{}"));
 const guardarEq = () => { try { localStorage.setItem("mewEquipo", JSON.stringify(EQ)); } catch (e) { } };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const SALA = { Attic: "Desván", Floor1_Large: "Planta baja", Floor1_Small: "Planta baja", Floor2_Large: "Primera planta", Floor2_Small: "Primera planta", Basement: "Sótano" };
+const SALA = { Attic: T`Desván`, Floor1_Large: T`Planta baja`, Floor1_Small: T`Planta baja`, Floor2_Large: T`Primera planta`, Floor2_Small: T`Primera planta`, Basement: T`Sótano` };
 const deAventura = () => partida ? !!partida.p.on_adventure : null;
 const suma = a => a.reduce((x, y) => x + y, 0);
 
@@ -411,11 +414,11 @@ const cajaAhora = e => {
   if (cajaPedida && String(e.id) === cajaPedida.k && e.res !== 4 && e.res !== 0) {
     const { nombre: n, op } = cajaPedida; cajaPedida = null;
     if (cajaCola.length) {   // «Sugerir equipo»: va pidiendo uno tras otro
-      if (e.res !== 1) { cajaCola = []; aviso("Me he parado", `${n}: ${op === 2 ? "no ha salido de la caja" : "el juego no lo deja entrar"}`, "caida"); }
+      if (e.res !== 1) { cajaCola = []; aviso(T`Me he parado`, `${n}: ${op === 2 ? T`no ha salido de la caja` : T`el juego no lo deja entrar`}`, "caida"); }
       else setTimeout(siguienteCaja, 250);
-    } else if (e.res === 1) aviso(op === 2 ? "Fuera de la caja" : "A la caja", op === 2 ? `${n} se queda en casa` : `${n} se va de aventura`);
-    else if (e.res === 2) aviso(op === 2 ? "No ha salido" : "No ha entrado", op === 2 ? `El juego no deja sacar a ${n}` : `El juego no deja meter a ${n}`, "caida");
-    else aviso("No lo encuentro", `${n} no está ahora en casa`, "caida");
+    } else if (e.res === 1) aviso(op === 2 ? T`Fuera de la caja` : T`A la caja`, op === 2 ? T`${n} se queda en casa` : T`${n} se va de aventura`);
+    else if (e.res === 2) aviso(op === 2 ? T`No ha salido` : T`No ha entrado`, op === 2 ? T`El juego no deja sacar a ${n}` : T`El juego no deja meter a ${n}`, "caida");
+    else aviso(T`No lo encuentro`, T`${n} no está ahora en casa`, "caida");
   }
   if (e.ev && (!evento || evento.n !== e.evn) && !casaViva) {
     cargada = enMapa = true;
@@ -468,9 +471,9 @@ function recordar(nombre, a) {
 }
 function cartaDe(id) { const d = HAB[id]; if (!d) return null;
   return { id, nombre: d[0] || bonito(id), desc: d[1] || "", ic: d[2] ? `img/ab/${d[2]}.png` : null, mana: d[3] === "X" ? "X" : +d[3] || 0 }; }
-function pasivaDe(id) { const d = PAS[id]; return d && { nombre: d[0], desc: d[1], mal: d[2] === "Disorder", sub: d[2] === "Disorder" ? "Trastorno" : "Pasiva" }; }
+function pasivaDe(id) { const d = PAS[id]; return d && { nombre: d[0], desc: d[1], mal: d[2] === "Disorder", sub: d[2] === "Disorder" ? T`Trastorno` : T`Pasiva` }; }
 function objetoDe(id) { const d = OBJK[id]; return d && { nombre: d[0], desc: d[1], ic: d[3] ? `img/obj/${id}.png` : null,
-  sub: { weapon: "Arma", trinket: "Abalorio", head: "Cabeza", face: "Cara", neck: "Cuello" }[d[2]] || "Objeto" }; }
+  sub: { weapon: T`Arma`, trinket: T`Abalorio`, head: T`Cabeza`, face: T`Cara`, neck: T`Cuello` }[d[2]] || T`Objeto` }; }
 // un gato de la partida (g) y lo recordado de combate (r), si lo hay, en lo que pinta el panel
 // Características de verdad fuera de combate (las que miran los eventos): las de la partida, que ya llevan restadas
 // las lesiones de caer en combate (−1 a una al azar), + clase + pasivas y trastornos (según su nivel) + objetos;
@@ -492,9 +495,9 @@ function statsReales(g) {
   return v.map(x => { const y = x + td * trast; return mn ? Math.max(mn, y) : y; });
 }
 // ajustes del panel también fuera de combate (en combate: mantener pulsada la pausa)
-const BOTON_AJ = `<button class="dato aj" aria-label="Ajustes del panel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>`;
+const BOTON_AJ = `<button class="dato aj" aria-label="${T`Ajustes del panel`}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>`;
 // dibujos del juego para el contador (como arriba en el mapa)
-const ICO_MONEDA = '<img src="img/casa/moneda.png" alt="Monedas">', ICO_COMIDA = '<img src="img/casa/comida.png" alt="Comida">';
+const ICO_MONEDA = `<img src="img/casa/moneda.png" alt="${T`Monedas`}">`, ICO_COMIDA = `<img src="img/casa/comida.png" alt="${T`Comida`}">`;
 function modelo(g, r) {
   const vistos = new Set(), m = { cartas: [], pasivas: [], objs: [] };
   for (const id of g ? g.s : []) {
@@ -527,22 +530,22 @@ function modelo(g, r) {
     gatito: !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
 }
 const JUB = '<img class="jb" src="img/jubilado.png" alt="">';
-const SEXO = { 0: ["male", "Macho"], 1: ["female", "Hembra"], 2: ["neutral", "Sin sexo"] };   // como en la ficha del juego (15 gatos comprobados)
+const SEXO = { 0: ["male", T`Macho`], 1: ["female", T`Hembra`], 2: ["neutral", T`Sin sexo`] };   // como en la ficha del juego (15 gatos comprobados)
 const sexo = m => SEXO[m.sx] ? `<img class="sx" src="img/casa/${SEXO[m.sx][0]}.png" alt="${SEXO[m.sx][1]}">` : "";
-const etiqueta = m => m.ultra ? `<span class="tag ultra">${JUB}Jubiladísimo</span>` : m.jub ? `<span class="tag">${JUB}Jubilado</span>`
-  : m.k && enCaja.has(String(m.k)) ? `<span class="tag caja">En la caja</span>` : m.gatito ? `<span class="tag gatito">Gatito</span>` : "";
+const etiqueta = m => m.ultra ? `<span class="tag ultra">${JUB}${T`Jubiladísimo`}</span>` : m.jub ? `<span class="tag">${JUB}${T`Jubilado`}</span>`
+  : m.k && enCaja.has(String(m.k)) ? `<span class="tag caja">${T`En la caja`}</span>` : m.gatito ? `<span class="tag gatito">${T`Gatito`}</span>` : "";
 const selloMini = cl => `<span class="sello mini" style="${estilo(cl.color)}">${cl.ic ? `<img class="cl" src="${cl.ic}" alt="">` : ""}</span>`;
 function tarjeta(m, i, top, enCasa, marca) {
   const iconos = m.cartas.filter(c => c.ic).slice(0, 6).map(c => `<img src="${c.ic}" alt="">`).join("");
   const objs = m.objs.filter(o => o.ic).map(o => `<img class="o" src="${o.ic}" alt="">`).join("");
-  const tag = enCasa ? etiqueta(m) : "", sub = [enCasa && m.g && m.g.cl === "Colorless" && m.sala && !tag ? "" : m.cl.nombre + (m.nv > 1 ? ` · Nv. ${m.nv}` : ""), m.les && !enCasa ? "lesionado" : "", tag ? "" : m.sala].filter(Boolean).join(" · ");
+  const tag = enCasa ? etiqueta(m) : "", sub = [enCasa && m.g && m.g.cl === "Colorless" && m.sala && !tag ? "" : m.cl.nombre + (m.nv > 1 ? T` · Nv. ${m.nv}` : ""), m.les && !enCasa ? T`lesionado` : "", tag ? "" : m.sala].filter(Boolean).join(" · ");
   const lesJ = j => m.les && m.les[1] && m.les[1][j] < 0;   // la característica que bajó la lesión (ya restada)
-  return `<button class="gato${m.caido ? " caido" : ""}${enCasa && m.ultra ? " gastado" : ""}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(sub)}${m.ultra ? ", jubiladísimo" : m.jub && enCasa ? ", jubilado" : ""}">
+  return `<button class="gato${m.caido ? " caido" : ""}${enCasa && m.ultra ? " gastado" : ""}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(sub)}${m.ultra ? `, ${T`Jubiladísimo`}` : m.jub && enCasa ? `, ${T`Jubilado`}` : ""}">
     <div class="fila1"><div class="sello" style="${estilo(m.cl.color)}">${m.cl.ic ? `<img class="cl" src="${m.cl.ic}" alt="">` : ""}</div>
-      <div class="quien"><b>${sexo(m)}${esc(m.nombre)}</b><div class="rolm">${esc(m.caido ? "Ha caído" : sub)}</div>${m.caido ? "" : tag}
+      <div class="quien"><b>${sexo(m)}${esc(m.nombre)}</b><div class="rolm">${esc(m.caido ? T`Ha caído` : sub)}</div>${m.caido ? "" : tag}
       ${m.vida ? `<div class="barra"><i style="width:${Math.max(0, 100 * m.vida[0] / Math.max(1, m.vida[1]))}%"></i><span>${Math.max(0, m.vida[0])}/${m.vida[1]}</span></div>` : ""}</div></div>
-    <div class="sts">${CLAVE_ST.map((k, j) => `<span class="${[top && top[j] === m.st[j] ? "top" : "", marca === k ? "marca" : "", lesJ(j) ? "les" : ""].join(" ").trim()}"${lesJ(j) ? ' title="Bajada por una lesión"' : ""}><img src="img/st-${k}.png" alt="">${m.st[j]}</span>`).join("")}</div>
-    <div class="lleva">${iconos}${objs ? `<i></i>${objs}` : ""}${!iconos && !objs ? "<em>Sin cartas aprendidas</em>" : ""}</div></button>`;
+    <div class="sts">${CLAVE_ST.map((k, j) => `<span class="${[top && top[j] === m.st[j] ? "top" : "", marca === k ? "marca" : "", lesJ(j) ? "les" : ""].join(" ").trim()}"${lesJ(j) ? ` title="${T`Bajada por una lesión`}"` : ""}><img src="img/st-${k}.png" alt="">${m.st[j]}</span>`).join("")}</div>
+    <div class="lleva">${iconos}${objs ? `<i></i>${objs}` : ""}${!iconos && !objs ? `<em>${T`Sin cartas aprendidas`}</em>` : ""}</div></button>`;
 }
 // lo mejor de cada característica en un grupo, solo si destaca (como mucho 2 empatados; si no, el dorado no dice nada)
 const mejores = ms => ms.length > 1 ? CLAVE_ST.map((k, j) => { const mx = Math.max(...ms.map(m => m.st[j]));
@@ -562,7 +565,6 @@ function kin(x, y) {
   kinMemo.set(c, v); return v;
 }
 const nivelEndo = f => f > .8 ? 4 : f > .5 ? 3 : f > .25 ? 2 : f > .1 ? 1 : 0;   // umbrales del juego
-const ENDO_CORTO = ["nula", "ligera", "moderada", "elevada", "extrema"];
 function nombreDe(k) {
   if (k == null || k < 0) return null;
   const g = partida && [...(partida.casa || []), ...(partida.fuera || [])].find(x => x.k === k);
@@ -579,15 +581,15 @@ function parejas(m) {
 function htmlFamilia(m) {
   if (!partida || !partida.ped || m.k == null) return "";
   const p = partida.ped[m.k];
-  const padre = k => esc(nombreDe(k) || "un gato que ya no está");
-  const padres = !p || (p[0] < 0 && p[1] < 0) ? "Llegó de fuera: sus padres no son de tu casa" : `${m.sx === 1 ? "Hija" : "Hijo"} de ${padre(p[0])} y ${padre(p[1])}`;
+  const padre = k => esc(nombreDe(k) || T`un gato que ya no está`);
+  const padres = !p || (p[0] < 0 && p[1] < 0) ? T`Llegó de fuera: sus padres no son de tu casa` : m.sx === 1 ? T`Hija de ${padre(p[0])} y ${padre(p[1])}` : m.sx === 0 ? T`Hijo de ${padre(p[0])} y ${padre(p[1])}` : T`Cría de ${padre(p[0])} y ${padre(p[1])}`;
   const n = p ? nivelEndo(p[2]) : 0, ps = m.gatito ? [] : parejas(m);
-  return `<h3>Familia</h3><div class="fam"><span>${padres}</span><span class="endo e${n}">${esc(ENDO[n] || "")}</span></div>
-    ${ps.length ? `<h3>Mejores parejas en casa</h3>
+  return `<h3>${T`Familia`}</h3><div class="fam"><span>${padres}</span><span class="endo e${n}">${esc(ENDO[n] || "")}</span></div>
+    ${ps.length ? `<h3>${T`Mejores parejas en casa`}</h3>
     <div class="parejas">${ps.map(x => `<div class="pareja">${selloMini(x.o.cl)}
-      <div class="pq"><b>${sexo(x.o)}${esc(x.o.nombre)}</b><span class="endo e${x.n}">Endogamia ${ENDO_CORTO[x.n]}</span></div>
+      <div class="pq"><b>${sexo(x.o)}${esc(x.o.nombre)}</b><span class="endo e${x.n}">${esc(ENDO[x.n] || "")}</span></div>
       <div class="pmx">${CLAVE_ST.map((k, j) => `<span${x.mx[j] > m.base[j] ? ' class="sube"' : ""}><img src="img/st-${k}.png" alt="">${x.mx[j]}</span>`).join("")}</div></div>`).join("")}</div>
-    <div class="nota-c">Cada gatito saca cada característica de uno de los dos padres: estos números son lo máximo que puede sacar (con más Estimulación en casa, más fácil). En verde, lo que mejora a ${esc(m.nombre)}.</div>` : ""}`;
+    <div class="nota-c">${T`Cada gatito saca cada característica de uno de los dos padres: estos números son lo máximo que puede sacar (con más Estimulación en casa, más fácil). En verde, lo que mejora a ${esc(m.nombre)}.`}</div>` : ""}`;
 }
 
 // ----- la casa: lo que dan los muebles de cada habitación -----
@@ -612,18 +614,18 @@ const atractivo = ss => suma(ss.map(s => s.v[2]));
 function htmlSalas() {
   const ss = salas();
   if (!ss.length) return "";
-  return `<button class="salas" id="bSalas" aria-label="Estadísticas de la casa, toca para ver qué hace cada una">${ss.map(s => `<span class="sala"><span class="sn"><b>${esc(SALA[s.hab] || bonito(s.hab))}</b><small>${s.gatos} gato${s.gatos === 1 ? "" : "s"}</small></span>
+  return `<button class="salas" id="bSalas" aria-label="${T`Estadísticas de la casa, toca para ver qué hace cada una`}">${ss.map(s => `<span class="sala"><span class="sn"><b>${esc(SALA[s.hab] || bonito(s.hab))}</b><small>${s.gatos === 1 ? T`1 gato` : T`${s.gatos} gatos`}</small></span>
     ${POR_SALA.map(i => `<span class="cv${s.v[i] < 0 ? " neg" : ""}">${CASA_IC(CASA[i][0])}${s.v[i]}</span>`).join("")}</span>`).join("")}
     <span class="sala toda"><span class="cv">${CASA_IC("appeal")}${atractivo(ss)}</span></span></button>`;
 }
 function leerSalas() {
   const ss = salas(), nom = s => esc(SALA[s.hab] || bonito(s.hab));
-  const fila = i => i === 2 ? `<em>Toda la casa <b>${atractivo(ss)}</b></em>`
-    : ss.map(s => `<em>${nom(s)} <b>${s.v[i]}</b>${i === 0 && s.gatos > 4 ? ` <small>(${s.muebles} de muebles − ${s.gatos - 4} por gatos de más)</small>` : ""}</em>`).join("");
-  abrirHoja({ nombre: "Tu casa", ficha: true, completa: true, sub: "Lo mismo que los carteles del juego, sacado de tus muebles · toca para cerrar",
+  const fila = i => i === 2 ? `<em>${T`Toda la casa`} <b>${atractivo(ss)}</b></em>`
+    : ss.map(s => `<em>${nom(s)} <b>${s.v[i]}</b>${i === 0 && s.gatos > 4 ? ` <small>${T`(${s.muebles} de muebles − ${s.gatos - 4} por gatos de más)`}</small>` : ""}</em>`).join("");
+  abrirHoja({ nombre: T`Tu casa`, ficha: true, completa: true, sub: T`Lo mismo que los carteles del juego, sacado de tus muebles · toca para cerrar`,
     html: `<div class="casa-ex">${[0, 1, 2, 4, 3].map(i => `<div class="cx"><span class="cxi">${CASA_IC(CASA[i][0])}</span><div><b>${esc(CASA[i][1])}</b><span>${esc(CASA[i][2])}</span>
       <div class="cxs">${fila(i)}</div></div></div>`).join("")}</div>
-      <div class="nota-c">Cada habitación cuenta por separado, salvo el atractivo, que es de toda la casa. La comodidad baja 1 por cada gato a partir del quinto en la misma habitación: repartirlos ayuda. La caca resta comodidad y salud.</div>` });
+      <div class="nota-c">${T`Cada habitación cuenta por separado, salvo el atractivo, que es de toda la casa. La comodidad baja 1 por cada gato a partir del quinto en la misma habitación: repartirlos ayuda. La caca resta comodidad y salud.`}</div>` });
 }
 
 // ----- orden y filtro de la lista de casa (se recuerdan) -----
@@ -638,19 +640,19 @@ function ordenar(ms) {
 function htmlHerramientas() {
   const cl = ORD.cl && CLASES[ORD.cl] ? claseDe(ORD.cl) : null;
   return `<div class="herr">
-    <div class="ord" role="group" aria-label="Ordenar la lista">
-      <button data-o="total" aria-pressed="${ORD.k === "total"}">Total</button>
-      ${CLAVE_ST.map(k => `<button class="ic" data-o="${k}" aria-pressed="${ORD.k === k}" aria-label="Ordenar por ${esc(stNombre(k))}"><img src="img/st-${k}.png" alt=""></button>`).join("")}
-      <button data-o="edad" aria-pressed="${ORD.k === "edad"}">Jóvenes</button>
+    <div class="ord" role="group" aria-label="${T`Ordenar la lista`}">
+      <button data-o="total" aria-pressed="${ORD.k === "total"}">${T`Total`}</button>
+      ${CLAVE_ST.map(k => `<button class="ic" data-o="${k}" aria-pressed="${ORD.k === k}" aria-label="${T`Ordenar por ${esc(stNombre(k))}`}"><img src="img/st-${k}.png" alt=""></button>`).join("")}
+      <button data-o="edad" aria-pressed="${ORD.k === "edad"}">${T`Jóvenes`}</button>
     </div>
-    <button class="fcl${cl ? " on" : ""}" id="bClase">${cl ? `${selloMini(cl)}${esc(cl.nombre)}<i aria-label="quitar filtro">×</i>` : "Clases"}</button>
-    <button class="sugerir" id="bSugerir">Sugerir equipo</button>
+    <button class="fcl${cl ? " on" : ""}" id="bClase">${cl ? `${selloMini(cl)}${esc(cl.nombre)}<i aria-label="${T`quitar filtro`}">×</i>` : T`Clases`}</button>
+    <button class="sugerir" id="bSugerir">${T`Sugerir equipo`}</button>
   </div>`;
 }
 function elegirClase(todos) {
   const cuenta = {};
   todos.forEach(m => { const c = m.g && m.g.cl; if (c) cuenta[c] = (cuenta[c] || 0) + 1; });
-  abrirHoja({ nombre: "Filtrar por clase", ficha: true, completa: true, sub: "Toca una para ver solo esos gatos",
+  abrirHoja({ nombre: T`Filtrar por clase`, ficha: true, completa: true, sub: T`Toca una para ver solo esos gatos`,
     html: `<div class="clases">${Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).map(c => { const x = claseDe(c);
       return `<button class="cla" data-c="${c}">${selloMini(x)}<span>${esc(x.nombre)}</span><small>${cuenta[c]}</small></button>`; }).join("")}</div>` });
   $("#hDesc").querySelectorAll(".cla").forEach(b => b.onclick = e => { e.stopPropagation(); ORD.cl = b.dataset.c; guardarOrd(); vibrar(8); cerrar(); pintarFuera(); });
@@ -676,21 +678,21 @@ function porQue(m, eq) {
   let best = null;
   CLAVE_ST.forEach((k, j) => { const mx = Math.max(...eq.map(o => o.st[j]));
     if (m.st[j] === mx && eq.filter(o => o.st[j] === mx).length === 1 && (!best || m.st[j] > best[1])) best = [k, m.st[j]]; });
-  return best ? `el mejor en ${stNombre(best[0]).toLowerCase()} (${best[1]})` : `${suma(m.st)} puntos en total`;
+  return best ? T`el mejor en ${stNombre(best[0]).toLowerCase()} (${best[1]})` : T`${suma(m.st)} puntos en total`;
 }
 function abrirSugerencia(todos) {
   const eq = sugerir(todos);
-  if (!eq || !eq.length) { aviso("Nadie puede salir", "No hay gatos libres para ir de aventura", "caida"); return; }
+  if (!eq || !eq.length) { aviso(T`Nadie puede salir`, T`No hay gatos libres para ir de aventura`, "caida"); return; }
   const ks = new Set(eq.map(m => String(m.k))), sobran = [...enCaja].filter(k => !ks.has(k)), faltan = eq.filter(m => !enCaja.has(String(m.k)));
-  abrirHoja({ nombre: "Equipo sugerido", ficha: true, completa: true,
-    sub: "Los que más suman, con clases distintas si se puede y cubriendo todas las características",
+  abrirHoja({ nombre: T`Equipo sugerido`, ficha: true, completa: true,
+    sub: T`Los que más suman, con clases distintas si se puede y cubriendo todas las características`,
     html: `<div class="sug">${eq.map(m => `<div class="sg">${selloMini(m.cl)}
         <div class="sq"><b>${sexo(m)}${esc(m.nombre)}</b><span>${esc(m.cl.nombre)} · ${esc(porQue(m, eq))}</span></div>
-        ${enCaja.has(String(m.k)) ? '<span class="ya">En la caja</span>' : ""}
+        ${enCaja.has(String(m.k)) ? `<span class="ya">${T`En la caja`}</span>` : ""}
         <div class="pmx">${CLAVE_ST.map((k, j) => `<span><img src="img/st-${k}.png" alt="">${m.st[j]}</span>`).join("")}</div></div>`).join("")}</div>
-      ${!casaViva ? `<div class="encaja llena">Entra en casa para meterlos en la caja</div>`
-        : !faltan.length && !sobran.length ? `<div class="encaja">Ya están en la caja</div>`
-        : `<button class="a-caja" id="aSug">${sobran.length ? `Cambiar la caja por estos ${eq.length}` : `Meter ${faltan.length === eq.length ? `los ${eq.length}` : `los ${faltan.length} que faltan`} en la caja`}</button>`}` });
+      ${!casaViva ? `<div class="encaja llena">${T`Entra en casa para meterlos en la caja`}</div>`
+        : !faltan.length && !sobran.length ? `<div class="encaja">${T`Ya están en la caja`}</div>`
+        : `<button class="a-caja" id="aSug">${sobran.length ? T`Cambiar la caja por estos ${eq.length}` : faltan.length === eq.length ? T`Meter los ${eq.length} en la caja` : T`Meter los ${faltan.length} que faltan en la caja`}</button>`}` });
   const b = $("#aSug");
   if (b) b.onclick = e => { e.stopPropagation(); vibrar(20); cerrar();
     const quien = k => (partida.casa || []).map(g => modelo(g, null)).find(m => String(m.k) === k);
@@ -750,7 +752,7 @@ function pintarFuera() {
   if (av === false && !partida) { pintarTitulo(el); return; }
   if (el.classList.contains("titulo")) despedirTitulo(el);
   if (av && evento && !evento.oculto && EVENTOS[evento.id]) { pintarEvento(); return; }
-  if (p.current_day) datos.push(`<span class="dato">Día ${p.current_day}</span>`);
+  if (p.current_day) datos.push(`<span class="dato">${T`Día ${p.current_day}`}</span>`);
   let html, todosCasa = [];
   if (av === false) {
     // grupos: los que pueden salir de aventura, los gatitos, los jubilados (defienden la casa) y los jubiladísimos
@@ -758,39 +760,39 @@ function pintarFuera() {
     todosCasa = (partida.casa || []).map(g => modelo(g, null));
     const filtro = ORD.cl ? todosCasa.filter(m => m.g && m.g.cl === ORD.cl) : todosCasa;
     const todos = ordenar(filtro.slice()).sort((x, y) => dentro(y) - dentro(x));
-    if (casaViva) datos.unshift(`<span class="dato caja">Caja ${enCaja.size}/4</span>`);
-    const grupos = [["Pueden ir de aventura", todos.filter(m => !m.jub && !m.ultra && !m.gatito), true],
-                    ["Gatitos · aún no pueden salir de aventura", todos.filter(m => m.gatito && !m.jub && !m.ultra), false],
-                    ["Jubilados · ya no salen de aventura, pero pueden defender la casa", todos.filter(m => m.jub && !m.ultra), true],
-                    ["Jubiladísimos · ya defendieron la casa y no vuelven a luchar", todos.filter(m => m.ultra), false]].filter(gr => gr[1].length);
+    if (casaViva) datos.unshift(`<span class="dato caja">${T`Caja ${enCaja.size}/4`}</span>`);
+    const grupos = [[T`Pueden ir de aventura`, todos.filter(m => !m.jub && !m.ultra && !m.gatito), true],
+                    [T`Gatitos · aún no pueden salir de aventura`, todos.filter(m => m.gatito && !m.jub && !m.ultra), false],
+                    [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, todos.filter(m => m.jub && !m.ultra), true],
+                    [T`Jubiladísimos · ya defendieron la casa y no vuelven a luchar`, todos.filter(m => m.ultra), false]].filter(gr => gr[1].length);
     vista = grupos.flatMap(gr => gr[1]);
     if (p.house_gold != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.house_gold}</span>`);
     if (p.house_food != null) datos.push(`<span class="dato rec">${ICO_COMIDA}${p.house_food}</span>`);
-    if (p.next_house_boss && p.house_boss_countdown > 0) datos.push(`<span class="dato jefe">Jefe en ${p.house_boss_countdown} día${p.house_boss_countdown > 1 ? "s" : ""}</span>`);
+    if (p.next_house_boss && p.house_boss_countdown > 0) datos.push(`<span class="dato jefe">${p.house_boss_countdown > 1 ? T`Jefe en ${p.house_boss_countdown} días` : T`Jefe en 1 día`}</span>`);
     const marca = CLAVE_ST.includes(ORD.k) ? ORD.k : null;
-    html = `<div class="ecab"><div><h2>En casa</h2>${ayuda("casa", "Toca un gato para ver su ficha y con quién criar · en dorado, lo mejor de cada grupo")}</div>
+    html = `<div class="ecab"><div><h2>${T`En casa`}</h2>${ayuda("casa", T`Toca un gato para ver su ficha y con quién criar · en dorado, lo mejor de cada grupo`)}</div>
       <div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
       ${htmlSalas()}${htmlHerramientas()}
       <div class="lista">${vista.length ? grupos.map(([titulo, ms, oro]) =>
           `<h3 class="grupo">${titulo} <b>${ms.length}</b></h3><div class="rejilla">${ms.map(m => tarjeta(m, vista.indexOf(m), oro ? mejores(ms) : null, true, marca)).join("")}</div>`).join("")
-        : ORD.cl ? `<div class="vacio"><b>No hay ${esc(claseDe(ORD.cl).nombre)} en casa</b>Toca la clase de arriba para quitar el filtro.</div>`
-        : `<div class="vacio"><b>No veo gatos en casa</b>Cuando el juego guarde la partida aparecerán aquí.</div>`}</div>`;
+        : ORD.cl ? `<div class="vacio"><b>${T`No hay ${esc(claseDe(ORD.cl).nombre)} en casa`}</b>${T`Toca la clase de arriba para quitar el filtro.`}</div>`
+        : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
   } else {
     vista = equipoAventura();
     if (p.on_adventure) {
       if (p.adventure_coins != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.adventure_coins}</span>`);
       if (p.adventure_food != null) datos.push(`<span class="dato rec">${ICO_COMIDA}${p.adventure_food}</span>`);
-      if (p.next_house_boss && p.house_boss_countdown > 0) datos.push(`<span class="dato jefe">Jefe en ${p.house_boss_countdown} día${p.house_boss_countdown > 1 ? "s" : ""}</span>`);
+      if (p.next_house_boss && p.house_boss_countdown > 0) datos.push(`<span class="dato jefe">${p.house_boss_countdown > 1 ? T`Jefe en ${p.house_boss_countdown} días` : T`Jefe en 1 día`}</span>`);
     }
     const zona = partida && partida.zona && ZONA[partida.zona];
-    html = `<div class="ecab"><div><h2>${p.on_adventure ? esc(zona || "De aventura") : "Fuera de combate"}</h2>
-        ${ayuda("aventura", "En dorado, el mejor del equipo en cada característica: la que mira cada evento")}</div>
+    html = `<div class="ecab"><div><h2>${p.on_adventure ? esc(zona || T`De aventura`) : T`Fuera de combate`}</h2>
+        ${ayuda("aventura", T`En dorado, el mejor del equipo en cada característica: la que mira cada evento`)}</div>
       <div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
       <div class="lista">${vista.length ? `<div class="rejilla">${vista.map((m, i) => tarjeta(m, i, mejores(vista), false)).join("")}</div>`
-        : `<div class="vacio"><b>Aún no conozco a tu equipo</b>Aparecerá aquí en cuanto el juego guarde o cada gato juegue su primer turno.</div>`}</div>`;
+        : `<div class="vacio"><b>${T`Aún no conozco a tu equipo`}</b>${T`Aparecerá aquí en cuanto el juego guarde o cada gato juegue su primer turno.`}</div>`}</div>`;
   }
   el.classList.toggle("aventura", av !== false);
-  el.innerHTML = html + (av !== false && AYUDA.aventura ? `<div class="pie-r">Se atenúa solo para cuidar la pantalla</div>` : "");
+  el.innerHTML = html + (av !== false && AYUDA.aventura ? `<div class="pie-r">${T`Se atenúa solo para cuidar la pantalla`}</div>` : "");
   el.querySelectorAll(".gato").forEach(b => b.onclick = () => { vibrar(8); leerGato(vista[+b.dataset.i]); });
   el.querySelectorAll(".dato.aj").forEach(b => b.onclick = () => abrirAjustes());
   ajustarTitulo(); ajustarNombres();
@@ -813,28 +815,28 @@ function pintarEvento() {
   const ev = EVENTOS[evento.id], el = $("#equipo"), eq = equipoAventura();
   vista = eq;
   const res = r => r.map(([t, s]) => `<span class="ef ${t}">${esc(s)}</span>`).join("");
-  const rama = (x, titulo, cls) => x ? `<div class="rama ${cls}"><em>${titulo}</em><div>${res(x.c || [])}${x.r && x.r.length ? `<span class="aveces">a veces</span>${res(x.r)}` : ""}</div></div>` : "";
+  const rama = (x, titulo, cls) => x ? `<div class="rama ${cls}"><em>${titulo}</em><div>${res(x.c || [])}${x.r && x.r.length ? `<span class="aveces">${T`a veces`}</span>${res(x.r)}` : ""}</div></div>` : "";
   // el gato que hace el evento (lo dice el juego: evk); los demás quedan como referencia
   const hace = evento.k ? eq.find(m => String(m.k) === evento.k) : null;
   el.classList.add("aventura", "evento");
-  el.innerHTML = `<div class="ecab"><div><h2>${esc(ev.t || "Evento")}</h2>
-      <div class="sub">${hace ? `Lo hace <b class="hace-n">${esc(hace.nombre)}</b> · cada opción sale bien o mal según su característica`
-        : "Evento · cada opción sale bien o mal según una característica del gato que lo hace"}</div></div>
-      <div class="datos"><button class="dato volver" id="bVolver">Ver el equipo</button>${BOTON_AJ}</div></div>
+  el.innerHTML = `<div class="ecab"><div><h2>${esc(ev.t || T`Evento`)}</h2>
+      <div class="sub">${hace ? T`Lo hace ${`<b class="hace-n">${esc(hace.nombre)}</b>`} · cada opción sale bien o mal según su característica`
+        : T`Evento · cada opción sale bien o mal según una característica del gato que lo hace`}</div></div>
+      <div class="datos"><button class="dato volver" id="bVolver">${T`Ver el equipo`}</button>${BOTON_AJ}</div></div>
     <div class="lista"><div class="ops">${ev.o.map(o => {
       const j = CLAVE_ST.indexOf(o.st);
       const vals = j >= 0 ? eq.map(m => [m, m.st[j]]).sort((a, b) => (b[0] === hace) - (a[0] === hace) || b[1] - a[1]) : [];
       const mx = vals.length ? Math.max(...vals.map(x => x[1])) : 0;
       return `<div class="op-ev">
-        <div class="op-cab"><b>${esc(o.l)}</b>${j >= 0 ? `<span class="tira"><img src="img/st-${o.st}.png" alt="">${esc(stNombre(o.st))}</span>` : `<span class="tira sin">Sin tirada</span>`}${o.req ? `<span class="req">${typeof o.req === "string" ? `Pide llevar: ${esc(OBJK[o.req] ? OBJK[o.req][0] : OBJ[o.req] ? OBJ[o.req].n : o.req)}` : "Pide algo"}</span>` : ""}</div>
+        <div class="op-cab"><b>${esc(o.l)}</b>${j >= 0 ? `<span class="tira"><img src="img/st-${o.st}.png" alt="">${esc(stNombre(o.st))}</span>` : `<span class="tira sin">${T`Sin tirada`}</span>`}${o.req ? `<span class="req">${typeof o.req === "string" ? T`Pide llevar: ${esc(OBJK[o.req] ? OBJK[o.req][0] : OBJ[o.req] ? OBJ[o.req].n : o.req)}` : T`Pide algo`}</span>` : ""}</div>
         ${typeof o.req === "string" ? (() => {   // ¿quién del equipo lo lleva? (según la partida guardada)
           const con = eq.filter(m => m.g && (m.g.obj || []).includes(o.req));
           return `<div class="ev-lleva ${con.length ? "si" : "no"}">${con.length
-            ? `Lo lleva ${con.map(m => esc(m.nombre)).join(" y ")}${hace && !con.includes(hace) ? `, pero el evento lo hace ${esc(hace.nombre)}` : ""}`
-            : "Nadie del equipo lo lleva"}</div>`; })() : ""}
-        ${vals.length ? `<div class="quien-ev${hace ? " con-hace" : ""}">${vals.map(([m, v]) => `<span class="${hace ? (m === hace ? "hace" : "otro") : v === mx ? "top" : ""}">${selloMini(m.cl)}<i>${esc(m.nombre)}${m === hace ? "<small>lo hace</small>" : ""}</i><b>${v}</b></span>`).join("")}</div>` : ""}
-        <div class="ramas">${rama(o.g, j >= 0 ? "Si sale bien" : "Qué pasa", "bien")}${rama(o.b, "Si sale mal", "mal")}</div></div>`; }).join("")}</div></div>
-    <div class="pie-r">Sacado de los archivos del juego · la suerte también cuenta</div>`;
+            ? T`Lo lleva ${con.map(m => esc(m.nombre)).join(T` y `)}` + (hace && !con.includes(hace) ? T`, pero el evento lo hace ${esc(hace.nombre)}` : "")
+            : T`Nadie del equipo lo lleva`}</div>`; })() : ""}
+        ${vals.length ? `<div class="quien-ev${hace ? " con-hace" : ""}">${vals.map(([m, v]) => `<span class="${hace ? (m === hace ? "hace" : "otro") : v === mx ? "top" : ""}">${selloMini(m.cl)}<i>${esc(m.nombre)}${m === hace ? `<small>${T`lo hace`}</small>` : ""}</i><b>${v}</b></span>`).join("")}</div>` : ""}
+        <div class="ramas">${rama(o.g, j >= 0 ? T`Si sale bien` : T`Qué pasa`, "bien")}${rama(o.b, T`Si sale mal`, "mal")}</div></div>`; }).join("")}</div></div>
+    <div class="pie-r">${T`Sacado de los archivos del juego · la suerte también cuenta`}</div>`;
   $("#bVolver").onclick = () => { vibrar(8); evento.oculto = true; pintarFuera(); };
   document.querySelectorAll("#equipo .dato.aj").forEach(b => b.onclick = () => abrirAjustes());
   ajustarTitulo();
@@ -844,29 +846,29 @@ function leerGato(m) {
   const lista = [];
   const item = (x, sub) => { const i = lista.push(x) - 1;
     return `<button class="it${x.mal ? " mal" : ""}${x.ic ? "" : " sin"}" data-l="${i}">${x.ic ? `<img src="${x.ic}" alt="">` : ""}<span>${esc(x.nombre)}<small>${esc(sub)}</small></span></button>`; };
-  const coste = c => c.mana === "X" ? "Todo el maná" : c.mana ? `${c.mana} de maná` : "Gratis";
+  const coste = c => c.mana === "X" ? T`Todo el maná` : c.mana ? T`${c.mana} de maná` : T`Gratis`;
   const dentro = m.k && enCaja.has(String(m.k));
   const html = `<div class="sts7">${CLAVE_ST.map((k, j) => { const d = m.st[j] - m.base[j];
       return `<span><img src="img/st-${k}.png" alt="">${m.st[j]}<small>${d ? `${d > 0 ? "+" : ""}${d}` : "&nbsp;"}</small></span>`; }).join("")}</div>
-    ${m.les ? `<div class="lesion"><b>Lesión:</b> ${esc(m.les[0])}${m.les[1].some(x => x) ? ` · ${CLAVE_ST.map((k, j) => m.les[1][j]
-        ? `${m.les[1][j] > 0 ? "+" : "−"}${Math.abs(m.les[1][j])} <img src="img/st-${k}.png" alt="${k}">` : "").join(" ")} (ya contado)` : ""}</div>` : ""}
+    ${m.les ? `<div class="lesion"><b>${T`Lesión:`}</b> ${esc(m.les[0])}${m.les[1].some(x => x) ? ` · ${CLAVE_ST.map((k, j) => m.les[1][j]
+        ? `${m.les[1][j] > 0 ? "+" : "−"}${Math.abs(m.les[1][j])} <img src="img/st-${k}.png" alt="${k}">` : "").join(" ")} ${T`(ya contado)`}` : ""}</div>` : ""}
     ${casaViva && m.k && !m.jub && !m.ultra && !m.gatito && !m.vida ? (dentro
-        ? `<button class="a-caja sacar" id="aSacar">Sacar de la caja de aventura</button>`
-        : enCaja.size >= 4 ? `<div class="encaja llena">La caja de aventura ya está llena</div>`
-        : `<button class="a-caja" id="aCaja">Meter en la caja de aventura</button>`) : ""}
-    ${m.cartas.length ? `<h3>Cartas</h3><div class="lst">${m.cartas.map(c => item(c, coste(c))).join("")}</div>` : ""}
-    ${m.pasivas.length ? `<h3>Pasivas</h3><div class="lst">${m.pasivas.map(x => item(x, x.sub)).join("")}</div>` : ""}
-    ${m.objs.length ? `<h3>Lleva</h3><div class="lst">${m.objs.map(o => item(o, o.sub || "Objeto")).join("")}</div>` : ""}
+        ? `<button class="a-caja sacar" id="aSacar">${T`Sacar de la caja de aventura`}</button>`
+        : enCaja.size >= 4 ? `<div class="encaja llena">${T`La caja de aventura ya está llena`}</div>`
+        : `<button class="a-caja" id="aCaja">${T`Meter en la caja de aventura`}</button>`) : ""}
+    ${m.cartas.length ? `<h3>${T`Cartas`}</h3><div class="lst">${m.cartas.map(c => item(c, coste(c))).join("")}</div>` : ""}
+    ${m.pasivas.length ? `<h3>${T`Pasivas`}</h3><div class="lst">${m.pasivas.map(x => item(x, x.sub)).join("")}</div>` : ""}
+    ${m.objs.length ? `<h3>${T`Lleva`}</h3><div class="lst">${m.objs.map(o => item(o, o.sub || T`Objeto`)).join("")}</div>` : ""}
     ${partida && !partida.p.on_adventure ? htmlFamilia(m) : ""}`;
   abrirHoja({ ic: m.cl.ic, clase: true, color: m.cl.color, nombre: m.nombre, ficha: true, completa: true,
-    sub: [m.cl.nombre, m.nv ? `nivel ${m.nv}` : "", SEXO[m.sx] ? SEXO[m.sx][1] : "", m.vida ? `vida ${Math.max(0, m.vida[0])}/${m.vida[1]}` : "", m.sala].filter(Boolean).join(" · ")
-      + (m.ultra ? "<br>Jubiladísimo: ya defendió la casa y no vuelve a luchar" : m.jub && !m.vida ? "<br>Jubilado: no puede volver a salir de aventura" : "")
-      + "<br>Toca una para leer qué hace", html });
+    sub: [m.cl.nombre, m.nv ? T`nivel ${m.nv}` : "", SEXO[m.sx] ? SEXO[m.sx][1] : "", m.vida ? T`vida ${Math.max(0, m.vida[0])}/${m.vida[1]}` : "", m.sala].filter(Boolean).join(" · ")
+      + (m.ultra ? `<br>${T`Jubiladísimo: ya defendió la casa y no vuelve a luchar`}` : m.jub && !m.vida ? `<br>${T`Jubilado: no puede volver a salir de aventura`}` : "")
+      + `<br>${T`Toca una para leer qué hace`}`, html });
   const bc = $("#aCaja"); if (bc) bc.onclick = e => { e.stopPropagation(); meterEnCaja(m, 1); };
   const bs = $("#aSacar"); if (bs) bs.onclick = e => { e.stopPropagation(); meterEnCaja(m, 2); };
   $("#hDesc").querySelectorAll(".it").forEach(b => b.onclick = e => { e.stopPropagation(); vibrar(8);
     const x = lista[+b.dataset.l];
-    leer({ ...x, sub: x.mana === undefined ? esc(x.sub || "") : undefined, desc: x.desc || "El juego no trae descripción." }); });
+    leer({ ...x, sub: x.mana === undefined ? esc(x.sub || "") : undefined, desc: x.desc || T`El juego no trae descripción.` }); });
 }
 let temporizador = null;
 function fuera() {
@@ -925,6 +927,14 @@ $("#uExaminar").onclick = () => { vibrar(10); mew.toggles(MEW.examinar(), $("#uT
 $("#uTactica").onclick = () => { vibrar(10); mew.toggles($("#uExaminar").classList.contains("on"), MEW.tactica()); };
 $("#mover").onclick = () => { vibrar(12); tecla("1"); };
 $("#fin").onclick = () => { vibrar(20); tecla("F5"); elegida = -1; };
+
+// textos fijos de index.html
+if (IDIOMA !== "es") {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const n = w.currentNode, k = n.data.trim(); if (EN[k] && n.parentNode.tagName !== "SCRIPT") n.data = n.data.replace(k, EN[k]); }
+  document.querySelectorAll("[aria-label],[alt]").forEach(e => ["aria-label", "alt"].forEach(a => { const k = e.getAttribute(a); if (k && EN[k]) e.setAttribute(a, EN[k]); }));
+  document.title = "Mewgenics panel";
+}
 
 // arranque: hasta que llegue el primer turno, el panel descansa
 aplicarAjustes(); despertar(); fuera();
