@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Resume los eventos de aventura del juego (data/events/*.gon) para el panel de abajo.
+
+Para cada evento: título y, por cada opción, el texto del botón, la característica que comprueba («stat») y un
+resumen corto en español de lo que puede pasar si sale bien o mal (lo normal y lo raro). Lo usa panel_bundle.py;
+también se puede lanzar suelto para ver el resultado:  tools/eventos.py work/panel-assets [Evento]
+
+Formato .gon: clave valor | clave { … } | clave [ … ]; las claves se repiten (varias recompensas seguidas), así
+que aquí cada objeto es una lista de pares, no un diccionario.
+"""
+import glob, json, os, re, sys
+
+TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s{}\[\]"]+')
+
+
+def sin_comentarios(t):
+    t = re.sub(r'/\*.*?\*/', '', t, flags=re.S)   # bloques /* … */ (en classes.gon)
+    return re.sub(r'//[^\n]*', '', t)
+
+
+def parse(texto):
+    toks = TOKEN.findall(sin_comentarios(texto))
+    pos = 0
+
+    def val(t):
+        return t[1:-1] if t.startswith('"') else t
+
+    def obj(fin):
+        nonlocal pos
+        o = []
+        while pos < len(toks) and toks[pos] != fin:
+            k = val(toks[pos]); pos += 1
+            if pos >= len(toks):
+                break
+            t = toks[pos]
+            if t == '{':
+                pos += 1; v = obj('}'); pos += 1
+            elif t == '[':
+                pos += 1; v = arr(); pos += 1
+            else:
+                v = val(t); pos += 1
+            o.append((k, v))
+        return o
+
+    def arr():
+        nonlocal pos
+        a = []
+        while pos < len(toks) and toks[pos] != ']':
+            t = toks[pos]
+            if t == '{':
+                pos += 1; a.append(obj('}')); pos += 1
+            elif t == '[':
+                pos += 1; a.append(arr()); pos += 1
+            else:
+                a.append(val(t)); pos += 1
+        return a
+
+    return obj(None)
+
+
+def get(o, k, d=None):
+    for kk, v in o if isinstance(o, list) else []:
+        if kk == k:
+            return v
+    return d
+
+
+STAT = {'str': 'FUE', 'dex': 'DES', 'con': 'CON', 'int': 'INT', 'spd': 'VEL', 'cha': 'CAR', 'lck': 'SUE'}
+BUENOS = {'DivineShield', 'HealthRegenUp', 'AddStartingMana', 'MaxStartingMana', 'DoubleCast', 'AlphaTurns',
+          'AddInitiative', 'AllStatsUp', 'RandomStatUp'}
+
+
+def rango(v):
+    if isinstance(v, list):
+        v = [x for x in v if not isinstance(x, list)]
+        return f'{v[0]}–{v[1]}' if len(v) >= 2 and v[0] != v[1] else (v[0] if v else '')
+    return v
+
+
+class Resumen:
+    def __init__(self, loc, estado, objeto=None):
+        self.loc, self.estado, self.objeto = loc, estado, objeto or (lambda k: None)
+
+    def efectos(self, o, quien=''):
+        """Lista de [tono, texto]: tono b = bueno, m = malo, n = neutro."""
+        r = []
+        if not isinstance(o, list):
+            return r
+        a = ' a todos' if quien else ''
+        for k, v in o:
+            if k in ('reward', 'common', 'rare', 'else'):
+                r += self.efectos(v, quien)
+            elif k == 'conditional_reward':
+                r += self.efectos(get(v, 'reward', []), quien)
+            elif k in ('random_pool', 'random_pool_consider_luck'):
+                partes = [self.efectos(x, quien) for x in (v if isinstance(v, list) else []) if isinstance(x, list)]
+                partes = [p for p in partes if p]
+                if len(partes) == 1:
+                    r += partes[0]
+                elif partes:
+                    tonos = {t for p in partes for t, _ in p}
+                    tono = 'b' if tonos == {'b'} else 'm' if tonos == {'m'} else 'n'
+                    r.append([tono, 'Una de: ' + ' / '.join(', '.join(t for _, t in p[:2]) for p in partes[:4])])
+            elif k in ('party_heal', 'heal', 'self_heal'):
+                r.append(['b', 'Cura al equipo' if v == '100%' and k == 'party_heal' else f'Cura {v}' + (' a todos' if k == 'party_heal' else '')])
+            elif k == 'full_heal':
+                r.append(['b', 'Curación completa'])
+            elif k in ('gain_food', 'gain_coins'):
+                que = 'comida' if k == 'gain_food' else 'monedas'
+                t = str(rango(v))
+                r.append(['m', f'−{t[1:]} {que}'] if t.startswith('-') else ['b', f'+{t} {que}'])
+            elif k in ('damage', 'self_damage', 'party_damage'):
+                t = str(rango(v))
+                txt = 'Casi muere' if t in ('99%', '100%') else f'−{t} vida'
+                r.append(['m', txt + (' a todos' if k == 'party_damage' else '')])
+            elif k in ('injury', 'party_injury'):
+                r.append(['m', 'Lesión' + (' a todos' if k == 'party_injury' else '')])
+            elif k in ('heal_injury', 'party_heal_injury'):
+                r.append(['b', 'Cura una lesión'])
+            elif k in ('gain_disorder', 'gain_disorder_from_pool', 'party_gain_disorder_from_pool'):
+                r.append(['m', 'Trastorno' + (' a todos' if k.startswith('party') else '')])
+            elif k in ('heal_disorder', 'party_heal_disorder'):
+                r.append(['b', 'Quita un trastorno'])
+            elif k in ('random_mutation', 'mutation', 'random_mutation_from_set', 'party_random_mutation',
+                       'party_random_mutation_from_set'):
+                r.append(['n', 'Mutación' + (' a todos' if k.startswith('party') else '')])
+            elif k in ('get_item', 'get_and_equip_item'):
+                n = self.objeto(v) if isinstance(v, str) else None
+                r.append(['b', n or 'Objeto'])
+            elif k in ('get_item_from_pool', 'get_and_equip_item_from_pool', 'get_full_item_set_from_pool'):
+                r.append(['b', 'Objeto al azar'])
+            elif k in ('lose_item', 'lose_specific_item', 'lose_item_from_inventory', 'lose_all_equipped_items'):
+                r.append(['m', 'Pierdes un objeto'])
+            elif k in ('gain_familiar', 'gain_cat_familiar', 'gain_immortal_familiar', 'gain_clone_familiar'):
+                r.append(['b', 'Mascota'])
+            elif k in ('permanent_stats', 'party_permanent_stats', 'party_permanent_stats_exclude_self'):
+                quienes = ' a todos' if k.startswith('party') else ''
+                for s, n in v if isinstance(v, list) else []:
+                    try:
+                        n = int(n)
+                    except (TypeError, ValueError):
+                        continue
+                    r.append(['b' if n > 0 else 'm', f'{n:+d} {STAT.get(s, s.upper())} para siempre{quienes}'])
+            elif k in ('self_status_next_fight', 'party_status_next_fight'):
+                for s, n in v if isinstance(v, list) else []:
+                    bueno = s.endswith('Up') or s in BUENOS
+                    txt = self.estado(s) + (f' {n}' if isinstance(n, str) and n.lstrip('-').isdigit() else '')
+                    r.append(['b' if bueno else 'm', f'{txt} en el próximo combate' + (' a todos' if k.startswith('party') else '')])
+            elif k == 'spawn_unit_next_fight':
+                lado = get(v, 'spawn_side') if isinstance(v, list) else None
+                r.append(['n', 'Aparecen cosas a tu lado en el próximo combate' if lado == 'cats'
+                          else 'Aparecen cosas en el próximo combate'])
+            elif k == 'ally_ambush_next_fights':
+                r.append(['b', 'Atacas primero en los próximos combates'])
+            elif k == 'ambush_next_basic_fights':
+                r.append(['m', 'Te emboscan en los próximos combates'])
+            elif k in ('get_parasite', 'get_parasite_from_pool'):
+                r.append(['m', 'Parásito'])
+            elif k == 'add_weather':
+                r.append(['n', 'Cambia el tiempo'])
+            elif k == 'level_up':
+                r.append(['b', 'Sube de nivel'])
+            elif k in ('learn_ability', 'learn_ability_from_pool'):
+                r.append(['b', 'Aprende una habilidad'])
+            elif k in ('learn_passive', 'learn_passive_from_pool'):
+                r.append(['b', 'Aprende una pasiva'])
+            elif k in ('upgrade_ability', 'upgrade_passive'):
+                r.append(['b', 'Mejora una habilidad' if k == 'upgrade_ability' else 'Mejora una pasiva'])
+            elif k == 'kill':
+                r.append(['m', 'El gato muere'])
+            elif k == 'leave_party_temporarily':
+                r.append(['m', 'Se va del equipo un tiempo'])
+            elif k == 'shop_now':
+                r.append(['n', 'Abre una tienda'])
+            elif k == 'battle':
+                r.append(['m', 'Combate'])
+            elif k in ('make_old', 'set_age'):
+                r.append(['m', 'Envejece'])
+            elif k.startswith('scramble_'):
+                r.append(['n', 'Baraja sus habilidades'])
+            elif k == 'transform_item':
+                r.append(['n', 'Transforma un objeto'])
+            elif k in ('copy_items_to_party', 'copy_party_items', 'clone_self_to_party'):
+                r.append(['b', 'Copia para el equipo'])
+            elif k == 'global_effect_next_fight':
+                hecho = False
+                for kk, vv in v if isinstance(v, list) else []:
+                    if kk in ('StatusRandomEnemiesOnBattleStart', 'KillEnemyOfTypeAtBattleStart'):
+                        est = [self.estado(x) for x, _ in vv if x not in ('count', 'enemy_type')] if isinstance(vv, list) else []
+                        r.append(['b', 'Los enemigos empiezan con ' + ', '.join(est).lower() if est and kk.startswith('Status')
+                                  else 'Mueren enemigos al empezar el próximo combate']); hecho = True
+                    elif kk == 'CharacterTypeGainsStatusAtBattleStart':
+                        r.append(['n', 'Estados al empezar el próximo combate']); hecho = True
+                if not hecho:
+                    r.append(['n', 'Algo cambia en el próximo combate'])
+        # sin repetir
+        visto, out = set(), []
+        for t in r:
+            if t[1] not in visto:
+                visto.add(t[1]); out.append(t)
+        return out
+
+    def rama(self, o):
+        """good/bad → {c: lo normal, r: lo raro}; si no hay common/rare, todo es lo normal."""
+        if not isinstance(o, list):
+            return None
+        rew = get(o, 'reward')
+        if rew is None:
+            return None
+        com, rar = get(rew, 'common'), get(rew, 'rare')
+        if com is None and rar is None:
+            return {'c': self.efectos(rew) or [['n', 'Nada']]}
+        d = {'c': self.efectos(com or []) or [['n', 'Nada']]}
+        rr = self.efectos(rar or [])
+        if rr:
+            d['r'] = rr
+        return d
+
+
+def texto(loc, k):
+    t = loc.get(k) or ''
+    t = re.sub(r'\[/?[a-z]+(:[^\]]*)?\]', '', t)
+    return re.sub(r'\s+', ' ', t).strip()
+
+
+def eventos(assets, loc, estado, objeto=None):
+    R = Resumen(loc, estado, objeto)
+    EV = {}
+    for f in sorted(glob.glob(os.path.join(assets, 'data', 'events', '*.gon'))):
+        if os.path.basename(f) in ('debug_events.gon', 'wip_events.gon'):
+            continue
+        for nombre, ev in parse(open(f, encoding='utf-8').read()):
+            if not isinstance(ev, list):
+                continue
+            intro, main = get(ev, 'intro'), get(ev, 'main')
+            if not isinstance(main, list):
+                continue
+            ops = []
+            for clave, op in get(main, 'options', []) or []:
+                if not isinstance(op, list):
+                    continue
+                d = {'l': texto(loc, get(op, 'label', '')) or clave}
+                st = get(op, 'stat')
+                if st in STAT:
+                    d['st'] = st
+                g, b = R.rama(get(op, 'good')), R.rama(get(op, 'bad'))
+                if g and (g.get('c') or g.get('r')):
+                    d['g'] = g
+                if b and (b.get('c') or b.get('r')) and st in STAT:
+                    d['b'] = b
+                rq = get(op, 'requirements')
+                if rq is not None:
+                    # si pide llevar un objeto concreto, se dice cuál (el panel pone su nombre); si no, «pide algo»
+                    obj = get(rq, 'cat_has_item_equipped') if isinstance(rq, list) else None
+                    d['req'] = obj if isinstance(obj, str) else 1
+                ops.append(d)
+            if not ops:
+                continue
+            EV[nombre] = {'t': texto(loc, get(intro, 'title', '')) if isinstance(intro, list) else '', 'o': ops}
+    return EV
+
+
+if __name__ == '__main__':
+    import csv
+    assets = sys.argv[1]
+    loc = {}
+    with open(os.path.join(assets, 'data', 'text', 'combined.csv'), encoding='utf-8-sig', newline='') as fh:
+        for row in csv.DictReader(fh):
+            if row.get('KEY'):
+                loc[row['KEY']] = (row.get('sp') or row.get('en') or '').replace('&nbsp;', ' ').strip()
+    EV = eventos(assets, loc, lambda s: s)
+    if len(sys.argv) > 2:
+        print(json.dumps(EV.get(sys.argv[2]), ensure_ascii=False, indent=1))
+    else:
+        print(len(EV), 'eventos ·', len(json.dumps(EV, ensure_ascii=False)) >> 10, 'KB')

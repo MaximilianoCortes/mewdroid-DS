@@ -31,3 +31,4 @@ third_party/pcrecomp/
 tools/local.env
 *.jks
 *.keystore
+preview/
