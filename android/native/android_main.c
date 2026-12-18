@@ -8,6 +8,7 @@
 #include "w64.h"
 #include <SDL3/SDL.h>
 #include <android/log.h>
+#include <dirent.h>
 #include <jni.h>
 #include <pthread.h>
 #include <sys/stat.h>
@@ -24,6 +25,454 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMouseMode(JNI
 JNIEXPORT jint JNICALL Java_ch_plum_mewgenics_MewActivity_nativeGetMouseMode(JNIEnv *e, jclass c)         { (void)e; (void)c; return (jint)w64_get_mouse_mode(); }
 JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMiddleHold(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; w64_set_middle_hold(on ? 1 : 0); }
 JNIEXPORT jboolean JNICALL Java_ch_plum_mewgenics_MewActivity_nativeGetMiddleHold(JNIEnv *e, jclass c)    { (void)e; (void)c; return w64_get_middle_hold() ? JNI_TRUE : JNI_FALSE; }
+
+/* ---- Panel de la pantalla de abajo: líneas del registro del juego en directo ----------------
+ * mew_log_hook lo llama L_000140952760 (ver tools/mew_panel_patch.py) con el mensaje (rdx) de cada línea
+ * de logs/debug.log, un std::string de MSVC: datos en línea si capacity <= 15, si no un puntero;
+ * size en +0x10 y capacity en +0x18. Se guardan solo las líneas de combate en un búfer que el panel
+ * vacía con nativePollLog() unas veces por segundo. */
+static pthread_mutex_t g_panel_mx = PTHREAD_MUTEX_INITIALIZER;
+static char g_panel_buf[32768];
+static size_t g_panel_len;
+
+static int panel_interesting(const char *s, size_t n)
+{
+    static const char *keys[] = { "TURN", "LOAD LEVEL", "Trigger Ability", "character died", "killed by",
+                                  "BATTLE", "Battle", "battle", "ROUND", "Round", "popped",
+                                  "Starting Game", "Map group gen" };   /* partida cargada / mapa de aventura */
+    for (size_t k = 0; k < sizeof keys / sizeof *keys; k++) {
+        size_t kl = strlen(keys[k]);
+        for (size_t i = 0; i + kl <= n; i++) if (memcmp(s + i, keys[k], kl) == 0) return 1;
+    }
+    return 0;
+}
+
+void mew_log_hook(const void *msg)
+{
+    if (!msg) return;
+    const unsigned char *p = msg;
+    uint64_t size = *(const uint64_t *)(p + 0x10), cap = *(const uint64_t *)(p + 0x18);
+    if (size == 0 || size > 1024 || cap < size || cap > (1u << 20)) return; /* no parece un std::string */
+    const char *data = cap > 15 ? *(const char *const *)p : (const char *)p;
+    if (!data) return;
+    if (!panel_interesting(data, (size_t)size)) return;
+    static int first = 1;
+    if (first) { first = 0; w64_log("[panel] primera línea de combate: %.60s", data); }
+    pthread_mutex_lock(&g_panel_mx);
+    if (g_panel_len + size + 1 > sizeof g_panel_buf) g_panel_len = 0; /* nadie lo lee: empezar de nuevo */
+    memcpy(g_panel_buf + g_panel_len, data, (size_t)size);
+    g_panel_len += size;
+    g_panel_buf[g_panel_len++] = '\n';
+    pthread_mutex_unlock(&g_panel_mx);
+}
+
+/* ---- Investigación para el panel v4: volcado de la ficha de quien empieza turno ------------------
+ * mew_turn_hook lo llama L_00014010A9B0 (empezar turno, ver tools/mew_turn_patch.py) con rcx = la unidad.
+ * Solo funciona con `setprop debug.mew.volcar 1`. 1,5 s después (cuando ya se ha repuesto el maná y el
+ * HUD está a la vista) un hilo copia la unidad y lo que cuelga de ella (dos saltos de punteros) a
+ * <user>/volcados/turno_NNN.bin: registros {u64 dirección, u32 largo, bytes}. Las lecturas van por
+ * process_vm_readv, que devuelve error en vez de reventar si un "puntero" no lo es. */
+#include <sys/uio.h>
+#include <stdarg.h>
+#include <time.h>
+static pthread_mutex_t g_vol_mx = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t g_vol_unit, g_vol_due_ms;
+static int g_vol_on = -1, g_vol_n;
+
+static uint64_t vol_now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static int vol_read(uint64_t a, void *dst, size_t n)
+{
+    struct iovec l = { dst, n }, r = { (void *)(uintptr_t)a, n };
+    return process_vm_readv(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n;
+}
+static int vol_ptr(uint64_t v) { uint64_t u = v & 0x00FFFFFFFFFFFFFFull; return u >= 0x100000 && u < 0x0001000000000000ull && (v & 7) == 0; }
+
+#define VOL_SEEN 131072
+static uint64_t *g_vol_seen;
+static int vol_mark(uint64_t a)
+{
+    uint64_t h = (a * 0x9E3779B97F4A7C15ull) >> 47;
+    for (;;) { h &= VOL_SEEN - 1; if (!g_vol_seen[h]) { g_vol_seen[h] = a; return 1; } if (g_vol_seen[h] == a) return 0; h++; }
+}
+
+static void vol_dump(uint64_t unit, int n)
+{
+    char path[1200];
+    snprintf(path, sizeof path, "%s/volcados", w64_userdir); mkdir(path, 0775);
+    snprintf(path, sizeof path, "%s/volcados/turno_%03d.bin", w64_userdir, n);
+    FILE *f = fopen(path, "wb");
+    if (!f) { w64_log("[volcado] no puedo crear %s", path); return; }
+    fwrite("MEWV1\0\0\0", 1, 8, f);
+    if (!g_vol_seen) g_vol_seen = calloc(VOL_SEEN, 8); else memset(g_vol_seen, 0, VOL_SEEN * 8);
+    static const size_t len_nivel[4] = { 0x2000, 0x800, 0x400, 0x200 };
+    uint64_t *cola = malloc(sizeof(uint64_t) * 60000), *sig = malloc(sizeof(uint64_t) * 60000);
+    unsigned char *buf = malloc(0x2000);
+    size_t ncola = 1, total = 0; int regs = 0;
+    cola[0] = unit; vol_mark(unit);
+    for (int nivel = 0; nivel < 4 && ncola; nivel++) {
+        size_t nsig = 0;
+        for (size_t i = 0; i < ncola && total < (40u << 20); i++) {
+            uint64_t a = cola[i] & 0x00FFFFFFFFFFFFFFull, len = len_nivel[nivel];
+            while (len >= 0x40 && !vol_read(cola[i], buf, len)) len >>= 1; /* puede acabar antes de una página */
+            if (len < 0x40) continue;
+            uint32_t l32 = (uint32_t)len;
+            fwrite(&a, 8, 1, f); fwrite(&l32, 4, 1, f); fwrite(buf, 1, len, f);
+            total += len + 12; regs++;
+            if (nivel < 3) for (size_t o = 0; o + 8 <= len && nsig < 60000; o += 8) {
+                uint64_t v; memcpy(&v, buf + o, 8);
+                if (vol_ptr(v) && vol_mark(v)) sig[nsig++] = v;
+            }
+        }
+        uint64_t *t = cola; cola = sig; sig = t; ncola = nsig;
+    }
+    fclose(f); free(cola); free(sig); free(buf);
+    w64_log("[volcado] turno %d: unidad 0x%llx, %d bloques, %zu KB -> %s", n, (unsigned long long)unit, regs, total >> 10, path);
+}
+
+static uint64_t g_vol_last;
+static void *vol_thread(void *arg)
+{
+    (void)arg;
+    char visto[PROP_VALUE_MAX] = "";
+    __system_property_get("debug.mew.ahora", visto);
+    for (;;) {
+        usleep(100000);
+        /* `setprop debug.mew.ahora <otro valor>` desde el portátil = volcar ya a quien juega */
+        char ahora[PROP_VALUE_MAX] = "";
+        __system_property_get("debug.mew.ahora", ahora);
+        if (strcmp(ahora, visto) != 0) {
+            strcpy(visto, ahora);
+            pthread_mutex_lock(&g_vol_mx);
+            uint64_t u = g_vol_last; int n = ++g_vol_n;
+            pthread_mutex_unlock(&g_vol_mx);
+            if (u) vol_dump(u, n);
+        }
+        pthread_mutex_lock(&g_vol_mx);
+        uint64_t u = g_vol_unit, due = g_vol_due_ms; int n = g_vol_n;
+        if (u && vol_now_ms() >= due) g_vol_unit = 0; else u = 0;
+        pthread_mutex_unlock(&g_vol_mx);
+        if (u) vol_dump(u, n);
+    }
+    return NULL;
+}
+
+/* ---- Datos en directo para el panel v4 ----------------------------------------------------------
+ * Mapa de un glaiel::Character (sacado de volcados de combates reales, ver docs/second-screen.md):
+ *   +0x000 vtable 0x140f12b58 · +0x0d8 ataque básico · +0x0e8 nº de huecos · +0x0f0 → huecos (habilidades)
+ *   +0x248 clave del nombre (std::string) · +0x2b0 clase · +0x4b0 vida · +0x4b4 escudo · +0x4bc vida máxima
+ *   +0x5a0 7 características base · +0x5bc las actuales · +0xd18 maná · +0xd1c maná máximo
+ * Habilidad: +0x28 → definición (id en std::string +0x88) · +0x4c coste de maná actual.
+ * Los personajes del combate van seguidos cada 0xEE0 bytes. Todo se lee con process_vm_readv: si algo ya
+ * no existe, la lectura falla y se devuelve vacío en vez de romper el juego. */
+#define CH_VT 0x140f12b58ull
+#define CH_STRIDE 0xEE0
+static volatile uint64_t g_cur_unit;
+static volatile int g_turns;
+
+static uint64_t rd_q(uint64_t a) { uint64_t v = 0; return vol_read(a, &v, 8) ? v & 0x00FFFFFFFFFFFFFFull : 0; }
+static int rd_i(uint64_t a, int *v) { return vol_read(a, v, 4); }
+static int is_char(uint64_t a) { uint64_t v = 0; return a && vol_read(a, &v, 8) && v == CH_VT; }
+static int rd_str(uint64_t a, char *dst, size_t cap)
+{
+    uint64_t sz = 0, cp = 0;
+    dst[0] = 0;
+    if (!vol_read(a + 0x10, &sz, 8) || !vol_read(a + 0x18, &cp, 8) || sz >= cap || cp < sz || sz > 200) return 0;
+    uint64_t p = cp > 15 ? rd_q(a) : a;
+    if (!p || !vol_read(p, dst, sz)) { dst[0] = 0; return 0; }
+    dst[sz] = 0;
+    for (size_t i = 0; i < sz; i++) if ((unsigned char)dst[i] < 32 || dst[i] == '"' || dst[i] == '\\') dst[i] = '_';
+    return 1;
+}
+
+typedef struct { char *p; size_t n, cap; } jbuf;
+static void jb(jbuf *b, const char *fmt, ...)
+{
+    va_list ap; va_start(ap, fmt);
+    int k = vsnprintf(b->p + b->n, b->cap - b->n, fmt, ap);
+    va_end(ap);
+    if (k > 0) b->n += (size_t)k < b->cap - b->n ? (size_t)k : b->cap - b->n - 1;
+}
+
+static void hab_json(jbuf *b, uint64_t h)
+{
+    char id[128]; int m = 0;
+    uint64_t d = h ? rd_q(h + 0x28) : 0;
+    if (!d || !rd_str(d + 0x88, id, sizeof id)) { jb(b, "null"); return; }
+    if (!rd_i(h + 0x4c, &m)) m = -1;
+    jb(b, "{\"id\":\"%s\",\"m\":%d}", id, m);
+}
+
+/* Ficha completa de una unidad; full=0 solo lo que hace falta para el equipo y el orden de turnos. */
+static void unit_json(jbuf *b, uint64_t u, int full)
+{
+    char clave[96], clase[64];
+    int v[3] = { 0 }, mx = 0, mana[2] = { 0 };
+    rd_str(u + 0x248, clave, sizeof clave);
+    rd_str(u + 0x2b0, clase, sizeof clase);
+    vol_read(u + 0x4b0, v, 8); rd_i(u + 0x4bc, &mx); vol_read(u + 0xd18, mana, 8);
+    jb(b, "{\"u\":\"%llx\",\"clave\":\"%s\",\"clase\":\"%s\",\"vida\":[%d,%d],\"escudo\":%d,\"mana\":[%d,%d]",
+       (unsigned long long)u, clave, clase, v[0], mx, v[1], mana[0], mana[1]);
+    if (full) {
+        int st[14] = { 0 };
+        vol_read(u + 0x5a0, st, sizeof st);
+        jb(b, ",\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
+           st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
+        hab_json(b, rd_q(u + 0xd8));
+        int n = 0; rd_i(u + 0xe8, &n);
+        if (n < 0 || n > 8) n = 0;
+        uint64_t arr = rd_q(u + 0xf0);
+        jb(b, ",\"huecos\":[");
+        for (int i = 0; i < n; i++) { if (i) jb(b, ","); hab_json(b, arr ? rd_q(arr + 8 * (uint64_t)i) : 0); }
+        jb(b, "]");
+    }
+    jb(b, "}");
+}
+
+/* {"turnos":N,"ahora":{ficha},"todos":[{ficha corta}…]} o null si no hay combate a la vista. */
+/* se ha pulsado «salir al menú» y el título aún no se ha abierto: lo que quede de la casa o del combate ya no cuenta */
+static volatile int g_saliendo;
+JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, jclass c)
+{
+    (void)c;
+    uint64_t u = g_cur_unit;
+    if (g_saliendo || !is_char(u)) return NULL;
+    static char out[65536];
+    jbuf b = { out, 0, sizeof out };
+    jb(&b, "{\"turnos\":%d,\"ahora\":", g_turns);
+    unit_json(&b, u, 1);
+    /* buscar a los demás: hacia atrás y hacia delante mientras haya personajes (se toleran 2 huecos) */
+    uint64_t lo = u, hi = u;
+    for (int miss = 0, k = 0; miss < 3 && k < 64; k++) { uint64_t a = lo - CH_STRIDE * (uint64_t)(miss + 1); if (is_char(a)) { lo = a; miss = 0; } else miss++; }
+    for (int miss = 0, k = 0; miss < 3 && k < 64; k++) { uint64_t a = hi + CH_STRIDE * (uint64_t)(miss + 1); if (is_char(a)) { hi = a; miss = 0; } else miss++; }
+    jb(&b, ",\"todos\":[");
+    int first = 1;
+    for (uint64_t a = lo; a <= hi && b.n < sizeof out - 600; a += CH_STRIDE) {
+        if (!is_char(a)) continue;
+        if (!first) jb(&b, ",");
+        first = 0;
+        unit_json(&b, a, 0);
+    }
+    jb(&b, "]}");
+    return (*e)->NewStringUTF(e, out);
+}
+
+void mew_turn_hook(uint64_t unit)
+{
+    g_cur_unit = unit & 0x00FFFFFFFFFFFFFFull;
+    g_turns++;
+    if (g_vol_on < 0) {
+        char v[PROP_VALUE_MAX] = "";
+        __system_property_get("debug.mew.volcar", v);
+        g_vol_on = v[0] == '1';
+        if (g_vol_on) { pthread_t t; pthread_create(&t, NULL, vol_thread, NULL); pthread_detach(t); w64_log("[volcado] activado"); }
+    }
+    if (!g_vol_on || !unit || g_vol_n >= 200) return;
+    pthread_mutex_lock(&g_vol_mx);
+    g_vol_unit = unit; g_vol_last = unit; g_vol_due_ms = vol_now_ms() + 1500; g_vol_n++;
+    pthread_mutex_unlock(&g_vol_mx);
+}
+
+/* ---- Caja de aventura desde el panel (ver tools/mew_box_patch.py y docs/second-screen.md) ----
+ * mew_housecat_hook: cada fotograma, por cada glaiel::HouseCat de casa, apunta id ([+0x80]) -> puntero y el
+ *   «fotograma» en que se vio (para no usar nunca un gato que ya no existe).
+ * mew_box_take/mew_box_done: desde la actualización de la caja (hilo del juego) sirven la petición del panel.
+ * El panel pide con nativeCaja(id) y lee nativeCajaEstado(): resultado y quién está en la caja. */
+#define HC_MAX 96
+static struct { uint64_t id, ptr, visto, cont; } g_hc[HC_MAX];   /* cont: su habitación (contenedor fuera de la caja) */
+static volatile uint64_t g_sala;            /* una habitación cualquiera, para gatos que solo se han visto en la caja */
+static volatile int g_caja_op = 1;          /* 1 meter en la caja · 2 sacar de la caja */
+static int g_nhc;
+static volatile uint64_t g_hc_tick;          /* sube mientras hay gatos de casa en pantalla (casa cargada) */
+static volatile uint64_t g_box_frame, g_box_ptr, g_box_visto;
+static volatile int64_t g_caja_id = -1;     /* gato pedido, -1 = nada */
+static volatile int g_caja_res = 0;         /* 0 nada · 1 dentro · 2 el juego no lo deja · 3 no está en casa · 4 pendiente */
+static volatile int64_t g_caja_res_id = -1;
+
+/* nombre de la clase C++ de un objeto (RTTI de MSVC), para el registro */
+static const char *rtti(uint64_t o)
+{
+    uint64_t vt = rd_q(o), col = vt ? rd_q(vt - 8) : 0;
+    int td = 0;
+    static char nombre[80];
+    if (!col || !rd_i(col + 12, &td) || td <= 0 || td > 0x4000000) return "?";
+    memset(nombre, 0, sizeof nombre);
+    if (!vol_read(0x140000000ull + (uint64_t)td + 0x10, nombre, sizeof nombre - 1)) return "?";
+    return nombre;
+}
+
+void mew_housecat_hook(uint64_t hc)
+{
+    if (!hc) return;
+    g_hc_tick++;
+    uint64_t a = hc & 0x00FFFFFFFFFFFFFFull;
+    uint64_t id = *(uint64_t *)(uintptr_t)(a + 0x80), cont = *(uint64_t *)(uintptr_t)(a + 0xe8);
+    if ((cont & 0x00FFFFFFFFFFFFFFull) == g_box_ptr) cont = 0;
+    if (cont && cont != g_sala) {
+        static int dichos;
+        if (dichos < 4) { dichos++; w64_log("[caja] habitación %llx: %s", (unsigned long long)cont, rtti(cont & 0x00FFFFFFFFFFFFFFull)); }
+        g_sala = cont;
+    }
+    int libre = -1;
+    for (int i = 0; i < g_nhc; i++) {
+        if (g_hc[i].id == id) { g_hc[i].ptr = hc; g_hc[i].visto = g_box_frame; if (cont) g_hc[i].cont = cont; return; }
+        if (libre < 0 && g_box_frame > g_hc[i].visto + 120) libre = i;   /* hueco de un gato que ya no se ve */
+    }
+    if (libre < 0) { if (g_nhc >= HC_MAX) return; libre = g_nhc++; }
+    g_hc[libre].id = id; g_hc[libre].ptr = hc; g_hc[libre].visto = g_box_frame; g_hc[libre].cont = cont;
+}
+
+/* dest: dónde meterlo (la caja, o su habitación si se saca) */
+int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
+{
+    g_box_frame++;
+    uint64_t b = box & 0x00FFFFFFFFFFFFFFull;
+    if (!*(uint8_t *)(uintptr_t)(b + 0xf0)) return 0;               /* caja apagada: no es la de aventura */
+    g_box_ptr = b; g_box_visto = g_box_frame;
+    if ((g_box_frame & 63) == 0) {                                   /* para probar por adb: setprop debug.mew.caja ID */
+        static char ant[PROP_VALUE_MAX];
+        static int leida;
+        char v[PROP_VALUE_MAX] = "";
+        __system_property_get("debug.mew.caja", v);
+        /* «ID» mete; «-ID» saca. Lo que ya hubiera al arrancar no cuenta (si no, repetiría la última prueba). */
+        if (!leida) { leida = 1; strcpy(ant, v); }
+        else if (v[0] && strcmp(v, ant)) {
+            strcpy(ant, v);
+            long long x = strtoll(v, NULL, 10);
+            if (x) { g_caja_op = x < 0 ? 2 : 1; g_caja_id = x < 0 ? -x : x; g_caja_res = 4; }
+        }
+    }
+    int64_t id = g_caja_id;
+    if (id < 0) return 0;
+    g_caja_id = -1; g_caja_res_id = id;
+    for (int i = 0; i < g_nhc; i++)
+        if (g_hc[i].id == (uint64_t)id && g_hc[i].visto + 2 >= g_box_frame) {
+            *cat = g_hc[i].ptr;
+            if (g_caja_op == 2) {
+                uint64_t ahora = rd_q((g_hc[i].ptr & 0x00FFFFFFFFFFFFFFull) + 0xe8);
+                if (ahora != b) { g_caja_res = 1; w64_log("[caja] gato %lld: no estaba en la caja", (long long)id); return 0; }
+                *dest = g_hc[i].cont ? g_hc[i].cont : g_sala;
+                if (!*dest) { g_caja_res = 3; w64_log("[caja] gato %lld: no sé a qué habitación devolverlo", (long long)id); return 0; }
+            } else *dest = box;
+            return 1;
+        }
+    g_caja_res = 3;
+    w64_log("[caja] el gato %lld no está en casa", (long long)id);
+    return 0;
+}
+
+void mew_box_done(uint64_t dest, uint64_t cat, int ok)
+{
+    (void)cat;
+    g_caja_res = ok ? 1 : 2;
+    if (g_caja_op == 2)
+        w64_log("[caja] gato %lld: %s (%s)", (long long)g_caja_res_id, ok ? "fuera de la caja" : "no ha salido", rtti(dest & 0x00FFFFFFFFFFFFFFull));
+    else
+        w64_log("[caja] gato %lld: %s", (long long)g_caja_res_id, ok ? "a la caja" : "el juego no lo deja");
+}
+
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCaja(JNIEnv *e, jclass c, jlong id)
+{
+    (void)e; (void)c;
+    g_caja_op = id < 0 ? 2 : 1;                 /* negativo = sacar de la caja */
+    if (id < 0) id = -id;
+    g_caja_res = 4; g_caja_res_id = id; g_caja_id = id;
+}
+
+/* Protecciones contra punteros nulos del juego (tools/mew_box_patch.py): la función fn recibió un objeto vacío y,
+ * en vez de cerrar el juego, no hace nada. Se apunta en el registro (las 30 primeras veces) con las direcciones de
+ * código que haya en la pila del juego: son las funciones que la llamaron (alguna puede ser un resto antiguo). */
+void mew_nulo(uint64_t fn, uint64_t rsp)
+{
+    static int n;
+    if (n >= 30) return;
+    n++;
+    char t[640] = ""; size_t l = 0; int k = 0;
+    for (int i = 0; i < 400 && k < 24; i++) {
+        uint64_t v = rd_q(rsp + 8ull * (uint64_t)i);
+        if (v > 0x140001000ull && v < 0x140dc0000ull) { l += (size_t)snprintf(t + l, sizeof t - l, " %llx", (unsigned long long)v); k++; }
+    }
+    w64_log("[nulo] %llx sin objeto: se omite (antes cerraba el juego); pila:%s", (unsigned long long)fn, t);
+}
+
+/* ---- Eventos de aventura: L_000140913A90 (empieza un evento; rcx = el evento, rdx = su nombre o «random») copia
+ * el nombre elegido en [evento+0x1a10] (std::string de MSVC: texto dentro si capacidad [+0x18] <= 15, si no puntero;
+ * largo en [+0x10]). mew_event_hook apunta el objeto; nativeCajaEstado lee el nombre cada vez. */
+static volatile uint64_t g_ev_obj, g_ev_n;
+void mew_event_hook(uint64_t ev)
+{
+    g_ev_obj = ev & 0x00FFFFFFFFFFFFFFull; g_ev_n++;
+    w64_log("[evento] empieza (%s)", rtti(g_ev_obj));
+}
+static int ev_nombre(char *out, int max)
+{
+    uint64_t s = g_ev_obj ? g_ev_obj + 0x1a10 : 0, len = s ? rd_q(s + 0x10) : 0, cap = s ? rd_q(s + 0x18) : 0;
+    if (!s || len == 0 || len >= (uint64_t)max || len > 80) return 0;
+    uint64_t txt = cap > 15 ? rd_q(s) : s;
+    if (!txt || !vol_read(txt, out, len)) return 0;
+    out[len] = 0;
+    for (uint64_t i = 0; i < len; i++) if (!((out[i] >= 'A' && out[i] <= 'Z') || (out[i] >= 'a' && out[i] <= 'z') || (out[i] >= '0' && out[i] <= '9') || out[i] == '_')) return 0;
+    return (int)len;
+}
+
+/* pantalla de título: cuántas veces se ha abierto. Pausa: sube en cada fotograma con el menú de pausa abierto. */
+static volatile uint64_t g_titulo_n, g_pausa_tick;
+void mew_salir_hook(void) { g_saliendo = 1; g_titulo_n++; g_ev_obj = 0; w64_log("[título] saliendo al menú"); }
+void mew_titulo_hook(void) { g_saliendo = 0; g_titulo_n++; g_ev_obj = 0; w64_log("[título] abierto (%llu)", (unsigned long long)g_titulo_n); }
+void mew_pausa_hook(void) { g_pausa_tick++; }
+
+/* {"casa":bool,"menu":veces que se ha abierto el título,"res":N,"id":ID,"caja":[ids de los gatos que hay en la caja] | null si no hay caja a la vista} */
+JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEnv *e, jclass c)
+{
+    (void)c;
+    static uint64_t tick_ant;
+    int casa = g_hc_tick != tick_ant; tick_ant = g_hc_tick;   /* se llama cada 250 ms: si ha subido, estás en casa */
+    /* en pausa los gatos no se mueven: se sigue donde se estaba, salvo que se haya abierto el título */
+    static uint64_t pausa_ant, titulo_ant; static int casa_ant;
+    if (g_titulo_n != titulo_ant) { titulo_ant = g_titulo_n; casa_ant = 0; }
+    int pausa = g_pausa_tick != pausa_ant;
+    if (!casa && pausa) casa = casa_ant;
+    pausa_ant = g_pausa_tick; casa_ant = casa;
+    if (g_saliendo) casa = casa_ant = 0;
+    if (casa) g_ev_obj = 0;   /* el último evento de la aventura anterior ya no cuenta */
+    char out[384], ev[96] = "";
+    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,", casa ? "true" : "false", pausa ? "true" : "false", (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id);
+    if (g_ev_n && ev_nombre(ev, sizeof ev)) {
+        n += snprintf(out + n, sizeof out - n, "\"ev\":\"%s\",\"evn\":%llu,", ev, (unsigned long long)g_ev_n);
+        /* el gato que hace el evento: el evento guarda una copia de sus datos; su número de gato está en +0xd78
+           (visto con un volcado: Shak = 389 en «CatHole»). */
+        int k = 0;
+        if (rd_i(g_ev_obj + 0xd78, &k) && k > 0 && k < 1000000) n += snprintf(out + n, sizeof out - n, "\"evk\":%d,", k);
+    }
+    n += snprintf(out + n, sizeof out - n, "\"caja\":");
+    uint64_t b = g_box_ptr, huecos = 0;
+    if (b && g_box_visto + 30 >= g_box_frame && (huecos = rd_q(b + 0x100))) {
+        n += snprintf(out + n, sizeof out - n, "[");
+        int primero = 1;
+        for (int i = 0; i < 4; i++) {
+            uint64_t hc = rd_q(huecos + 8 * i), id = 0;
+            if (hc && (id = rd_q(hc + 0x80)) != 0) {
+                n += snprintf(out + n, sizeof out - n, "%s%llu", primero ? "" : ",", (unsigned long long)id); primero = 0;
+            }
+        }
+        n += snprintf(out + n, sizeof out - n, "]}");
+    } else n += snprintf(out + n, sizeof out - n, "null}");
+    return (*e)->NewStringUTF(e, out);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_ch_plum_mewgenics_MewPanel_nativePollLog(JNIEnv *e, jclass c)
+{
+    (void)c;
+    pthread_mutex_lock(&g_panel_mx);
+    jbyteArray out = NULL;
+    if (g_panel_len) {
+        out = (*e)->NewByteArray(e, (jsize)g_panel_len);
+        if (out) (*e)->SetByteArrayRegion(e, out, 0, (jsize)g_panel_len, (const jbyte *)g_panel_buf);
+        g_panel_len = 0;
+    }
+    pthread_mutex_unlock(&g_panel_mx);
+    return out;
+}
+
 
 void w64_shutdown(int code)
 {
@@ -61,9 +510,37 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     env_from_property();
     snprintf(w64_gamedir, sizeof w64_gamedir, "%s", argc > 1 ? argv[1] : "/sdcard/Android/data/ch.plum.mewgenics/files/game");
     snprintf(w64_userdir, sizeof w64_userdir, "%s", argc > 2 ? argv[2] : "/sdcard/Android/data/ch.plum.mewgenics/files/user");
+    /* mods: cada carpeta de <juego>/mods (sin espacios en el nombre; las que empiezan por «_» se saltan) se le pasa
+       al juego con -modpaths, como el lanzador de PC (el exe lee las carpetas que siguen a «-modpaths») */
+    {
+        char md[1100], arg[4096] = "";
+        snprintf(md, sizeof md, "%s/mods", w64_gamedir);
+        DIR *d = opendir(md);
+        if (d) {
+            struct dirent *e; int n = 0;
+            while ((e = readdir(d))) {
+                if (e->d_name[0] == '.' || e->d_name[0] == '_' || strchr(e->d_name, ' ')) continue;
+                char full[1400]; struct stat st;
+                snprintf(full, sizeof full, "%s/%s", md, e->d_name);
+                if (stat(full, &st) || !S_ISDIR(st.st_mode)) continue;
+                size_t l = strlen(arg);
+                snprintf(arg + l, sizeof arg - l, "%sC:\\Game\\mods\\%s", n++ ? " " : "-modpaths ", e->d_name);
+            }
+            closedir(d);
+            if (n) { setenv("W64_ARGS", arg, 1); w64_log("[mods] %s", arg); }
+        }
+    }
     mkdir(w64_userdir, 0777);
     char logp[1200];
     snprintf(logp, sizeof logp, "%s/runtime.log", w64_userdir);
+    /* el registro de las últimas 5 partidas se guarda: runtime-1.log es la anterior, runtime-5.log la más vieja */
+    for (int i = 5; i >= 1; i--) {
+        char de[1200], a[1200];
+        if (i == 1) snprintf(de, sizeof de, "%s", logp);
+        else snprintf(de, sizeof de, "%s/runtime-%d.log", w64_userdir, i - 1);
+        snprintf(a, sizeof a, "%s/runtime-%d.log", w64_userdir, i);
+        rename(de, a);
+    }
     unlink(logp);
     setenv("W64_LOGFILE", logp, 0);
     if (getenv("W64_TRACE")) w64_trace = atoi(getenv("W64_TRACE"));

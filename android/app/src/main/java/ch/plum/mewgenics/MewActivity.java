@@ -36,6 +36,17 @@ public class MewActivity extends SDLActivity {
     private TextView btnRight, btnMid, btnFold;
     private LinearLayout pill;
     private boolean folded;
+    private MewPanel panel;
+    private boolean resumed;
+    /** La segunda pantalla puede aparecer o irse con el juego abierto (funda, cable, plegado). */
+    private final android.hardware.display.DisplayManager.DisplayListener displayListener =
+            new android.hardware.display.DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { if (resumed) showPanel(); }
+        @Override public void onDisplayRemoved(int id) {
+            if (panel != null && panel.getDisplay().getDisplayId() == id) { hidePanel(); if (resumed) showPanel(); }
+        }
+        @Override public void onDisplayChanged(int id) { }
+    };
     private final Runnable syncTask = new Runnable() {
         @Override public void run() {
             syncPillState();
@@ -56,6 +67,7 @@ public class MewActivity extends SDLActivity {
     }
 
     @Override protected void onCreate(Bundle b) {
+        if (MewPanel.displayFor(this) != null) ensureEndTurnKey();
         super.onCreate(b);
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         int renderMode = getIntent() != null && getIntent().hasExtra(Launcher.PREF_RENDER_MODE)
@@ -72,11 +84,17 @@ public class MewActivity extends SDLActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        showPanel();
+        displays().registerDisplayListener(displayListener, ui);
         if (pill != null) { ui.removeCallbacks(syncTask); ui.postDelayed(syncTask, 200); }
     }
 
     @Override protected void onPause() {
         super.onPause();
+        resumed = false;
+        displays().unregisterDisplayListener(displayListener);
+        hidePanel();
         ui.removeCallbacks(syncTask);
     }
 
@@ -241,4 +259,62 @@ public class MewActivity extends SDLActivity {
     private void safeSetMouseMode(int m) { try { nativeSetMouseMode(m); } catch (Throwable t) {} }
     private boolean safeGetMiddleHold() { try { return nativeGetMiddleHold(); } catch (Throwable t) { return false; } }
     private void safeSetMiddleHold(boolean on) { try { nativeSetMiddleHold(on); } catch (Throwable t) {} }
+
+    // ---- Panel de la segunda pantalla (opcional: sin ella, todo esto no hace nada) ---------------
+
+    private android.hardware.display.DisplayManager displays() {
+        return (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+    }
+
+    private void showPanel() {
+        if (panel != null && panel.isShowing()) return;
+        try {
+            android.view.Display d = MewPanel.displayFor(this);
+            if (d == null) return;
+            panel = new MewPanel(this, d);
+            panel.show();
+        } catch (Throwable t) {
+            Log.w("Mewgenics", "panel: " + t);
+            panel = null;
+        }
+    }
+
+    private void hidePanel() {
+        if (panel == null) return;
+        try { panel.dismiss(); } catch (Throwable ignored) { }
+        panel = null;
+    }
+
+    @Override protected void onDestroy() {
+        hidePanel();
+        super.onDestroy();
+    }
+
+    int panelGetMouseMode()            { return safeGetMouseMode(); }
+    void panelSetMouseMode(int m)      { safeSetMouseMode(m); }
+    boolean panelGetMiddleHold()       { return safeGetMiddleHold(); }
+    void panelSetMiddleHold(boolean on) { safeSetMiddleHold(on); }
+
+    /** «Terminar turno» no trae tecla en el juego: le asigna F5 (código 62) en settings.txt. */
+    private void ensureEndTurnKey() {
+        try {
+            java.io.File base = new java.io.File(Launcher.userDir(this), "pref/Glaiel Games/Mewgenics");
+            java.io.File[] ids = base.listFiles();
+            if (ids == null) return;
+            for (java.io.File id : ids) {
+                java.io.File f = new java.io.File(id, "settings.txt");
+                if (!f.isFile()) continue;
+                String txt = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                String none = "zcontrolbinding_hendturn_numbindings 0";
+                if (!txt.contains(none)) continue;
+                String bind = "zcontrolbinding_hendturn_0_buttonid 62\nzcontrolbinding_hendturn_0_direction 0\n"
+                        + "zcontrolbinding_hendturn_0_type 1\nzcontrolbinding_hendturn_numbindings 1";
+                txt = txt.replace(none, bind);
+                java.nio.file.Files.write(f.toPath(), txt.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Log.i("Mewgenics", "end turn key F5 added to " + f);
+            }
+        } catch (Throwable t) {
+            Log.w("Mewgenics", "end turn key: " + t);
+        }
+    }
 }

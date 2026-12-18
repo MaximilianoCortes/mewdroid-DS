@@ -1,0 +1,242 @@
+package ch.plum.mewgenics;
+
+import android.annotation.SuppressLint;
+import android.app.Presentation;
+import android.content.Context;
+import android.graphics.Color;
+import android.hardware.display.DisplayManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.Display;
+import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+import org.json.JSONObject;
+import org.libsdl.app.SDLActivity;
+
+import java.io.File;
+import java.nio.charset.Charset;
+
+/**
+ * Panel de la pantalla de abajo (consolas con dos pantallas, como la AYN Thor), versión 4.
+ *
+ * Es una página (files/panel/index.html) que se ve en un WebView. Unas 4 veces por segundo este código le pasa:
+ *  - las líneas de combate del registro del juego (quién empieza turno, qué habilidad usa, quién cae…), y
+ *  - la ficha en directo de quien juega y de todas las unidades, leída de la memoria del juego (nativeLive).
+ * La página manda las acciones al juego con las teclas que el propio juego tiene asignadas (Q, W…T, 1-3, F5, Esc).
+ *
+ * El paquete files/panel/ lleva dibujos y textos del juego: lo arma tools/panel_assets.py en el ordenador y se copia
+ * con adb; no va dentro del APK. Si falta, no hay panel y el lanzador lo dice (ver displayFor).
+ */
+final class MewPanel extends Presentation {
+    static native byte[] nativePollLog();
+    static native String nativeLive();
+    static native void nativeCaja(long id);
+    static native String nativeCajaEstado();
+
+    private static final Charset CP1252 = Charset.forName("windows-1252");
+    private static final long TICK_MS = 250;
+
+    private final MewActivity act;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private boolean running, ready, nativeOk = true;
+    private String lastLive = "", lastCaja = "";
+    private int lastToggles = -1;
+    // partida guardada (fuera de combate): se relee en otro hilo cuando cambia el archivo
+    private final java.util.concurrent.ExecutorService saveThread = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private long saveSeen = -1, saveCheckedAt;
+    private volatile boolean saveBusy;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            frame();
+            if (running) ui.postDelayed(this, TICK_MS);
+        }
+    };
+
+    /** ¿Está el paquete del panel (files/panel/) copiado en el aparato? */
+    static boolean installed(Context ctx) {
+        return new File(ctx.getExternalFilesDir(null), "panel/index.html").isFile();
+    }
+
+    /**
+     * La pantalla donde va el panel, o null si no toca: hace falta la versión AOT (los datos salen de enganches en el
+     * código del juego), una segunda pantalla, el paquete copiado y la casilla del lanzador puesta.
+     */
+    static Display displayFor(Context ctx) {
+        if (BuildConfig.LAZY_JIT || !installed(ctx)) return null;
+        if (!ctx.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).getBoolean(Launcher.PREF_PANEL, true)) return null;
+        return findSecondDisplay(ctx);
+    }
+
+    /** La segunda pantalla, o null si el aparato solo tiene una. */
+    static Display findSecondDisplay(Context ctx) {
+        DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+        if (dm == null) return null;
+        Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if (ds.length > 0) return ds[0];
+        for (Display d : dm.getDisplays()) if (d.getDisplayId() != Display.DEFAULT_DISPLAY) return d;
+        return null;
+    }
+
+    MewPanel(MewActivity act, Display display) {
+        super(act, display);
+        this.act = act;
+    }
+
+    @SuppressLint({ "SetJavaScriptEnabled", "AddJavascriptInterface" })
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        // Que tocar el panel no le quite el foco (ni el teclado) al juego.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        File dir = new File(act.getExternalFilesDir(null), "panel");
+        File index = new File(dir, "index.html");
+        web = new WebView(getContext());
+        web.setBackgroundColor(Color.BLACK);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);          // ajustes del panel (localStorage)
+        s.setAllowFileAccess(true);            // dibujos y letra del paquete
+        s.setAllowContentAccess(false);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        web.addJavascriptInterface(new Bridge(), "Mew");
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = ""; lastCaja = ""; lastToggles = -1; saveSeen = -1; }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
+        });
+        setContentView(web);
+        web.loadUrl(index.toURI().toString());
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        running = true;
+        ui.removeCallbacks(tick);
+        ui.post(tick);
+    }
+
+    @Override protected void onStop() {
+        running = false;
+        ui.removeCallbacks(tick);
+        super.onStop();
+    }
+
+    // ---- Bucle: registro + memoria del juego → página ------------------------------------------
+
+    private void frame() {
+        if (web == null || !ready) return;
+        try {
+            int tg = (act.panelGetMouseMode() != 0 ? 1 : 0) | (act.panelGetMiddleHold() ? 2 : 0);
+            if (tg != lastToggles) {
+                lastToggles = tg;
+                web.evaluateJavascript("mew.toggles(" + ((tg & 1) != 0) + "," + ((tg & 2) != 0) + ")", null);
+            }
+            checkSave();
+            if (!nativeOk) return;
+            String caja = nativeCajaEstado();   // ¿casa cargada?, gatos en la caja de aventura y respuesta a «a la caja»
+            if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
+            byte[] raw = nativePollLog();
+            String live = nativeLive();
+            if (live == null) live = "";
+            if (raw == null && live.equals(lastLive)) return;
+            lastLive = live;
+            String lines = raw == null ? "" : new String(raw, CP1252);
+            web.evaluateJavascript("mew.recibir(" + JSONObject.quote(lines) + "," + (live.isEmpty() ? "null" : live) + ")", null);
+        } catch (Throwable t) {
+            nativeOk = false;   // libmain.so sin estas funciones: la página se queda con lo que tenga
+            Log.w("Mewgenics", "panel: " + t);
+        }
+    }
+
+    /** Cada 3 s: si la partida guardada ha cambiado, la lee (en otro hilo) y se la pasa a la página. */
+    private void checkSave() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (saveBusy || now - saveCheckedAt < 3000) return;
+        saveCheckedAt = now;
+        File sav = MewSave.find(Launcher.userDir(act));
+        if (sav == null || sav.lastModified() == saveSeen) return;
+        final long mt = sav.lastModified();
+        saveBusy = true;
+        final File cache = act.getCacheDir();
+        saveThread.execute(() -> {
+            String json = MewSave.read(sav, cache);
+            ui.post(() -> {
+                saveBusy = false;
+                if (json == null || web == null || !ready) return;
+                saveSeen = mt;
+                web.evaluateJavascript("mew.partida(" + json + ")", null);
+            });
+        });
+    }
+
+    // ---- Lo que la página puede pedir ----------------------------------------------------------
+
+    private final class Bridge {
+        /** Pulsar una tecla del juego: Q, W, E, R, T, Y, 1, 2, 3, F5 o ESC. */
+        @JavascriptInterface public void tecla(String k) {
+            final int code = keyFor(k);
+            if (code == 0) return;
+            ui.post(() -> {
+                try {
+                    SDLActivity.onNativeKeyDown(code);
+                    ui.postDelayed(() -> { try { SDLActivity.onNativeKeyUp(code); } catch (Throwable ignored) { } }, 70);
+                } catch (Throwable t) { Log.w("Mewgenics", "panel tecla " + k + ": " + t); }
+            });
+        }
+
+        @JavascriptInterface public void vibrar(int ms) {
+            ui.post(() -> { if (web != null) web.performHapticFeedback(ms >= 40 ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.VIRTUAL_KEY,
+                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING); });
+        }
+
+        /** Mete en la caja de aventura al gato con esta clave (la de la tabla cats de la partida); con «-clave», lo saca. */
+        @JavascriptInterface public void caja(String id) {
+            try { nativeCaja(Long.parseLong(id)); } catch (Throwable t) { Log.w("Mewgenics", "panel caja: " + t); }
+        }
+
+        /** El siguiente toque arriba es clic derecho (examinar). Devuelve si queda puesto. */
+        @JavascriptInterface public boolean examinar() {
+            boolean on = act.panelGetMouseMode() == 0;
+            act.panelSetMouseMode(on ? 1 : 0);
+            lastToggles = -1;
+            return on;
+        }
+
+        /** Vista táctica (mantener Ctrl) puesta o quitada. Devuelve si queda puesta. */
+        @JavascriptInterface public boolean tactica() {
+            boolean on = !act.panelGetMiddleHold();
+            act.panelSetMiddleHold(on);
+            lastToggles = -1;
+            return on;
+        }
+    }
+
+    private static int keyFor(String k) {
+        if (k == null) return 0;
+        switch (k) {
+            case "Q": return KeyEvent.KEYCODE_Q;
+            case "W": return KeyEvent.KEYCODE_W;
+            case "E": return KeyEvent.KEYCODE_E;
+            case "R": return KeyEvent.KEYCODE_R;
+            case "T": return KeyEvent.KEYCODE_T;
+            case "Y": return KeyEvent.KEYCODE_Y;
+            case "1": return KeyEvent.KEYCODE_1;
+            case "2": return KeyEvent.KEYCODE_2;
+            case "3": return KeyEvent.KEYCODE_3;
+            case "F5": return KeyEvent.KEYCODE_F5;
+            case "ESC": return KeyEvent.KEYCODE_ESCAPE;
+            default: return 0;
+        }
+    }
+}

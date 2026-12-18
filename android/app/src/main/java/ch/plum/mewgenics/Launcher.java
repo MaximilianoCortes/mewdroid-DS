@@ -35,6 +35,7 @@ public class Launcher extends Activity {
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
     static final String PREF_TOUCH_PILL = "touch_pill";      // floating R / M helper pill
+    static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
     static final String PREF_PILL_X = "pill_x";
     static final String PREF_PILL_Y = "pill_y";
 
@@ -201,6 +202,25 @@ public class Launcher extends Activity {
         touchHelp.setPadding(dp(4), dp(4), 0, 0);
         touchHelp.setText(R.string.touch_help);
         col.addView(touchHelp);
+
+        // --- Second-screen panel (only where it can work: AOT build and a second display) ---
+        if (!BuildConfig.LAZY_JIT && MewPanel.findSecondDisplay(this) != null) {
+            col.addView(sectionHeader(getString(R.string.hdr_panel)));
+            CheckBox panelBox = new CheckBox(this);
+            panelBox.setText(R.string.panel_label);
+            panelBox.setTextColor(Color.rgb(230, 230, 235));
+            panelBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            panelBox.setChecked(prefs.getBoolean(PREF_PANEL, true));
+            panelBox.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(PREF_PANEL, on).apply());
+            col.addView(panelBox);
+
+            TextView panelHelp = new TextView(this);
+            panelHelp.setTextColor(Color.rgb(175, 168, 190));
+            panelHelp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            panelHelp.setPadding(dp(4), dp(4), 0, 0);
+            panelHelp.setText(MewPanel.installed(this) ? R.string.panel_help : R.string.panel_missing);
+            col.addView(panelHelp);
+        }
 
         // --- Diagnostics (Copy Log + Export Log for GitHub) ---
         TextView diagHdr = sectionHeader(getString(R.string.hdr_diagnostics));

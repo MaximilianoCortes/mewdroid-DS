@@ -22,6 +22,10 @@
 
     <string name="touch_pill_label">Floating mouse buttons (R = right-click, M = middle-click / tactical view)</string>
     <string name="touch_help">• Tap R → next tap is a right-click (inspect / flip). Long-press R → locked right-click.\n• Tap M → middle-click (tactical view on/off). You can also use a 2-finger tap (right-click) or 3-finger tap (middle-click).\n• Drag the handle to move the bar, or tap › to collapse it.</string>
+    <string name="hdr_panel">Second screen</string>
+    <string name="panel_label">Show the companion panel on the second screen</string>
+    <string name="panel_help">Cards, turn order, your cats and events on the other display. Turn it off to play on a TV or monitor.</string>
+    <string name="panel_missing">The panel files are not on this device yet. On your PC, run tools/panel_assets.py and then tools/panel_push.sh.</string>
     <string name="help_footer">Game data: Mewgenics.exe and resources.gpak (~5.1 GB) from your own Steam installation (import folder: %1$s or Plum Hub OBB: %2$s).\n\nPC saves live in %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
     <string name="status_data_found">Game data found (resources.gpak %1$.2f GB, %2$s).</string>

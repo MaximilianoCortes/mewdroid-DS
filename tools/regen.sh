@@ -11,6 +11,10 @@ PYTHONPATH=$ROOT/third_party/pcrecomp python3 third_party/pcrecomp/tools/lift/ge
   || { tail -20 work/lift.log; exit 1; }
 python3 tools/directcalls.py gen.new config/keep_dispatch.txt >> work/lift.log
 python3 tools/shadowcpu.py gen.new config/o0_units.txt >> work/lift.log
+# hooks for the second-screen panel and the end-of-night crash guard (Steam build 1.1.21239 only)
+for p in mew_panel_patch mew_turn_patch mew_box_patch; do
+  python3 tools/$p.py gen.new >> work/lift.log || { tail -5 work/lift.log; exit 1; }
+done
 n=0
 for f in gen.new/*; do
   b=$(basename $f)
