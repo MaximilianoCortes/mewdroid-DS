@@ -127,6 +127,9 @@ canvas.gato.ya { opacity: 1; }
 .trasto:nth-child(3) .ficha { transform: rotate(4deg); }
 .trasto .ficha img { position: absolute; inset: 11%; width: 78%; height: 78%; object-fit: contain; filter: drop-shadow(0 0 0 #000); }
 .trasto .ficha .ini { font-size: 90px; background: none; }
+/* usos que le quedan al objeto: la etiqueta de papel con el número que el juego pone en la esquina de la carta */
+.usos { position: absolute; left: -10px; top: -12px; min-width: 62px; height: 62px; padding: 0 10px 4px; display: grid; place-items: center; background: var(--papel); color: #000; border: 5px solid #000; border-radius: 14px; font-size: 44px; line-height: 1; transform: rotate(-8deg); }
+.carton .usos { left: 18px; top: 40px; min-width: 88px; height: 88px; border-width: 6px; border-radius: 18px; font-size: 64px; z-index: 1; }
 .trasto:nth-child(3), .trasto:nth-last-child(2) { --f: 168px; }
 .trasto .rot { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; width: 100%; max-width: 250px; line-height: 1.02; height: 70px; padding: 3px 18px 5px; display: grid; align-content: center; text-align: center; font-size: 27px; line-height: 1; background: url(img/papel/tira.webp) center / 100% 100%; }
 .mover { position: absolute; left: 598px; top: 4px; width: 256px; height: 280px; transition: transform .08s; }

@@ -3,7 +3,7 @@
 const EN = {
   // words
   " y ": " and ", " · escudo {0}": " · shield {0}", "Escudo": "Shield", "Salud": "Health", "Maná": "Mana",
-  "Abalorio": "Trinket", "Arma": "Weapon", "Comida": "Food", "Objeto": "Item", "Cabeza": "Head", "Cara": "Face", "Cuello": "Neck",
+  "Abalorio": "Trinket", "Arma": "Weapon", "Comida": "Food", "Usos que le quedan: {0}": "Uses left: {0}", "Objeto": "Item", "Cabeza": "Head", "Cara": "Face", "Cuello": "Neck",
   "común": "common", "poco común": "uncommon", "rara": "rare", "legendaria": "legendary", "{0} {1}": "{0} · {1}",
   "Pasiva": "Passive", "Pasivas": "Passives", "Trastorno": "Disorder", "Cartas": "Cards", "Lleva": "Equipped", "Lleva:": "Equipped:",
   "Monedas": "Coins", "vida": "health", "Enemigo": "Enemy", "Clases": "Classes", "Evento": "Event", "Total": "Total",

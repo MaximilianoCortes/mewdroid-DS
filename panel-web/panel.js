@@ -39,13 +39,15 @@ function objeto(h, tecla, g) {
   let o = OBJ[h.id];
   const suyo = ((g && g.obj) || []).find(id => OBJK[id] && OBJK[id][5] === h.id);
   if (suyo && (!o || o.k !== suyo)) { const x = OBJK[suyo]; o = { k: suyo, n: x[0], d: x[1], t: x[2], ic: x[3], r: x[6], c: /^consumable/.test(x[6] || "") }; }
-  if (!o) { const c = habilidad(h, tecla); return c && { ...c, esObj: true, tipo: T`Objeto`, rareza: "" }; }
+  // usos que le quedan en este combate (Habilidad+0x38 en la memoria del juego; −1 o sin dato = sin límite)
+  const usos = typeof h.us === "number" && h.us >= 0 ? h.us : null;
+  if (!o) { const c = habilidad(h, tecla); return c && { ...c, esObj: true, tipo: T`Objeto`, rareza: "", usos }; }
   const tipo = o.c ? T`Comida` : o.t === "weapon" ? T`Arma` : T`Abalorio`;
   const rareza = { consumable_common: "", common: T`común`, uncommon: T`poco común`, rare: T`rara`, legendary: T`legendaria` }[o.r] || "";
   // La tecla va con el tipo de objeto, no con el hueco: el primer objeto de la lista puede ser un arma (tecla de arma, 2)
   // o comida/abalorio (tecla de abalorio, 3). Con «2» la comida no se usaba (comprobado en la Thor el 18-dic).
   const suTecla = o.t === "weapon" ? "2" : o.t === "trinket" ? "3" : tecla;
-  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla: suTecla };
+  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla: suTecla, usos };
 }
 // «Sin collar» lleva el gris del juego; una clase de un mod, el color que diga su carpeta
 function claseDe(c) { const x = CLASES[c]; return x ? { id: c, nombre: x[0], color: x[1], fila: x[2], ic: `img/clase/${c}.png` } : { id: "", nombre: c || "", color: COLOR_NEUTRO, ic: null }; }
@@ -369,6 +371,8 @@ $("#sello").onclick = () => ficha && ficha.cl && leerFicha(ficha);
 const COSTE = c => c.esObj ? "" : c.mana === "X" ? `<span class="coste">${dibujo("mana")}<b>${T`todo`}</b></span>` : c.mana ? `<span class="coste">${dibujo("mana")}<b>${c.mana}</b></span>` : `<span class="coste gratis">${T`gratis`}</span>`;
 const MARCO = c => `<span class="marco${c.esObj ? " cosa" : ""}">${c.ic ? `<img src="${c.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(c.nombre)}</span>`}</span>`;
 const EMBLEMA = c => `<span class="emblema gris">${dibujo("tipo-" + (c.emb || "misc")) || dibujo("tipo-misc")}</span>`;
+// cuántos usos le quedan a un objeto: la etiqueta con el número que el juego pone en la esquina de la carta
+const USOS = c => c.esObj && c.usos != null ? `<span class="usos" aria-label="${T`Usos que le quedan: ${c.usos}`}">${c.usos}</span>` : "";
 const caroPara = (c, mana) => !c.esObj && c.mana !== "X" && c.mana > mana;
 const manoDe = g => [...g.cartas, ...g.objs];
 
@@ -393,7 +397,7 @@ let manoVista = "";
 function pintarMano() {
   const g = ficha; if (!g || !g.cartas) return;
   // se llama varias veces por segundo: si nada ha cambiado no se toca, o se perderían las pulsaciones a medias
-  const visto = [g.nombre, g.mana, elegida, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana)].join("|") + (document.fonts.status === "loaded");
+  const visto = [g.nombre, g.mana, elegida, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos)].join("|") + (document.fonts.status === "loaded");
   if (visto === manoVista) return;
   manoVista = visto;
   const mana = g.mana[0], lista = manoDe(g), sel = lista[elegida];
@@ -430,7 +434,7 @@ function pintarMano() {
   }
   g.objs.forEach(o => {
     const b = document.createElement("button"); b.className = "trasto";
-    b.innerHTML = `<span class="ficha">${o.ic ? `<img src="${o.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(o.nombre)}</span>`}</span><b class="rot">${o.nombre}</b>`;
+    b.innerHTML = `<span class="ficha">${o.ic ? `<img src="${o.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(o.nombre)}</span>`}${USOS(o)}</span><b class="rot">${o.nombre}</b>`;
     tocable(b, o, lista.indexOf(o), false); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
   });
 }
@@ -467,7 +471,7 @@ function soltarCarta() {
 }
 function pintarMira(c, lista, mana) {
   const otras = lista.map((x, i) => [x, i]).filter(([x]) => x !== c);
-  $("#mira").innerHTML = `<div class="carton">${base(1216, 560, 5)}${MARCO(c)}${c.esObj ? "" : EMBLEMA(c)}<b class="nom">${c.nombre}</b><div class="desc">${textoJuego(c.desc)}</div>${c.esObj ? `<span class="coste">${c.tipo}</span>` : COSTE(c)}
+  $("#mira").innerHTML = `<div class="carton">${base(1216, 560, 5)}${MARCO(c)}${c.esObj ? USOS(c) : EMBLEMA(c)}<b class="nom">${c.nombre}</b><div class="desc">${textoJuego(c.desc)}</div>${c.esObj ? `<span class="coste">${c.tipo}</span>` : COSTE(c)}
       <div class="arriba-flecha gris">${dibujo("tipo-buff")}${T`Elige dónde en la pantalla de arriba`}</div></div>
     <div class="otras">${otras.map(([x, i]) => `<button class="otra${caroPara(x, mana) ? " sin-mana" : ""}" data-i="${i}" aria-label="${esc(x.nombre)}">${x.ic ? `<img src="${x.ic}" alt="">` : `<span class="ini">${inicial(x.nombre)}</span>`}</button>`).join("")}</div>
     <button class="cancelar" id="cancelar">${base(1216, 122, 9, "tira")}<span>${T`Cancelar`}</span></button>`;

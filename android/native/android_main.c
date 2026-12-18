@@ -161,7 +161,8 @@ static void *vol_thread(void *arg)
  *   +0x000 vtable 0x140f12b58 · +0x0d8 ataque básico · +0x0e8 nº de huecos · +0x0f0 → huecos (habilidades)
  *   +0x248 clave del nombre (std::string) · +0x2b0 clase · +0x4b0 vida · +0x4b4 escudo · +0x4bc vida máxima
  *   +0x5a0 7 características base · +0x5bc las actuales · +0xd18 maná · +0xd1c maná máximo
- * Habilidad: +0x28 → definición (id en std::string +0x88) · +0x4c coste de maná actual.
+ * Habilidad: +0x28 → definición (id en std::string +0x88) · +0x4c coste de maná actual · +0x38 usos que le quedan
+ *   (−1 = sin límite; en los volcados: −1 en el queso y la pata de gato, 1 en la bomba pequeña, de un uso).
  * Los personajes del combate van seguidos cada 0xEE0 bytes. Todo se lee con process_vm_readv: si algo ya
  * no existe, la lectura falla y se devuelve vacío en vez de romper el juego. */
 #define CH_VT 0x140f12b58ull
@@ -196,11 +197,12 @@ static void jb(jbuf *b, const char *fmt, ...)
 
 static void hab_json(jbuf *b, uint64_t h)
 {
-    char id[128]; int m = 0;
+    char id[128]; int m = 0, us = -1;
     uint64_t d = h ? rd_q(h + 0x28) : 0;
     if (!d || !rd_str(d + 0x88, id, sizeof id)) { jb(b, "null"); return; }
     if (!rd_i(h + 0x4c, &m)) m = -1;
-    jb(b, "{\"id\":\"%s\",\"m\":%d}", id, m);
+    if (!rd_i(h + 0x38, &us) || us < -1 || us > 999) us = -1;
+    jb(b, "{\"id\":\"%s\",\"m\":%d,\"us\":%d}", id, m, us);
 }
 
 /* Ficha completa de una unidad; full=0 solo lo que hace falta para el equipo y el orden de turnos. */
