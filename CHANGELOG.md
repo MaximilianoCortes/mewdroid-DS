@@ -3,6 +3,7 @@
 ## Unreleased (dual-screen branch)
 - Optional companion panel on a second display, AOT only, in English or Spanish (`docs/second-screen.md`).
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).
+- The panel follows the ability the game has selected (read from `PlayerBrain`), so cancelling with B or Esc, or picking an ability on the top screen, shows below too. Cancel no longer sends Esc when nothing is selected (that opened the pause menu). Items use the key of their type (weapon 2, trinket/food 3); self-use items get the second press the game needs.
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).

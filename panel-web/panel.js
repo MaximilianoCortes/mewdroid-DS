@@ -42,7 +42,10 @@ function objeto(h, tecla, g) {
   if (!o) { const c = habilidad(h, tecla); return c && { ...c, esObj: true, tipo: T`Objeto`, rareza: "" }; }
   const tipo = o.c ? T`Comida` : o.t === "weapon" ? T`Arma` : T`Abalorio`;
   const rareza = { consumable_common: "", common: T`común`, uncommon: T`poco común`, rare: T`rara`, legendary: T`legendaria` }[o.r] || "";
-  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla };
+  // La tecla va con el tipo de objeto, no con el hueco: el primer objeto de la lista puede ser un arma (tecla de arma, 2)
+  // o comida/abalorio (tecla de abalorio, 3). Con «2» la comida no se usaba (comprobado en la Thor el 18-dic).
+  const suTecla = o.t === "weapon" ? "2" : o.t === "trinket" ? "3" : tecla;
+  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla: suTecla };
 }
 // «Sin collar» lleva el gris del juego; una clase de un mod, el color que diga su carpeta
 function claseDe(c) { const x = CLASES[c]; return x ? { id: c, nombre: x[0], color: x[1], fila: x[2], ic: `img/clase/${c}.png` } : { id: "", nombre: c || "", color: COLOR_NEUTRO, ic: null }; }
@@ -116,6 +119,7 @@ window.mew = {
       const nuevoTurno = v.turnos !== turnos;
       if (casaViva && !nuevoTurno) return;   // lo que queda en la memoria del combate que acaba de terminar
       vivo = v; reconocer();
+      if (!nuevoTurno) seguirJuego(v.ahora);
       if (nuevoTurno) { turnos = v.turnos; nuevoTurnoDe(v.ahora.u); }
       else refrescar();
     }
@@ -208,9 +212,10 @@ function pintar() {
     if (nombre) { propios.add(nombre); recordar(nombre, a); }
     const st = {}; CLAVE_ST.forEach((k, i) => st[k] = [a.st[i], a.base[i]]);
     const huecos = a.huecos || [];
-    const basico = habilidad(a.basico, "Q"); if (basico) basico.basico = true;
-    const cartas = [basico, ...huecos.slice(0, 4).map((h, i) => habilidad(h, TECLAS_HUECO[i]))].filter(Boolean);
-    const objs = huecos.slice(4, 6).map((h, i) => objeto(h, TECLAS_HUECO[4 + i], gatoLlamado(nombre))).filter(Boolean);
+    const basico = habilidad(a.basico, "Q"); if (basico) { basico.basico = true; basico.src = "bas"; }
+    // src: de dónde sale cada carta, para reconocer la que el juego dice que está elegida (vivo.ahora.sel)
+    const cartas = [basico, ...huecos.slice(0, 4).map((h, i) => { const c = habilidad(h, TECLAS_HUECO[i]); if (c) c.src = "h" + i; return c; })].filter(Boolean);
+    const objs = huecos.slice(4, 6).map((h, i) => { const o = objeto(h, TECLAS_HUECO[4 + i], gatoLlamado(nombre)); if (o) o.src = "h" + (4 + i); return o; }).filter(Boolean);
     ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, stats: st, cartas, objs };
     tema(panel, cl.color, cl.fila); silueta(cl.id);
     cabecera(ficha);
@@ -377,7 +382,7 @@ function tocable(b, c, i, caro) {
     clearTimeout(t);
     if (leyendo) { cerrar(); return; }
     if (caro) { vibrar([10, 40, 10]); b.classList.remove("no"); void b.offsetWidth; b.classList.add("no"); return; }
-    vibrar(12); tecla(c.tecla); elegida = i; pintarMano();
+    vibrar(12); elegir(c, i);
   });
   b.addEventListener("pointercancel", () => { clearTimeout(t); if (leyendo) cerrar(); });
 }
@@ -429,7 +434,37 @@ function pintarMano() {
     tocable(b, o, lista.indexOf(o), false); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
   });
 }
-function soltarCarta() { vibrar(8); tecla("ESC"); elegida = -1; pintarMano(); }
+// Lo elegido lo manda el juego (vivo.ahora.sel, ver nativeLive): así el panel se entera de la B del mando, de Esc
+// o de elegir arriba. Al tocar abajo la tecla tarda un momento en llegar: hasta entonces vale lo del panel.
+let elegidaHora = 0, revision = null;
+const ESPERA_JUEGO = 700;
+// pasada la espera se vuelve a mirar: si el juego no ha cambiado no llegan datos nuevos (p. ej. la comida se usa al
+// momento, sin apuntar, o la tecla no hizo nada) y sin esto el panel se quedaría con la carta elegida
+function revisarLuego() {
+  clearTimeout(revision);
+  revision = setTimeout(() => { if (vivo && vivo.ahora) { seguirJuego(vivo.ahora); pintarMano(); } }, ESPERA_JUEGO + 60);
+}
+// La comida y los objetos que se usan en uno mismo no se eligen: la primera pulsación los deja «preparados» (sin casillas
+// y sin "sel") y la segunda los usa, como al pulsar dos veces su tecla. Si medio segundo después el juego no tiene nada
+// elegido, se pulsa otra vez. Un objeto que hay que apuntar sí queda elegido y no se toca.
+function elegir(c, i) {
+  tecla(c.tecla); elegida = i; elegidaHora = Date.now(); pintarMano(); revisarLuego();
+  if (!c.esObj) return;
+  const turno = turnos;
+  setTimeout(() => { const s = vivo && vivo.ahora && vivo.ahora.sel; if (s === "no" && turnos === turno) tecla(c.tecla); }, 450);
+}
+function seguirJuego(a) {
+  if (!a || a.sel === undefined || a.clave !== "PLAYER_CAT_NAME" || Date.now() - elegidaHora < ESPERA_JUEGO) return;
+  const i = ficha && ficha.cartas ? manoDe(ficha).findIndex(c => c.src === a.sel) : -1;   // «no», «mov» o «?» = nada
+  if (i !== elegida) elegida = i;
+}
+// Esc sin nada elegido abre el menú de pausa del juego: solo se manda si el juego tiene algo elegido (o no se sabe)
+function soltarCarta() {
+  vibrar(8);
+  const s = vivo && vivo.ahora && vivo.ahora.sel;
+  if (s !== "no" || Date.now() - elegidaHora < ESPERA_JUEGO) tecla("ESC");
+  elegida = -1; elegidaHora = Date.now(); pintarMano(); revisarLuego();
+}
 function pintarMira(c, lista, mana) {
   const otras = lista.map((x, i) => [x, i]).filter(([x]) => x !== c);
   $("#mira").innerHTML = `<div class="carton">${base(1216, 560, 5)}${MARCO(c)}${c.esObj ? "" : EMBLEMA(c)}<b class="nom">${c.nombre}</b><div class="desc">${textoJuego(c.desc)}</div>${c.esObj ? `<span class="coste">${c.tipo}</span>` : COSTE(c)}
@@ -440,7 +475,7 @@ function pintarMira(c, lista, mana) {
   const y = 62 + n.offsetHeight; d.style.top = y + "px";
   while (y + d.offsetHeight > 462 && t > 24) d.style.fontSize = --t + "px";
   $("#cancelar").onclick = soltarCarta;
-  $("#mira").querySelectorAll(".otra").forEach(b => b.onclick = () => { const i = +b.dataset.i; if (caroPara(lista[i], mana)) { vibrar([10, 40, 10]); return; } vibrar(12); tecla(lista[i].tecla); elegida = i; pintarMano(); });
+  $("#mira").querySelectorAll(".otra").forEach(b => b.onclick = () => { const i = +b.dataset.i; if (caroPara(lista[i], mana)) { vibrar([10, 40, 10]); return; } vibrar(12); elegir(lista[i], i); });
 }
 
 // ----- hoja -----

@@ -166,6 +166,7 @@ static void *vol_thread(void *arg)
  * no existe, la lectura falla y se devuelve vacío en vez de romper el juego. */
 #define CH_VT 0x140f12b58ull
 #define CH_STRIDE 0xEE0
+#define PB_VT 0x140f8aac8ull   /* glaiel::PlayerBrain */
 static volatile uint64_t g_cur_unit;
 static volatile int g_turns;
 
@@ -224,6 +225,25 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         jb(b, ",\"huecos\":[");
         for (int i = 0; i < n; i++) { if (i) jb(b, ","); hab_json(b, arr ? rd_q(arr + 8 * (uint64_t)i) : 0); }
         jb(b, "]");
+        /* Habilidad elegida ahora en el juego (la que se está apuntando): Character+0x68 → PlayerBrain
+         * (vtable 0x140f8aac8, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
+         * (la pone a 0 la función 0x14077b2b0). El panel la sigue: así se entera de B, Esc o de elegir arriba.
+         * "sel": "no" nada · "mov" moverse · "bas" ataque básico · "h0".."h7" hueco · "?" otra cosa.
+         * Ojo: la comida y los objetos que se usan en uno mismo no pasan por aquí: la primera pulsación de su tecla los
+         * deja «preparados» (se ilumina el retrato) con "sel" en "no", y la segunda los usa. Ese estado no está en
+         * PlayerBrain (+0x3d8, +0x350 y +0x2c8 siguen a 0, comprobado en la Thor el 18-dic). */
+        uint64_t br = rd_q(u + 0x68), vt = 0;
+        if (br && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == PB_VT && rd_q(br + 0x38) == u) {
+            uint64_t s = rd_q(br + 0x3d8);
+            if (!s) jb(b, ",\"sel\":\"no\"");
+            else if (s == rd_q(u + 0xd0)) jb(b, ",\"sel\":\"mov\"");
+            else if (s == rd_q(u + 0xd8)) jb(b, ",\"sel\":\"bas\"");
+            else {
+                int k = -1;
+                for (int i = 0; i < n && arr; i++) if (rd_q(arr + 8 * (uint64_t)i) == s) { k = i; break; }
+                if (k >= 0) jb(b, ",\"sel\":\"h%d\"", k); else jb(b, ",\"sel\":\"?\"");
+            }
+        }
     }
     jb(b, "}");
 }
