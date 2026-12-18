@@ -18,7 +18,7 @@ const EN = {
   "todo": "all", "gratis": "free", "Gratis": "Free", "Todo el maná": "All mana", "{0} de maná": "{0} mana", "Cancelar": "Cancel",
   "Suelta para cerrar sin usarla": "Release to close without using it", "Toca para cerrar": "Tap to close",
  "Es su turno. Espera a que acabe.": "It's their turn. Wait for it to end.", "Sus ataques": "Attacks",
-  "{0} ha caído": "{0} is downed", "Ha caído": "Downed",
+  "{0} ha caído": "{0} is downed", "Ha caído": "Downed", "Ha muerto": "Dead", "{0} ha muerto": "{0} has died", "1 gato muerto": "1 cat dead", "{0} gatos muertos": "{0} cats dead", "Cuerpo {0}/{1}": "Body {0}/{1}",
   "Fin del combate": "Battle over", "Nadie ha caído": "Nobody was downed", "Han caído todos": "Everyone was downed", "Hoy no hay caja": "No box today", "Termina el día para tener otra": "End the day to get a new one", "Muertos · su cuerpo sigue en casa": "Dead · their body is still in the house", "1 gato caído": "1 cat downed", "{0} gatos caídos": "{0} cats downed",
   "remates": "kills", "habilidades": "abilities",
   // adventure box

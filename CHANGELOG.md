@@ -10,6 +10,7 @@
 - Each ability card takes the colour of its class (collarless ones in grey, borrowed ones in their own class colour).
 - On the adventure view, a cat is shown as fallen only if its current health is 0, not because it fell in the previous fight.
 - `tools/save_lab.py`: copies a save and edits it for tests (item uses, ability slots).
+- Downed cats show how many hits their body can still take ("Body 2/3", the number on the game's skull: the corpse status at `Character+0xe78`, stacks at +0x5c). A cat whose body is destroyed is shown as dead, in the team strip, the end-of-fight summary and the adventure view.
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).

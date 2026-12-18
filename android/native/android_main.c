@@ -168,6 +168,7 @@ static void *vol_thread(void *arg)
 #define CH_VT 0x140f12b58ull
 #define CH_STRIDE 0xEE0
 #define PB_VT 0x140f8aac8ull   /* glaiel::PlayerBrain */
+#define CUERPO_VT 0x140f787a0ull   /* estado «cuerpo» de un abatido: +0x5c golpes que le quedan */
 static volatile uint64_t g_cur_unit;
 static volatile int g_turns;
 
@@ -215,6 +216,23 @@ static void unit_json(jbuf *b, uint64_t u, int full)
     vol_read(u + 0x4b0, v, 8); rd_i(u + 0x4bc, &mx); vol_read(u + 0xd18, mana, 8);
     jb(b, "{\"u\":\"%llx\",\"clave\":\"%s\",\"clase\":\"%s\",\"vida\":[%d,%d],\"escudo\":%d,\"mana\":[%d,%d]",
        (unsigned long long)u, clave, clase, v[0], mx, v[1], mana[0], mana[1]);
+    /* Abatido y cuerpo: un gato a 0 de vida queda abatido (Character+0x4c2 = 1) y su cuerpo aguanta golpes antes de
+     * morir de verdad. Lo que aguanta en total es +0xcc8 (corpse_health de su .gon: 3 en los gatos; 999999 = sin
+     * límite). Al caer, el juego le pone un estado (vtable 0x140f787a0, lo crea 0x14070a17c) en su lista de estados
+     * (Character+0xe78 → punteros; cada estado lleva su personaje en +0x38) y su +0x5c son los golpes que le quedan:
+     * es el número de la calavera. Al morir de verdad, 0x140767fa0 pone +0xe50 = 1 ("fin").
+     * Sacado del ejecutable y comparando volcados de un gato antes y después de pegarle (18-dic: 3 → 2). */
+    {
+        uint8_t ab = 0, fin = 0; int cu[2] = { -1, 0 };
+        vol_read(u + 0x4c2, &ab, 1); vol_read(u + 0xe50, &fin, 1); rd_i(u + 0xcc8, &cu[1]);
+        uint64_t est = rd_q(u + 0xe78);
+        for (int k = 0; ab && est && k < 16; k++) {
+            uint64_t x = rd_q(est + 8 * (uint64_t)k);
+            if (!vol_ptr(x)) break;
+            if (rd_q(x) == CUERPO_VT && rd_q(x + 0x38) == u) { rd_i(x + 0x5c, &cu[0]); break; }
+        }
+        jb(b, ",\"ab\":%d,\"fin\":%d,\"cu\":[%d,%d]", ab == 1, fin == 1, cu[0], cu[1]);
+    }
     if (full) {
         int st[14] = { 0 };
         vol_read(u + 0x5a0, st, sizeof st);

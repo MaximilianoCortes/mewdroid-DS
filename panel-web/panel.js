@@ -92,7 +92,7 @@ const inicial = n => (n.trim()[0] || "?").toUpperCase();
 // ----- estado -----
 let vivo = null, turnos = -1, nombres = {}, ultimoNombre = null, nombreHora = 0, uPendiente = null;
 let ronda = [], prevista = null, elegida = -1, armada = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
-let resumen = { remates: {}, usadas: {} }, quienJuega = null, manaAntes = -1;
+let resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {} }, quienJuega = null, manaAntes = -1;
 
 function emparejar() {
   if (uPendiente && ultimoNombre && Math.abs(Date.now() - nombreHora) < 4000) {
@@ -175,7 +175,7 @@ const esPropio = n => propios.has(n);
 
 function nuevoCombate() {
   cargada = enMapa = true;
-  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {} }; enCombate = true;
+  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {} }; enCombate = true;
   turnosCombate = 0; clearTimeout(finPendiente); finPendiente = null; evento = null;
   if (panel.classList.contains("resumiendo")) fuera();   // mientras carga, sigue el equipo a la vista: las cartas salen con el primer turno
 }
@@ -556,20 +556,28 @@ function pintarEnemigo(e) {
 }
 
 // tu equipo, mirando cómo juega el enemigo
-const animo = g => { const k = g.vida[0] / Math.max(1, g.vida[1]); return k <= 0 ? "dead" : k <= .3 ? "scaredIdle" : "standingIdle"; };
+const animo = g => { const k = g.vida[0] / Math.max(1, g.vida[1]); return g.muerto ? "muerto" : k <= 0 ? "dead" : k <= .3 ? "scaredIdle" : "standingIdle"; };
+// abatido: la barra pasa a ser la del cuerpo (los golpes que aguanta antes de morir de verdad)
+// cu = [golpes que le quedan (−1 = no se sabe), los que aguanta en total]
+const cuerpo = g => g.vida[0] <= 0 && !g.muerto && g.cu && g.cu[0] >= 0 && g.cu[1] > 0 && g.cu[1] < 999999 ? g.cu : null;
+const barraTropa = g => { const c = cuerpo(g), [a, b] = c || g.vida;
+  return { k: Math.max(0, Math.min(1, a / Math.max(1, b))), txt: g.muerto ? T`Ha muerto` : c ? T`Cuerpo ${Math.max(0, a)}/${b}` : g.vida[0] <= 0 ? T`Ha caído` : `${Math.max(0, a)}/${b}`, c }; };
 function miembro(g) {
-  return `<div class="miembro${g.vida[0] <= 0 ? " caido" : ""}" data-u="${g.u}" data-vida="${g.vida[0]}" data-animo="${animo(g)}">${gatoHtml(gatoLlamado(g.nombre), g.cl, 284, 262, 1.35, `data-pose="${animo(g)}"`)}
-    <div class="rotulo"><b>${esc(g.nombre)}</b><div class="barra"><i style="transform:scaleX(${Math.max(0, Math.min(1, g.vida[0] / Math.max(1, g.vida[1])))})"></i><span>${Math.max(0, g.vida[0])}/${g.vida[1]}</span></div></div></div>`;
+  const br = barraTropa(g);
+  return `<div class="miembro${g.vida[0] <= 0 ? " caido" : ""}${g.muerto ? " muerto" : ""}" data-u="${g.u}" data-vida="${g.vida[0]}/${g.cu ? g.cu[0] : ""}" data-animo="${animo(g)}">${gatoHtml(gatoLlamado(g.nombre), g.cl, 284, 262, 1.35, `data-pose="${g.vida[0] <= 0 ? "dead" : animo(g)}"`)}
+    <div class="rotulo"><b>${esc(g.nombre)}</b><div class="barra${br.c ? " de-cuerpo" : ""}"><i style="transform:scaleX(${br.k})"></i><span>${br.txt}</span></div></div></div>`;
 }
 // la vida baja en directo: quien recibe un golpe da un respingo y, si cambia de ánimo, cambia de postura
 function refrescarTropa() {
   for (const g of equipoActual()) {
-    let m = $(`#enemigoF .miembro[data-u="${g.u}"]`); if (!m || +m.dataset.vida === g.vida[0]) continue;
-    const golpe = g.vida[0] < +m.dataset.vida;
-    if (m.dataset.animo !== animo(g)) { const t = document.createElement("div"); t.innerHTML = miembro(g); const n = t.firstElementChild; m.replaceWith(n); m = n; vestirGatos(m); }
+    let m = $(`#enemigoF .miembro[data-u="${g.u}"]`); const clave = `${g.vida[0]}/${g.cu ? g.cu[0] : ""}`;
+    if (!m || m.dataset.vida === clave) continue;
+    const [v0, c0] = m.dataset.vida.split("/"), golpe = g.vida[0] < +v0 || (c0 !== "" && g.cu && g.cu[0] < +c0);
+    const cambia = m.dataset.animo !== animo(g) || m.classList.contains("caido") !== g.vida[0] <= 0;
+    if (cambia) { const t = document.createElement("div"); t.innerHTML = miembro(g); const n = t.firstElementChild; m.replaceWith(n); m = n; vestirGatos(m); }
     else {
-      m.dataset.vida = g.vida[0]; m.querySelector(".barra i").style.transform = `scaleX(${Math.max(0, Math.min(1, g.vida[0] / Math.max(1, g.vida[1])))})`;
-      m.querySelector(".barra span").textContent = `${Math.max(0, g.vida[0])}/${g.vida[1]}`;
+      const br = barraTropa(g); m.dataset.vida = clave; m.querySelector(".barra i").style.transform = `scaleX(${br.k})`;
+      m.querySelector(".barra span").textContent = br.txt;
     }
     if (golpe) { m.classList.remove("golpeado"); void m.offsetWidth; m.classList.add("golpeado"); }
   }
@@ -587,20 +595,40 @@ function aviso(titulo, sub, tipo, quien) {
 
 // ----- fin del combate: resumen -----
 function equipoActual() {
-  return (vivo ? vivo.todos : []).filter(t => t.clave === "PLAYER_CAT_NAME").map(t => ({ ...t, nombre: nombres[t.u] || claseDe(t.clase).nombre, cl: claseDe(t.clase) }));
+  const eq = (vivo ? vivo.todos : []).filter(t => t.clave === "PLAYER_CAT_NAME").map(t => ({ ...t, nombre: nombres[t.u] || claseDe(t.clase).nombre, cl: claseDe(t.clase) }));
+  // muerto de verdad, según el juego: lo marca al morir (+0xe50, "fin") o está abatido con el cuerpo a 0.
+  // Que un gato deje de salir en la lista no vale: la lista se saca recorriendo la memoria y a veces se salta alguno
+  // (comprobado el 18-dic: tras una derrota ninguno había muerto)
+  for (const g of eq) {
+    if (g.fin || (g.ab && g.cu && g.cu[0] === 0)) marcarMuerto(g.nombre);
+    resumen.visto[g.nombre] = g;
+  }
+  // el cuerpo de un muerto puede desaparecer del tablero: se sigue mostrando como muerto
+  if (enCombate && eq.length) for (const n of resumen.muertos)
+    if (!eq.some(x => x.nombre === n) && resumen.visto[n]) eq.push({ ...resumen.visto[n], vida: [0, resumen.visto[n].vida[1]], cu: [0, 0] });
+  eq.forEach(g => { g.muerto = resumen.muertos.has(g.nombre); });
+  return eq;
+}
+function marcarMuerto(n) {
+  if (!n || resumen.muertos.has(n)) return;
+  resumen.muertos.add(n);
+  if (esPropio(n)) aviso(T`${n} ha muerto`, "", "caida");
+  const r = EQ.gatos[n]; if (r) { r.vida = [0, r.vida ? r.vida[1] : 0]; r.muerto = true; guardarEq(); }
 }
 function finCombate() {
   const eq = equipoActual();
   if (!eq.length) { fuera(); return; }
   eq.forEach(g => { if (EQ.gatos[g.nombre]) EQ.gatos[g.nombre].vida = g.vida; }); guardarEq();
   const filas = eq.map(g => [g, resumen.remates[g.nombre] || 0, resumen.usadas[g.nombre] || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
-  const caidos = eq.filter(g => g.vida[0] <= 0).length;
+  const muertos = eq.filter(g => g.muerto).length, caidos = eq.filter(g => g.vida[0] <= 0 && !g.muerto).length;
+  const sub = !muertos && !caidos ? T`Nadie ha caído` : !muertos && caidos === eq.length ? T`Han caído todos`
+    : [muertos > 1 ? T`${muertos} gatos muertos` : muertos ? T`1 gato muerto` : "", caidos > 1 ? T`${caidos} gatos caídos` : caidos ? T`1 gato caído` : ""].filter(Boolean).join(" · ");
   // el mejor, en el centro y más alto
   const orden = filas.length > 2 ? [filas[1], filas[0], ...filas.slice(2)] : filas;
-  $("#resumen").innerHTML = `<div class="cinta"><h2>${T`Fin del combate`}</h2></div><div class="sub">${caidos === eq.length ? T`Han caído todos` : caidos > 1 ? T`${caidos} gatos caídos` : caidos ? T`1 gato caído` : T`Nadie ha caído`}</div>
+  $("#resumen").innerHTML = `<div class="cinta"><h2>${T`Fin del combate`}</h2></div><div class="sub">${sub}</div>
     <div class="podio">${orden.slice(0, 4).map((f, i) => { const [g, r, u] = f, mvp = f === filas[0] && (r || u), muerto = g.vida[0] <= 0;
       return `<div class="puesto${mvp ? " mvp" : ""}" style="--i:${i}">${gatoHtml(gatoLlamado(g.nombre), g.cl, 330, 330, 1.7, `data-pose="${muerto ? "dead" : mvp ? "proudIdle" : "sittingIdle"}"${mvp && !muerto ? " data-corona" : ""}`)}
-        <div class="tarima"><b>${esc(g.nombre)}</b><div class="cifras"><span>${T`vida`} <em>${Math.max(0, g.vida[0])}/${g.vida[1]}</em></span><span>${T`remates`} <em>${r}</em></span><span>${T`habilidades`} <em>${u}</em></span></div></div></div>`; }).join("")}</div>
+        <div class="tarima${g.muerto ? " rip" : ""}"><b>${esc(g.nombre)}</b><div class="cifras"><span>${g.muerto ? `<em>${T`Ha muerto`}</em>` : `${T`vida`} <em>${Math.max(0, g.vida[0])}/${g.vida[1]}</em>`}</span><span>${T`remates`} <em>${r}</em></span><span>${T`habilidades`} <em>${u}</em></span></div></div></div>`; }).join("")}</div>
     <div class="pie-r">${T`Toca para cerrar`}</div>`;
   vestirGatos($("#resumen"));
   encajar($("#resumen .cinta h2"), 92, 50, 1);
@@ -791,10 +819,10 @@ function balda(m, i, top, marca) {
 function cartelGato(m, i, n, alto, top) {
   const iconos = m.cartas.filter(c => c.ic).slice(0, 6).map(c => `<img src="${c.ic}" alt="">`).join(""), objs = m.objs.filter(o => o.ic).map(o => `<img class="o" src="${o.ic}" alt="">`).join("");
   const e = Math.min(1.45, alto / 205);
-  return `<button class="tira-gato${m.caido ? " caido" : ""}${/--sobre: ?#000/.test(estilo(m.cl)) ? " claro" : ""}" data-i="${i}" style="${estilo(m.cl)};--sx:0;top:${i * (alto + 8)}px;height:${alto}px" aria-label="${esc(m.nombre)}, ${esc(m.cl.nombre)}">${base(1216, alto, i + 21)}
-    ${gatoHtml(m.g, null, 320, Math.round(alto - 14), e.toFixed(2), `data-pose="${m.caido ? "dead" : m.vida && m.vida[0] <= m.vida[1] * .3 ? "scaredIdle" : ["standingIdle", "sittingIdle", "standingIdle", "proudIdle"][i % 4]}"`)}${chapa(m.cl)}
+  return `<button class="tira-gato${m.caido || m.muerto ? " caido" : ""}${m.muerto ? " muerto" : ""}${/--sobre: ?#000/.test(estilo(m.cl)) ? " claro" : ""}" data-i="${i}" style="${estilo(m.cl)};--sx:0;top:${i * (alto + 8)}px;height:${alto}px" aria-label="${esc(m.nombre)}, ${esc(m.cl.nombre)}">${base(1216, alto, i + 21)}
+    ${gatoHtml(m.g, null, 320, Math.round(alto - 14), e.toFixed(2), `data-pose="${m.caido || m.muerto ? "dead" : m.vida && m.vida[0] <= m.vida[1] * .3 ? "scaredIdle" : ["standingIdle", "sittingIdle", "standingIdle", "proudIdle"][i % 4]}"`)}${chapa(m.cl)}
     <span class="cuerpo"><span class="lin"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc([m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.les ? T`lesionado` : ""].filter(Boolean).join(" · "))}</small>
-      ${m.vida ? `<span class="barra${m.vida[0] / Math.max(1, m.vida[1]) <= .25 ? " critica" : ""}"><i style="transform:scaleX(${Math.max(0, Math.min(1, m.vida[0] / Math.max(1, m.vida[1])))})"></i><span>${m.caido ? T`Ha caído` : `${Math.max(0, m.vida[0])}/${m.vida[1]}`}</span></span>` : ""}</span>
+      ${m.vida ? `<span class="barra${m.vida[0] / Math.max(1, m.vida[1]) <= .25 ? " critica" : ""}"><i style="transform:scaleX(${Math.max(0, Math.min(1, m.vida[0] / Math.max(1, m.vida[1])))})"></i><span>${m.muerto ? T`Ha muerto` : m.caido ? T`Ha caído` : `${Math.max(0, m.vida[0])}/${m.vida[1]}`}</span></span>` : ""}</span>
     <span class="sts">${CLAVE_ST.map(iconoSt(m, top)).join("")}</span><span class="lleva">${iconos}${objs ? `<i></i>${objs}` : ""}${!iconos && !objs ? `<em>${T`Sin cartas aprendidas`}</em>` : ""}</span></span></button>`;
 }
 // lo mejor de cada característica en un grupo, solo si destaca (como mucho 2 empatados; si no, el dorado no dice nada)
