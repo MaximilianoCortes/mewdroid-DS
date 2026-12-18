@@ -566,6 +566,14 @@ static void RaiseException_(CPU *c)
     uint64_t ret = rd64(c->rsp);
     if (code == 0xE06D7363u && nargs >= 3) {
         uint64_t obj = rd64(args + 8), ti = rd64(args + 16);
+        static int n_lanza;
+        if (ti == 0x1412d94e8ull && obj && n_lanza++ < 50) {  /* std::string lanzado por el juego: escribirlo aunque se capture */
+            uint64_t len = rd64(obj + 16), capa = rd64(obj + 24);
+            if (len > 0 && len < 4096 && capa >= len) {
+                const char *txt = capa > 15 ? (const char *)(uintptr_t)rd64(obj) : (const char *)(uintptr_t)obj;
+                if (txt) w64_log("[exc] lanza: %.*s", (int)len, txt);
+            }
+        }
         c->rsp += 8;                              /* consume the return address like a ret */
         if (es3_eh_throw(c, ret, obj, ti)) return; /* never returns when caught */
         c->rsp -= 8;

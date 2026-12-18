@@ -265,6 +265,7 @@ static void CreateFileW_(CPU *c)
     if (!strcmp(u, "CONIN$")) { free(u); RET(STD_IN); }
     w64_host_path(u, p, sizeof p);
     uint64_t h = open_file(p, AU(1), AU(4), AU(5));
+    if (h != INVALID_HANDLE && strstr(p, "/mods/")) w64_log("[mods] abre %s", p);
     if (h == INVALID_HANDLE && w64_trace) w64_log("[file] CreateFileW %s (%s) failed %u", u, p, w64_get_last_error());
     free(u);
     RET(h);
