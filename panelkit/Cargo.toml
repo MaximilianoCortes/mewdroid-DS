@@ -1,0 +1,16 @@
+[package]
+name = "panelkit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Makes the second-screen panel's drawings and texts from your own copy of Mewgenics"
+
+[dependencies]
+miniz_oxide = "0.8"
+png = "0.17"
+serde_json = { version = "1", features = ["preserve_order"] }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+
+[profile.release]
+opt-level = 3
+lto = true

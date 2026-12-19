@@ -16,6 +16,9 @@ android {
         val isLazy = System.getenv("MEW_LAZY_JIT") == "1" ||
             (System.getenv("MEW_LAZY_JIT") != "0" && libMain.exists() && libMain.length() < 30_000_000L)
         buildConfigField("boolean", "LAZY_JIT", isLazy.toString())
+        // the menu translates the game again when the format of the translated code changes
+        val cacheRs = file("../../jit/src/cache.rs").readText()
+        buildConfigField("int", "JIT_CACHE", Regex("CACHE_VERSION: u32 = (\\d+)").find(cacheRs)!!.groupValues[1])
     }
     buildFeatures { buildConfig = true }
     // libmain.so (runtime + lifted game code) and libSDL3.so are prebuilt with the NDK from the
@@ -44,3 +47,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// The second screen's page (our code; its drawings and texts are made on the device from the player's copy).
+val panelWeb = tasks.register<Copy>("panelWeb") {
+    from("../../panel-web") { include("index.html", "*.css", "*.js", "terreno.svg") }
+    into(layout.buildDirectory.dir("panelWeb/panel"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("panelWeb"))
+tasks.named("preBuild") { dependsOn(panelWeb) }

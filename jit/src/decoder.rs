@@ -231,6 +231,9 @@ pub struct DecodedFunction {
     pub code_hi: u64,
 }
 
+/// Most instructions translated in one piece. The longest function of Mewgenics has 122,000.
+pub const CHUNK_INSNS: usize = 200000;
+
 /// Decode a bounded CFG starting at `entry` using `iced-x86`.
 pub fn decode_function(pe: &MappedPe, entry: u64, stop_pc: u64) -> Result<DecodedFunction, String> {
     if !pe.contains_code(entry) {
@@ -247,7 +250,6 @@ pub fn decode_function(pe: &MappedPe, entry: u64, stop_pc: u64) -> Result<Decode
     // Chunk huge functions (e.g. 256 KB C++ static initializers / generated switch tables)
     // into bounded compilation units. Unvisited edges automatically emit
     // `SE_TAIL_PENDING` tail transitions in `lower.rs` and compile lazily on demand.
-    const CHUNK_INSNS: usize = 8192;
     let mut instructions: BTreeMap<u64, Instruction> = BTreeMap::new();
     let mut block_starts: BTreeSet<u64> = BTreeSet::new();
     let mut switches: HashMap<u64, Vec<u64>> = HashMap::new();

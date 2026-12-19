@@ -34,7 +34,7 @@
 
     <string name="btn_play">Play</string>
     <string name="btn_import_data">Import game data</string>
-    <string name="btn_clear_jit">Clear JIT cache</string>
+    <string name="btn_clear_jit">Clear translated code</string>
     <string name="btn_import_save">Import PC save</string>
     <string name="btn_export_save">Export save</string>
     <string name="btn_cancel">Cancel</string>
@@ -44,17 +44,21 @@
 
 
     <string name="touch_help">• Tap R → next tap is a right-click (inspect / flip). Long-press R → locked right-click.\n• Tap M → middle-click (tactical view on/off). You can also use a 2-finger tap (right-click) or 3-finger tap (middle-click).\n• Drag the handle to move the bar, or tap › to collapse it.</string>
-    <string name="panel_missing">The panel files are not on this device yet. On your PC, run tools/panel_assets.py and then tools/panel_push.sh.</string>
+    <string name="panel_missing">The second screen only works with version 1.1.21239 of the game.</string>
     <string name="help_footer">Game data: Mewgenics.exe and resources.gpak (~5.1 GB) from your own Steam installation (import folder: %1$s or Plum Hub OBB: %2$s).\n\nPC saves live in %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
     <string name="status_data_found">Game data found (resources.gpak %1$.2f GB, %2$s).</string>
     <string name="source_imported">imported</string>
     <string name="source_plum_hub">from Plum Hub</string>
-    <string name="status_jit_cache_ready">JIT cache ready (%1$.1f MB).</string>
-    <string name="status_jit_first_run">Lazy JIT: first launch compiles game functions directly on-device into the cache.</string>
-    <string name="status_jit_cleared">JIT cache cleared (%1$d files). It will rebuild on next launch.</string>
+    <string name="status_jit_cache_ready">Game code translated (%1$.0f MB).</string>
+    <string name="status_jit_first_run">The game code will be translated before the next start.</string>
+    <string name="status_jit_cleared">Translated code cleared (%1$d files). It will be made again before the next start.</string>
     <string name="status_no_data">No game data yet. Please import your Steam folder.</string>
     <string name="status_ready_suffix"> Ready to play.</string>
+    <string name="status_preparing">Preparing the game for this device, only this once… %1$d %%</string>
+    <string name="status_prepare_failed">The game could not be prepared. Check that there is free space and try again.</string>
+    <string name="status_ready">Ready. You can play now.</string>
+    <string name="status_loading">Loading the game</string>
     <string name="status_copying">Copying %1$s … %2$.2f / %3$.2f GB%4$s</string>
     <string name="status_speed"> (%1$.0f MB/s)</string>
 

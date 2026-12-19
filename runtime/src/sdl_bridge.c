@@ -452,6 +452,8 @@ static int touch_filter_inner(SDL_Event *e)
 
 static uint64_t g_polls, g_events;
 uint64_t w64_frame_count(void);
+/* frames shown once the main loop has started, 0 while the game still loads */
+int w64_game_running(void) { return g_polls > 0 ? (int)w64_frame_count() + 1 : 0; }
 
 /* With touch, SDL's own mouse state runs ahead of the events the game has received (presses
  * are held back and reordered above). The game also polls SDL_GetMouseState, so it gets the

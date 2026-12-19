@@ -642,7 +642,7 @@ pub fn aarch64_android_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     .as_ref()
 }
 
-fn host_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
+pub(crate) fn host_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     static ISA: OnceLock<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> = OnceLock::new();
     ISA.get_or_init(|| {
         let mut fb = settings::builder();
@@ -2494,12 +2494,29 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 self.write_op(ins, 0, res, w);
                 if matches!(m, Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar) {
                     let live = self.cur_live_flags;
-                    if (live & (RflagsBits::ZF | RflagsBits::SF | RflagsBits::PF | RflagsBits::CF)) != 0 {
+                    if live != 0 {
                         let nz = self.b.ins().icmp_imm(IntCC::NotEqual, cnt, 0);
                         let need_zf = (live & RflagsBits::ZF) != 0;
                         let need_sf = (live & RflagsBits::SF) != 0;
                         let need_pf = (live & RflagsBits::PF) != 0;
                         let need_cf = (live & RflagsBits::CF) != 0;
+                        if (live & RflagsBits::OF) != 0 {
+                            // As for a count of 1 (with more, the manuals leave it undefined).
+                            let top = (w * 8 - 1) as i64;
+                            let v = match m {
+                                Mnemonic::Sar => self.b.ins().iconst(types::I64, 0),
+                                Mnemonic::Shr => self.b.ins().ushr_imm(a, top),
+                                _ => {
+                                    let x = self.b.ins().bxor(a, res);
+                                    self.b.ins().ushr_imm(x, top)
+                                }
+                            };
+                            let v = self.b.ins().band_imm(v, 1);
+                            let new_of = self.b.ins().ireduce(types::I8, v);
+                            let old_of = self.b.use_var(self.of);
+                            let of = self.b.ins().select(nz, new_of, old_of);
+                            self.b.def_var(self.of, of);
+                        }
                         let old_zf = if need_zf { Some(self.b.use_var(self.zf)) } else { None };
                         let old_sf = if need_sf { Some(self.b.use_var(self.sf)) } else { None };
                         let old_pf = if need_pf { Some(self.b.use_var(self.pf)) } else { None };

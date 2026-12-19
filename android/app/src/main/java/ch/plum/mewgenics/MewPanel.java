@@ -31,8 +31,8 @@ import java.nio.charset.Charset;
  *  - la ficha en directo de quien juega y de todas las unidades, leída de la memoria del juego (nativeLive).
  * La página manda las acciones al juego con las teclas que el propio juego tiene asignadas (Q, W…T, 1-3, F5, Esc).
  *
- * El paquete files/panel/ lleva dibujos y textos del juego: lo arma tools/panel_assets.py en el ordenador y se copia
- * con adb; no va dentro del APK. Si falta, no hay panel y el lanzador lo dice (ver displayFor).
+ * El paquete files/panel/ lleva dibujos y textos del juego: lo hace la app en el aparato con la copia de cada cual
+ * (Prepare, panelkit); no va dentro del APK. Si falta, no hay panel y el lanzador lo dice (ver displayFor).
  */
 final class MewPanel extends Presentation {
     static native byte[] nativePollLog();
@@ -63,8 +63,10 @@ final class MewPanel extends Presentation {
 
     /** ¿Está el paquete del panel (files/panel/) copiado en el aparato? */
     static boolean installed(Context ctx) {
-        return new File(ctx.getExternalFilesDir(null), "panel/index.html").isFile();
+        return new File(dir(ctx), "index.html").isFile();
     }
+
+    static File dir(Context ctx) { return new File(ctx.getExternalFilesDir(null), "panel"); }
 
     /**
      * La pantalla donde va el panel, o null si no toca: hace falta la versión del juego para la que están hechos los
@@ -113,7 +115,8 @@ final class MewPanel extends Presentation {
         super.onCreate(b);
         // Que tocar el panel no le quite el foco (ni el teclado) al juego.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        File dir = new File(act.getExternalFilesDir(null), "panel");
+        File dir = dir(act);
+        try { Prepare.page(act, dir); } catch (java.io.IOException e) { Log.w("Mewgenics", "panel: " + e); }
         File index = new File(dir, "index.html");
         web = new WebView(getContext());
         web.setBackgroundColor(Color.BLACK);

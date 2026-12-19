@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Game" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/gatera_puerta</item>
+        <item name="android:windowSplashScreenBackground">@color/gatera_puerta</item>
+    </style>
+</resources>

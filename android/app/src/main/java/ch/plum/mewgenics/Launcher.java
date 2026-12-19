@@ -61,7 +61,7 @@ public class Launcher extends Activity {
     static final String PREF_PILL_Y = "pill_y";
 
     // a painted door with its brass
-    private static final int DOOR = 0xFF173F39, PANEL = 0xFF0E2B27, LINE = 0xFF245049, BRASS = 0xFFE5AE4A,
+    static final int DOOR = 0xFF173F39, PANEL = 0xFF0E2B27, LINE = 0xFF245049, BRASS = 0xFFE5AE4A,
             BRASS_DARK = 0xFFB98A33, SMOKE = 0xFF9CC2B8, PAPER = 0xFFF2EBDD, ALERT = 0xFFF5B08F;
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
 
@@ -76,18 +76,18 @@ public class Launcher extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     /** Where the game data is imported to (Launcher import, USB copy). */
-    static File importDir(Activity a) { return new File(a.getExternalFilesDir(null), "game"); }
+    static File importDir(Context a) { return new File(a.getExternalFilesDir(null), "game"); }
     /** Where Plum Hub's store puts the app's companion files (its OBB folder). */
-    static File obbDir(Activity a) { return a.getObbDir(); }
+    static File obbDir(Context a) { return a.getObbDir(); }
     /** The game data the game runs from: the imported copy, else the Plum Hub download. */
-    static File gameDir(Activity a) {
+    static File gameDir(Context a) {
         File imp = importDir(a);
         if (GameImporter.installed(imp)) return imp;
         File obb = obbDir(a);
         if (obb != null && GameImporter.installed(obb)) return obb;
         return imp;
     }
-    static File userDir(Activity a) { return new File(a.getExternalFilesDir(null), "user"); }
+    static File userDir(Context a) { return new File(a.getExternalFilesDir(null), "user"); }
 
     static int getRenderMode(SharedPreferences prefs) {
         if (prefs.contains(PREF_RENDER_MODE)) return prefs.getInt(PREF_RENDER_MODE, 1);
@@ -117,7 +117,7 @@ public class Launcher extends Activity {
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         if (b == null && prefs.getBoolean(PREF_SKIP_MENU, false) && !ACTION_OPTIONS.equals(getIntent().getAction())
-                && GameImporter.installed(gameDir(this))) {
+                && GameImporter.installed(gameDir(this)) && !Prepare.running() && !Prepare.needed(this)) {
             startGame();
             finish();
             return;
@@ -200,7 +200,7 @@ public class Launcher extends Activity {
         plate.addState(new int[0], new Plate(BRASS, 0));
         play.setBackground(plate);
         play.setFocusable(true);
-        play.setOnClickListener(v -> startGame());
+        play.setOnClickListener(v -> { if (Prepare.needed(this)) prepare(true); else startGame(); });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60));
         plp.topMargin = dp(low ? 14 : 20);
         col.addView(play, plp);
@@ -257,7 +257,8 @@ public class Launcher extends Activity {
         p.addView(line());
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
-            int help = !second ? R.string.row_panel_none : MewPanel.installed(this) ? R.string.row_panel_help : R.string.panel_missing;
+            boolean game = GameImporter.installed(gameDir(this));
+            int help = !second ? R.string.row_panel_none : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_missing : R.string.row_panel_help;
             p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
             p.addView(line());
         }
@@ -614,8 +615,50 @@ public class Launcher extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (play != null && importer == null) refresh();
+        if (Prepare.running()) prepare(playWhenReady);
+        else if (play != null && importer == null) refresh();
     }
+
+    @Override protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(watchPrepare);
+    }
+
+    private static boolean playWhenReady;      // Play was pressed: open the game when the translation ends
+
+    /** Translate the game (once per game version), showing how far it is. */
+    private void prepare(boolean thenPlay) {
+        playWhenReady = thenPlay;
+        Prepare.start(this);
+        play.setEnabled(false);
+        play.setAlpha(0.4f);
+        importBtn.setVisibility(View.GONE);
+        bar.setProgress(Prepare.progress());
+        bar.setVisibility(View.VISIBLE);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ui.removeCallbacks(watchPrepare);
+        ui.post(watchPrepare);
+    }
+
+    private final Runnable watchPrepare = new Runnable() {
+        @Override public void run() {
+            if (Prepare.running()) {
+                int p = Prepare.progress();
+                bar.setProgress(p);
+                say(getString(R.string.status_preparing, p / 10), false);
+                ui.postDelayed(this, 250);
+                return;
+            }
+            bar.setVisibility(View.GONE);
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            boolean ok = Boolean.TRUE.equals(Prepare.takeResult());
+            refresh();
+            if (!ok) say(getString(R.string.status_prepare_failed), true);
+            else if (playWhenReady) startGame();
+            else { say(getString(R.string.status_ready), false); play.requestFocus(); }
+            playWhenReady = false;
+        }
+    };
 
     private long jitCacheBytes() {
         File cacheDir = new File(userDir(this), "jit_cache");
@@ -842,6 +885,7 @@ public class Launcher extends Activity {
                 importBtn.setEnabled(true);
                 refresh();
                 if (!r.ok || !GameImporter.installed(gameDir(this))) say(r.message, true);
+                else if (Prepare.needed(this)) prepare(false);
                 else say(r.message + getString(R.string.status_ready_suffix), false);
             });
         }, "import").start();

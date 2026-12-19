@@ -161,6 +161,26 @@ impl WxArena {
         })
     }
 
+    /// Map one slab of `size` bytes, let `fill` write it, and make it executable: for the cache, which comes whole.
+    pub fn emit_bulk(&self, size: usize, fill: impl FnOnce(&mut [u8])) -> Result<*const u8, String> {
+        let mut slabs = self.slabs.lock().unwrap();
+        let mut slab = self.alloc_slab(size)?;
+        unsafe {
+            if libc::mprotect(slab.base as *mut _, slab.len, libc::PROT_READ | libc::PROT_WRITE) != 0 {
+                return Err("mprotect RW failed".into());
+            }
+            fill(core::slice::from_raw_parts_mut(slab.base, size));
+            if libc::mprotect(slab.base as *mut _, slab.len, libc::PROT_READ | libc::PROT_EXEC) != 0 {
+                return Err("mprotect RX failed".into());
+            }
+        }
+        clear_icache(slab.base, size);
+        slab.used = slab.len;
+        let base = slab.base as *const u8;
+        slabs.push(slab);
+        Ok(base)
+    }
+
     /// Emit machine code bytes aligned to 16 bytes into an executable W^X page.
     pub fn emit(&self, code: &[u8]) -> Result<*const u8, String> {
         if code.is_empty() {

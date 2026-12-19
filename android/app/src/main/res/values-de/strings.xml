@@ -34,7 +34,7 @@
 
     <string name="btn_play">Spielen</string>
     <string name="btn_import_data">Spieldaten importieren</string>
-    <string name="btn_clear_jit">JIT-Cache leeren</string>
+    <string name="btn_clear_jit">Übersetzten Code löschen</string>
     <string name="btn_import_save">PC-Spielstand importieren</string>
     <string name="btn_export_save">Spielstand exportieren</string>
     <string name="btn_cancel">Abbrechen</string>
@@ -44,17 +44,21 @@
 
 
     <string name="touch_help">• R tippen → nächster Tipp ist ein Rechtsklick (Untersuchen / Umdrehen). R gedrückt halten → Dauer-Rechtsklick.\n• M tippen → Mittelklick (Taktikansicht ein/aus). Auch per 2-Finger-Tipp (Rechtsklick) oder 3-Finger-Tipp (Mittelklick) nutzbar.\n• Die Leiste lässt sich am Griff verschieben oder mit › einklappen.</string>
-    <string name="panel_missing">Die Panel-Dateien sind noch nicht auf diesem Gerät. Am PC zuerst tools/panel_assets.py und dann tools/panel_push.sh ausführen.</string>
+    <string name="panel_missing">Der zweite Bildschirm funktioniert nur mit Version 1.1.21239 des Spiels.</string>
     <string name="help_footer">Spieldaten: Mewgenics.exe und resources.gpak (~5,1 GB) aus deiner eigenen Steam-Installation (Import-Ordner: %1$s oder Plum Hub OBB: %2$s).\n\nPC-Saves findest du unter %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
     <string name="status_data_found">Spieldaten gefunden (resources.gpak %1$.2f GB, %2$s).</string>
     <string name="source_imported">importiert</string>
     <string name="source_plum_hub">von Plum Hub</string>
-    <string name="status_jit_cache_ready">JIT-Cache bereit (%1$.1f MB).</string>
-    <string name="status_jit_first_run">Lazy JIT: Der erste Start kompiliert Spielfunktionen direkt auf dem Gerät in den Cache.</string>
-    <string name="status_jit_cleared">JIT-Cache geleert (%1$d Dateien). Wird beim nächsten Start neu erstellt.</string>
+    <string name="status_jit_cache_ready">Spielcode übersetzt (%1$.0f MB).</string>
+    <string name="status_jit_first_run">Der Spielcode wird vor dem nächsten Start übersetzt.</string>
+    <string name="status_jit_cleared">Übersetzter Code gelöscht (%1$d Dateien). Er wird vor dem nächsten Start neu erstellt.</string>
     <string name="status_no_data">Noch keine Spieldaten. Bitte importieren.</string>
     <string name="status_ready_suffix"> Bereit zum Spielen.</string>
+    <string name="status_preparing">Das Spiel wird einmalig für dieses Gerät vorbereitet … %1$d %%</string>
+    <string name="status_prepare_failed">Das Spiel konnte nicht vorbereitet werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
+    <string name="status_ready">Fertig. Du kannst jetzt spielen.</string>
+    <string name="status_loading">Das Spiel wird geladen</string>
     <string name="status_copying">Kopiere %1$s … %2$.2f / %3$.2f GB%4$s</string>
     <string name="status_speed"> (%1$.0f MB/s)</string>
 

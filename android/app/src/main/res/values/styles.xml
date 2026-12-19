@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the game's window, from its first instant in the colour of the loading screen -->
+    <style name="Game" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/gatera_puerta</item>
+    </style>
+</resources>

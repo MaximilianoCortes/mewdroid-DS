@@ -3,6 +3,7 @@
 
 pub mod arena;
 pub mod cache;
+mod pretranslate;
 pub mod cpu;
 pub mod decoder;
 pub mod lower;
@@ -259,6 +260,77 @@ pub unsafe extern "C" fn w64_jit_skip_va(va: u64) {
     }
 }
 
+/// Name of a game build in the cache: the hash of its code, the part that loading does not modify.
+fn code_sha16(pe: &MappedPe) -> String {
+    let code = pe.slice_from(pe.code_lo, (pe.code_hi - pe.code_lo) as usize).unwrap_or(&[]);
+    sha256::sha256_hex_prefix(code, 8)
+}
+
+/// Translate the whole program in `exe` into `cache_dir` with `threads` threads. `progress(ctx, done, total)` returns 0 to
+/// stop. Returns the number of functions, or a negative number: -1 stopped or not written, -2 not a 64-bit program.
+#[no_mangle]
+pub unsafe extern "C" fn w64_jit_pretranslate(
+    exe: *const u8,
+    exe_len: usize,
+    cache_dir: *const c_char,
+    threads: i32,
+    progress: extern "C" fn(*mut c_void, i32, i32) -> i32,
+    ctx: *mut c_void,
+) -> i32 {
+    let Some((base, img)) = pretranslate::map_file(core::slice::from_raw_parts(exe, exe_len)) else { return -2 };
+    let pe = MappedPe::from_memory(base, img.as_ptr(), img.len());
+    let dir = std::path::PathBuf::from(CStr::from_ptr(cache_dir).to_str().unwrap_or(""));
+    let ctx = ctx as usize;
+    let lock = Mutex::new(());
+    let cb = |done: usize, total: usize| -> bool {
+        let _g = lock.lock().unwrap();
+        progress(ctx as *mut c_void, done as i32, total as i32) != 0
+    };
+    let run = || pretranslate::run(&pe, &code_sha16(&pe), &dir, threads as usize, lower::host_isa(), &cb);
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or(None) {
+        Some(o) => {
+            jit_log(&format!("[jit] translated {} functions, {} MB, {} left for later", o.functions, o.code_bytes >> 20, o.failed));
+            o.functions as i32
+        }
+        None => -1,
+    }
+}
+
+/// Make the second screen's drawings and texts from `gpak` in `out` (panelkit). `mods` may be null. Returns the number of
+/// jobs, or -1 with the reason in `why`.
+#[no_mangle]
+pub unsafe extern "C" fn w64_panel_make(
+    gpak: *const c_char,
+    mods: *const c_char,
+    out: *const c_char,
+    threads: i32,
+    progress: extern "C" fn(*mut c_void, i32, i32) -> i32,
+    ctx: *mut c_void,
+    why: *mut u8,
+    why_len: usize,
+) -> i32 {
+    let path = |p: *const c_char| std::path::PathBuf::from(CStr::from_ptr(p).to_string_lossy().into_owned());
+    let (g, o, m) = (path(gpak), path(out), (!mods.is_null()).then(|| path(mods)));
+    let ctx = ctx as usize;
+    let lock = Mutex::new(());
+    let cb = |done: usize, total: usize| -> bool {
+        let _g = lock.lock().unwrap();
+        progress(ctx as *mut c_void, done as i32, total as i32) != 0
+    };
+    let run = || panelkit::make(&g, m.as_deref(), &o, threads.max(1) as usize, &cb);
+    let e = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(Ok(n)) => return n as i32,
+        Ok(Err(e)) => e,
+        Err(_) => "unexpected data".to_string(),
+    };
+    if why_len > 0 {
+        let n = e.len().min(why_len - 1);
+        core::ptr::copy_nonoverlapping(e.as_ptr(), why, n);
+        *why.add(n) = 0;
+    }
+    -1
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn w64_jit_init(
     image_base: u64,
@@ -271,8 +343,7 @@ pub unsafe extern "C" fn w64_jit_init(
     }
     let eng = engine();
     let pe = MappedPe::from_memory(image_base, image_bytes, image_size);
-    let pe_slice = core::slice::from_raw_parts(image_bytes, image_size);
-    let pe_sha16 = sha256::sha256_hex_prefix(pe_slice, 8);
+    let pe_sha16 = code_sha16(&pe);
 
     eng.nt_table.clear();
     call_table_init(pe.code_lo, pe.code_hi);

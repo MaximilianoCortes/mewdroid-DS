@@ -20,24 +20,6 @@ impl Rng {
     }
 }
 
-/// Lay the file out as the loader does.
-fn map_image(file: &[u8]) -> Vec<u8> {
-    let u32at = |o: usize| u32::from_le_bytes(file[o..o + 4].try_into().unwrap()) as usize;
-    let u16at = |o: usize| u16::from_le_bytes(file[o..o + 2].try_into().unwrap()) as usize;
-    let pe = u32at(0x3c);
-    let opt = pe + 24;
-    let mut img = vec![0u8; u32at(opt + 56)];
-    let hdr = u32at(opt + 60);
-    img[..hdr].copy_from_slice(&file[..hdr]);
-    for s in 0..u16at(pe + 6) {
-        let o = opt + u16at(pe + 20) + s * 40;
-        let (va, raw, off) = (u32at(o + 12), u32at(o + 16), u32at(o + 20));
-        let n = raw.min(img.len() - va);
-        img[va..va + n].copy_from_slice(&file[off..off + n]);
-    }
-    img
-}
-
 fn usable(ins: &Instruction) -> bool {
     if ins.is_invalid() || ins.flow_control() != FlowControl::Next || ins.has_lock_prefix() || ins.has_rep_prefix() {
         return false;
@@ -134,7 +116,7 @@ fn run_jit(arena: &crate::arena::WxArena, d: &DecodedFunction, regs: &[u64; 16],
 #[test]
 fn game_code_matches_the_processor() {
     let Ok(path) = std::env::var("MEW_EXE") else { return };
-    let img = map_image(&std::fs::read(path).unwrap());
+    let (_, img) = crate::pretranslate::map_file(&std::fs::read(path).unwrap()).unwrap();
     let pe = unsafe { MappedPe::from_memory(0x1_4000_0000, img.as_ptr(), img.len()) };
     let buf = unsafe {
         libc::mmap(CODE as *mut _, 0x10000, libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
@@ -268,4 +250,19 @@ fn game_code_matches_the_processor() {
     }
     eprintln!("not supported: {missing:?}");
     assert_eq!(bad, 0);
+}
+
+/// Every function of the game goes through the ARM64 backend. Prints time and size.
+#[test]
+fn whole_game_translates() {
+    let Ok(path) = std::env::var("MEW_EXE") else { return };
+    let (base, img) = crate::pretranslate::map_file(&std::fs::read(path).unwrap()).unwrap();
+    let pe = unsafe { MappedPe::from_memory(base, img.as_ptr(), img.len()) };
+    let dir = std::env::temp_dir().join("mewjit-test");
+    let threads = std::env::var("MEW_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
+    let t0 = std::time::Instant::now();
+    let o = crate::pretranslate::run(&pe, "test", &dir, threads, lower::aarch64_android_isa(), &|_, _| true).unwrap();
+    eprintln!("{} functions, {} failed, {} MB of code, {:.1} s with {threads} threads", o.functions, o.failed, o.code_bytes >> 20, t0.elapsed().as_secs_f32());
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(o.failed * 1000 < o.functions);
 }

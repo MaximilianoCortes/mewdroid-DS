@@ -90,6 +90,8 @@ extern int32_t w64_jit_step_raw(SeCpu *c, uint64_t target);
 extern int32_t w64_jit_init(uint64_t image_base, const uint8_t *image_bytes, size_t image_size, const char *cache_dir);
 extern int32_t w64_jit_call(SeCpu *c, uint64_t target);
 extern int32_t w64_jit_call_raw(SeCpu *c, uint64_t target);
+extern int32_t w64_jit_pretranslate(const uint8_t *exe, size_t exe_len, const char *cache_dir, int32_t threads,
+                                    int32_t (*progress)(void *, int32_t, int32_t), void *ctx);
 extern void w64_jit_stats(uint64_t *compiled_out, uint64_t *cached_out);
 
 static void jit_log_cb(const char *msg)
@@ -289,11 +291,28 @@ static int32_t jit_entry_hook(SeCpu *sc, uint64_t va)
     return 0;
 }
 
-static void install_hooks(void)
+static void install_hooks(uint64_t base, uint64_t size, uint64_t entry)
 {
-    if (w64_image_base != 0x140000000ull || w64_image_size != 22495232u || w64_entry != 0x140d3e8acull || !mew_log_hook) return;
+    if (base != 0x140000000ull || size != 22495232u || entry != 0x140d3e8acull || !mew_log_hook) return;
     w64_jit_set_entry_hook((void *)(uintptr_t)jit_entry_hook);
     for (size_t i = 0; i < sizeof k_hooks / sizeof *k_hooks; i++) w64_jit_hook_va(k_hooks[i]);
+}
+
+/* Translate a whole Mewgenics.exe into <cache_dir>, before the first start (menu of the app). */
+int mew_pretranslate(const uint8_t *exe, size_t len, const char *cache_dir, int threads,
+                     int32_t (*progress)(void *, int32_t, int32_t), void *ctx)
+{
+    uint32_t pe;
+    if (len < 4096) return -2;
+    memcpy(&pe, exe + 0x3c, 4);
+    if (pe > 3000) return -2;
+    uint32_t entry, size;
+    uint64_t base;
+    memcpy(&entry, exe + pe + 24 + 16, 4);
+    memcpy(&base, exe + pe + 24 + 24, 8);
+    memcpy(&size, exe + pe + 24 + 56, 4);
+    install_hooks(base, size, base + entry);
+    return w64_jit_pretranslate(exe, len, cache_dir, threads, progress, ctx);
 }
 
 static int g_jit_ready;
@@ -307,7 +326,7 @@ int w64_jit_setup(const char *userdir)
     w64_jit_set_log_hook((void *)(uintptr_t)jit_log_cb);
     w64_jit_set_eh_hook((void *)(uintptr_t)w64_jit_eh_call);
     w64_for_each_override(skip_override_cb);
-    install_hooks();
+    install_hooks(w64_image_base, w64_image_size, w64_entry);
 #ifdef __ANDROID__
     char chk[92] = "";
     __system_property_get("debug.mew.jitcheck", chk);
