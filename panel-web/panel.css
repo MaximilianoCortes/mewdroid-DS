@@ -127,6 +127,8 @@ canvas.gato.ya { opacity: 1; }
 .trasto:nth-child(3) .ficha { transform: rotate(4deg); }
 .trasto .ficha img { position: absolute; inset: 11%; width: 78%; height: 78%; object-fit: contain; filter: drop-shadow(0 0 0 #000); }
 .trasto .ficha .ini { font-size: 90px; background: none; }
+/* sin objeto: el hueco vacío, solo su silueta */
+.trasto.vacio .ficha { background: none; border: 5px dashed #ffffff38; border-radius: 6px; transform: rotate(-3deg); }
 /* usos que le quedan al objeto: la etiqueta de papel con el número que el juego pone en la esquina de la carta */
 .usos { position: absolute; left: -10px; top: -12px; min-width: 62px; height: 62px; padding: 0 10px 4px; display: grid; place-items: center; background: var(--papel); color: #000; border: 5px solid #000; border-radius: 14px; font-size: 44px; line-height: 1; transform: rotate(-8deg); }
 .carton .usos { left: 18px; top: 40px; min-width: 88px; height: 88px; border-width: 6px; border-radius: 18px; font-size: 64px; z-index: 1; }
@@ -219,7 +221,14 @@ canvas.gato.ya { opacity: 1; }
 .tropa .barra span { font-size: 26px; inset: 0 0 3px; text-shadow: 2.5px 0px 0 #000, 2.2px 1.2px 0 #000, 1.3px 2.2px 0 #000, 0px 2.5px 0 #000, -1.2px 2.2px 0 #000, -2.2px 1.2px 0 #000, -2.5px 0px 0 #000, -2.2px -1.2px 0 #000, -1.3px -2.2px 0 #000, -0px -2.5px 0 #000, 1.3px -2.2px 0 #000, 2.2px -1.3px 0 #000; } .tropa .barra i, .tropa .barra::before { inset: 4px 6px 4px 5px; }
 .tropa .caido { opacity: .5; }
 /* abatido: la barra es la del cuerpo, en color hueso · muerto: gris y sin barra que llenar */
-.tropa .barra.de-cuerpo i { background: #d9cfb8; } .tropa .caido.muerto { opacity: .38; filter: grayscale(1); }
+.tropa .barra.de-cuerpo i { background: #d9cfb8; }
+.tropa .barra.de-cuerpo.peligro i { background: #e0413c; } .tropa .barra.peligro span { color: #ffd9d6; }
+.tropa .barra.peligro { animation: peligro 1.1s ease-in-out infinite; }
+@keyframes peligro { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .tropa .barra.peligro { animation: none; } }
+/* habilidad ya usada (una vez por combate o por turno): apagada y con su motivo donde iba el coste */
+.ataque.usada { color: #8f8685; } .ataque.usada .marco img { opacity: .3; filter: grayscale(1); } .ataque.usada .emblema { opacity: .4; }
+.ataque .coste.gastada, .ataque.alto .coste.gastada { height: auto; min-height: 70px; max-width: 46%; padding: 6px 24px 10px 12px; font-size: 29px; line-height: 1.05; color: #e6dcc8; white-space: normal; } .tropa .caido.muerto { opacity: .38; filter: grayscale(1); }
 .tira-gato.muerto canvas.ya { filter: grayscale(1); opacity: .45; }
 .tarima.rip em { color: #c9c2bd; }
 .tropa .golpeado canvas { animation: golpe .34s steps(6); }
@@ -228,7 +237,7 @@ canvas.gato.ya { opacity: 1; }
 /* ---------- avisos: la mancha de tinta del juego ---------- */
 .tetoca { inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; z-index: 8; }
 .tetoca .mancha { position: relative; width: 1180px; height: 530px; background: url(img/papel/mancha.webp) center / 100% 100%; display: grid; place-content: center; text-align: center; color: #000; }
-.tetoca b { font-size: 128px; line-height: .9; white-space: nowrap; } .tetoca span { font-size: 46px; margin-top: 8px; }
+.tetoca b { font-size: 128px; line-height: .9; white-space: nowrap; } .tetoca span { font-size: 46px; margin-top: 8px; max-width: 880px; justify-self: center; }
 .tetoca canvas { position: absolute; left: 440px; top: -84px; }
 .tetoca.ya { animation: mancha-v 1.15s linear; } .tetoca.ya .mancha { animation: mancha 1.15s cubic-bezier(.2, 1.4, .4, 1); }
 .tetoca.caida.ya, .tetoca.caida.ya .mancha { animation-duration: 2.2s; }
@@ -392,7 +401,6 @@ canvas.gato.ya { opacity: 1; }
 .panel .equipo.titulo.adios { opacity: 0; pointer-events: none; animation: t-adios .6s cubic-bezier(.5, 0, .75, 0) both; visibility: visible; z-index: 4; }
 .panel .equipo.dormidos.adios { opacity: 0; pointer-events: none; animation: n-adios .45s ease-in both; visibility: visible; z-index: 4; } @keyframes n-adios { from { opacity: 1; } to { opacity: 0; } }
 .titulo.adios * { animation: none !important; }
-.panel:has(.equipo.titulo) .atenua span { display: none; }
 @keyframes t-adios { from { opacity: 1; transform: none; } 45% { opacity: 1; } to { opacity: 0; transform: translateY(-190px) scale(1.04); } }
 @keyframes t-tiembla { 0% { transform: none; } 34% { transform: translate(1px, -1px) rotate(.25deg); } 67% { transform: translate(-1px, 1px) rotate(-.2deg); } }
 @keyframes t-toca { 0% { transform: rotate(-9deg) scale(1.1); } 25% { transform: rotate(8deg) scale(1.1); } 50% { transform: rotate(-5deg) scale(1.05); } 75% { transform: rotate(3deg); } }
@@ -401,9 +409,8 @@ canvas.gato.ya { opacity: 1; }
 
 /* ---------- cuidar el OLED ---------- */
 .atenua { inset: -10px; background: #000; opacity: 0; pointer-events: none; transition: opacity 2s; z-index: 10; }
-.panel.atenuado .atenua { opacity: .6; } .panel.dormido .atenua { opacity: .93; } .panel.dormido .atenua span { opacity: 0; }
+.panel.atenuado .atenua { opacity: .6; } .panel.dormido .atenua { opacity: .93; }
 .panel.atenuado * { animation-play-state: paused; }
-.atenua span { position: absolute; left: 50%; transform: translateX(-50%); top: 520px; white-space: nowrap; padding: 12px 26px; background: #000; font-size: 28px; color: #fff; }
 
 /* letra grande */
 .grande .ataque .desc { font-size: 31px; } .grande .ataque .nom { font-size: 52px; } .grande .carton .desc { font-size: 40px; } .grande .hoja .texto { font-size: 43px; } .grande .hoja.completa .texto { font-size: 34px; } .grande .golpe span { font-size: 30px; } .grande .rama { font-size: 32px; }

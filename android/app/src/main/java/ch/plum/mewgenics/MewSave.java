@@ -238,10 +238,13 @@ final class MewSave {
             if (ok) s = c;
         }
         if (s < 0) return null;
-        JSONArray base = new JSONArray(), tot = new JSONArray();
+        // 3 × 7: base, mejoras y lesiones. El tercer bloque es la suma de todas sus lesiones (cada una resta 1 a una o dos
+        // características; nunca es positivo y solo lo tienen los gatos lesionados: 93 de 304 en la partida real, 19-dic).
+        JSONArray base = new JSONArray(), tot = new JSONArray(), lesv = new JSONArray();
+        boolean lesionado = false;
         for (int i = 0; i < 7; i++) {
             int v0 = b.getInt(s + 4 * i), v1 = b.getInt(s + 28 + 4 * i), v2 = b.getInt(s + 56 + 4 * i);
-            base.put(v0); tot.put(v0 + v1 + v2);
+            base.put(v0); tot.put(v0 + v1 + v2); lesv.put(v2); if (v2 < 0) lesionado = true;
         }
         // vida actual (de aventura): 96 bytes tras el comienzo de las características; 0x3FFFFFFF = sin daño
         // (visto en la partida antes y después de un combate: Shak 44, Halowee 24, Opera O 24)
@@ -301,6 +304,7 @@ final class MewSave {
         g.put("obj", obj);
         if (aux.length() > 0) g.put("aux", aux);
         if (les != null) g.put("les", les);
+        if (lesionado) g.put("lesv", lesv);
         if (e + 12 <= x.length) g.put("sx", b.getInt(e + 8));   // 0 macho, 1 hembra, 2 neutro
         // día en que nació: 12 bytes tras la clase. El juego lo trata como gatito (no puede ir de aventura)
         // mientras día actual − nacimiento ≤ 1 (L_0001400D3130)

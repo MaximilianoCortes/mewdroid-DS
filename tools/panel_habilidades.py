@@ -148,6 +148,11 @@ def main():
             for x in v:
                 yield from elementos(x)
 
+    def lim(d):
+        c = bool(re.search(r'una vez por combate|once per battle', d, re.I))
+        u = bool(re.search(r'una vez por turno|once per turn', d, re.I))
+        return 'c' if c and not u else 't' if u and not c else None
+
     out = {}
     for name in raw:
         a = resolved(name)
@@ -166,6 +171,10 @@ def main():
             'tipo': (lambda t: otros.get(t, t))(meta.get('type_icon') or a.get('type_icon') or emblema.get(a.get('template'))),
             'elementos': list(dict.fromkeys(e.lower() for e in elementos(a)))[:3],
             'icono': icon,
+            # límite de usos, como lo cuenta su texto («una vez por combate/turno», «once per battle/turn»): «c» o «t»;
+            # el panel apaga la carta al usarla. Si dice las dos cosas (Kamehameha), nada. (El bloque «cost» no vale:
+            # «cantrip» lo llevan también habilidades sin límite.)
+            'lim': lim(text(meta.get('desc'))),
             'archivo': a.get('_file'),
         }
     json.dump(out, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1, sort_keys=True)

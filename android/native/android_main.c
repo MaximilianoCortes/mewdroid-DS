@@ -56,8 +56,11 @@ void mew_log_hook(const void *msg)
     const char *data = cap > 15 ? *(const char *const *)p : (const char *)p;
     if (!data) return;
     if (!panel_interesting(data, (size_t)size)) return;
-    static int first = 1;
+    static int first = 1, cada = 0, copiar = 0;
     if (first) { first = 0; w64_log("[panel] primera línea de combate: %.60s", data); }
+    /* `setprop debug.mew.registro 1`: copia también estas líneas a runtime.log (para ver qué recibe el panel) */
+    if (cada-- <= 0) { char v[PROP_VALUE_MAX] = ""; __system_property_get("debug.mew.registro", v); copiar = v[0] == '1'; cada = 50; }
+    if (copiar) w64_log("[juego] %.*s", (int)(size < 200 ? size : 200), data);
     pthread_mutex_lock(&g_panel_mx);
     if (g_panel_len + size + 1 > sizeof g_panel_buf) g_panel_len = 0; /* nadie lo lee: empezar de nuevo */
     memcpy(g_panel_buf + g_panel_len, data, (size_t)size);

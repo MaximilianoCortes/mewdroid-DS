@@ -98,6 +98,8 @@ def main():
     ap.add_argument('origen'); ap.add_argument('destino', nargs='?')
     ap.add_argument('--usos', action='append', default=[], metavar='GATO:OBJETO:N', help='usos de un objeto (−1 = sin límite)')
     ap.add_argument('--habilidad', action='append', default=[], metavar='GATO:HUECO:ID', help='pone una habilidad en un hueco (0 = básico)')
+    ap.add_argument('--objeto', action='append', default=[], metavar='GATO:VIEJO:NUEVO', help='cambia un objeto del equipo por otro')
+    ap.add_argument('--lesiones', action='append', default=[], metavar='GATO:F,D,C,I,V,CA,S', help='lo que restan sus lesiones (7 cifras ≤ 0)')
     ap.add_argument('--ver', metavar='GATO')
     a = ap.parse_args()
     if a.ver:
@@ -114,6 +116,8 @@ def main():
     db = sqlite3.connect(a.destino)
     cambios = [c.split(':') for c in a.usos]
     habs = [c.split(':') for c in a.habilidad]
+    objs = [c.split(':') for c in a.objeto]
+    lesi = [c.split(':') for c in a.lesiones]
     hechos = 0
     for k, x in list(gatos(db)):
         x = bytearray(x); tocado = False
@@ -131,10 +135,29 @@ def main():
             x[o:o + 8 + len(viejo)] = struct.pack('<Q', len(nuevo)) + nuevo.encode('ascii')
             tocado = True; hechos += 1
             print(f'{g}: hueco {hueco} {viejo} → {nuevo}')
+        for g, viejo, nuevo in objs:
+            if nombre(x) != g: continue
+            cs = cadenas(bytes(x)); ids = [t for _, t in cs]; dm = ids.index('DefaultMove')
+            j = next(i for i in range(dm + 14, len(cs) - 1) if ids[i] == viejo)
+            o = cs[j][0]
+            x[o:o + 8 + len(viejo)] = struct.pack('<Q', len(nuevo)) + nuevo.encode('ascii')
+            tocado = True; hechos += 1
+            print(f'{g}: objeto {viejo} → {nuevo}')
+        for g, cifras in lesi:
+            if nombre(x) != g: continue
+            v = [int(n) for n in cifras.split(',')]
+            cs = cadenas(bytes(x)); ids = [t for _, t in cs]; dm = ids.index('DefaultMove')
+            # las 3 × 7 características van 84 bytes antes de una de las cadenas previas a DefaultMove (como MewSave)
+            for j in range(dm - 1, max(0, dm - 7), -1):
+                c = cs[j][0] - 84; w = struct.unpack_from('<21i', x, c)
+                if all(1 <= n <= 30 for n in w[:7]) and all(-30 <= n <= 30 for n in w[7:]): break
+            else: sys.exit(f'{g}: no encuentro sus características')
+            print(f'{g}: lesiones {list(w[14:])} → {v}')
+            struct.pack_into('<7i', x, c + 56, *v); tocado = True; hechos += 1
         if tocado:
             db.execute('UPDATE cats SET data = ? WHERE key = ?', (struct.pack('<I', len(x)) + lz4_sin_comprimir(bytes(x)), k))
     db.commit(); db.close()
-    if hechos != len(cambios) + len(habs): sys.exit(f'solo {hechos} de {len(cambios) + len(habs)} cambios: revisa nombres de gato y objeto (--ver)')
+    if hechos != len(cambios) + len(habs) + len(objs) + len(lesi): sys.exit(f'solo {hechos} de {len(cambios) + len(habs) + len(objs) + len(lesi)} cambios: revisa nombres de gato y objeto (--ver)')
 
 
 if __name__ == '__main__':

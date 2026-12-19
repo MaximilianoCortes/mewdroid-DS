@@ -31,7 +31,7 @@ function habilidad(h, tecla) {
   if (!h || !h.id) return null;
   const d = HAB[h.id] || [bonito(h.id), "", null, null];
   return { id: h.id, nombre: d[0] || bonito(h.id), desc: d[1] || "", ic: d[2] ? `img/ab/${d[2]}.png` : null, emb: d[4], el: d[5] || [],
-           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla, cl: CLASES[d[6]] ? d[6] : "" };
+           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla, cl: CLASES[d[6]] ? d[6] : "", lim: d[7] || "" };
 }
 // g: el gato que lo lleva. Varios objetos pueden usar la misma habilidad (las hierbas gateras): se busca el suyo
 function objeto(h, tecla, g) {
@@ -90,12 +90,22 @@ const limpiar = s => s.replace(/\[img:[^\]]*\]/g, "").replace(/\s*\([A-Za-z]+\)\
 const inicial = n => (n.trim()[0] || "?").toUpperCase();
 
 // ----- estado -----
-let vivo = null, turnos = -1, nombres = {}, ultimoNombre = null, nombreHora = 0, uPendiente = null;
+let vivo = null, turnos = -1, nombres = {}, ultimoNombre = null, ultimaClase = "", nombreHora = 0, uPendiente = null;
 let ronda = [], prevista = null, elegida = -1, armada = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
-let resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {} }, quienJuega = null, manaAntes = -1;
+let resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set() }, quienJuega = null, manaAntes = -1;
+// Habilidades de «una vez por combate» (c) o «una vez por turno» (t) ya usadas, por gato. Las cuenta el registro del
+// juego («Trigger Ability <id>» mientras juega ese gato): en la memoria la habilidad no cambia al usarla (comprobado
+// comparando volcados de Bisso antes y después de la Barrera creciente y la Compra de hierba gatera, 19-dic).
+let usoLimitado = { c: {}, t: {} };
+const gastada = (n, c) => !!(c && c.lim && usoLimitado[c.lim] && usoLimitado[c.lim][n] && usoLimitado[c.lim][n].has(c.id));
 
 function emparejar() {
   if (uPendiente && ultimoNombre && Math.abs(Date.now() - nombreHora) < 4000) {
+    // un gato abatido no juega, pero el juego escribe igual «BEGIN TURN: Bisso (Tank)»: sin esta comprobación ese
+    // nombre se quedaba en la unidad anterior (Coriasso salía como «Bisso 0/36» en el resumen, 19-dic)
+    const u = vivo && [vivo.ahora, ...(vivo.todos || [])].find(t => t && t.u === uPendiente);
+    // y solo con su misma clase: los enemigos no la llevan en la línea («BEGIN TURN: Medio perro»)
+    if (!u || u.clave !== "PLAYER_CAT_NAME" || !ultimaClase || u.clase !== ultimaClase) { ultimoNombre = null; return; }
     nombres[uPendiente] = ultimoNombre; uPendiente = null; ultimoNombre = null; pintar();
   }
 }
@@ -151,11 +161,15 @@ function linea(l) {
   // mapa de aventura generado: hay partida cargada aunque no haya casa ni combate que lo diga
   // («Starting Game» no sirve: sale ya al abrir el menú)
   if (l.startsWith("Map group gen")) { if (!cargada || !enMapa) { cargada = enMapa = true; despertar(); if (!enCombate) fuera(); } return; }
-  if (l.startsWith("BEGIN TURN:")) { enCombate = true; turnosCombate++; ultimoNombre = limpiar(l.slice(11)); nombreHora = Date.now(); quienJuega = ultimoNombre; emparejar(); return; }
+  if (l.startsWith("BEGIN TURN:")) { enCombate = true; turnosCombate++; ultimoNombre = limpiar(l.slice(11)); ultimaClase = (l.match(/\(([A-Za-z]+)\)\s*$/) || ["", ""])[1]; nombreHora = Date.now(); quienJuega = ultimoNombre;
+    delete usoLimitado.t[quienJuega]; emparejar(); return; }
   if (l.startsWith("Trigger Ability")) {
     const id = l.split(" ")[2] || "";
     if (id !== "DefaultMove" && quienJuega) resumen.usadas[quienJuega] = (resumen.usadas[quienJuega] || 0) + 1;
-    if (elegida >= 0) { elegida = armada = -1; pintarMano(); }
+    const lim = HAB[id] && HAB[id][7];
+    if (lim && quienJuega) (usoLimitado[lim][quienJuega] = usoLimitado[lim][quienJuega] || new Set()).add(id);
+    if (elegida >= 0) elegida = armada = -1;
+    pintarMano();
     return;
   }
   if (l.startsWith("character died:")) {
@@ -175,7 +189,8 @@ const esPropio = n => propios.has(n);
 
 function nuevoCombate() {
   cargada = enMapa = true;
-  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {} }; enCombate = true;
+  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set() }; enCombate = true;
+  usoLimitado = { c: {}, t: {} };
   turnosCombate = 0; clearTimeout(finPendiente); finPendiente = null; evento = null;
   if (panel.classList.contains("resumiendo")) fuera();   // mientras carga, sigue el equipo a la vista: las cartas salen con el primer turno
 }
@@ -375,7 +390,9 @@ const MARCO = c => `<span class="marco${c.esObj ? " cosa" : ""}">${c.ic ? `<img 
 const EMBLEMA = c => `<span class="emblema gris">${dibujo("tipo-" + (c.emb || "misc")) || dibujo("tipo-misc")}</span>`;
 // cuántos usos le quedan a un objeto: la etiqueta con el número que el juego pone en la esquina de la carta
 const USOS = c => c.esObj && c.usos != null ? `<span class="usos" aria-label="${T`Usos que le quedan: ${c.usos}`}">${c.usos}</span>` : "";
-const caroPara = (c, mana) => !c.esObj && c.mana !== "X" && c.mana > mana;
+// apagada: sin maná suficiente o ya usada (las de una vez por combate o por turno)
+const caroPara = (c, mana) => (!c.esObj && c.mana !== "X" && c.mana > mana) || (ficha && gastada(ficha.nombre, c));
+const GASTADA = c => `<span class="coste gastada">${c.lim === "c" ? T`Ya usada en este combate` : T`Ya usada en este turno`}</span>`;
 const manoDe = g => [...g.cartas, ...g.objs];
 
 // tocar = elegir (arriba se apunta) · mantener = leerlo entero
@@ -407,7 +424,7 @@ let manoVista = "";
 function pintarMano() {
   const g = ficha; if (!g || !g.cartas) return;
   // se llama varias veces por segundo: si nada ha cambiado no se toca, o se perderían las pulsaciones a medias
-  const visto = [g.nombre, g.mana, elegida, armada, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos)].join("|") + (document.fonts.status === "loaded");
+  const visto = [g.nombre, g.mana, elegida, armada, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos + (gastada(g.nombre, c) ? "g" : ""))].join("|") + (document.fonts.status === "loaded");
   if (visto === manoVista) return;
   manoVista = visto;
   const mana = g.mana[0], lista = manoDe(g), sel = lista[elegida];
@@ -421,10 +438,11 @@ function pintarMano() {
   if (!ataques.length && basico) { ataques = [basico]; basico = null; }
   ataques.forEach((c, i) => {
     const [x, y, w, h] = SITIOS[ataques.length][i], caro = caroPara(c, mana), b = document.createElement("button");
-    b.className = "ataque" + (w > 1000 ? h > 400 ? " enorme" : " ancho" : h > 400 ? " alto" : "") + (caro ? " sin-mana" : "");
+    const usada = gastada(g.nombre, c);
+    b.className = "ataque" + (w > 1000 ? h > 400 ? " enorme" : " ancho" : h > 400 ? " alto" : "") + (caro ? " sin-mana" : "") + (usada ? " usada" : "");
     b.style.cssText = `${colorCarta(c)}left:${x}px;top:${y}px;width:${w}px;height:${h}px;--i:${i}` + (caro ? ";--c:#342d2d;--c-sombra:#171314" : "");
     b.innerHTML = `${base(w, h, i + 3)}${MARCO(c)}${EMBLEMA(c)}<span class="txt"><b class="nom">${c.nombre}</b><span class="desc">${textoJuego(c.desc)}</span></span>
-      ${c.el.length ? `<span class="elems gris">${c.el.map(e => dibujo("elem-" + e)).join("")}</span>` : ""}${COSTE(c)}`;
+      ${c.el.length ? `<span class="elems gris">${c.el.map(e => dibujo("elem-" + e)).join("")}</span>` : ""}${usada ? GASTADA(c) : COSTE(c)}`;
     tocable(b, c, lista.indexOf(c), caro); m.append(b);
   });
   // medir todo y luego escribir: el nombre en 2 líneas como mucho y la descripción, lo que quepa debajo
@@ -434,7 +452,8 @@ function pintarMano() {
     recortar(d, t.clientHeight - n.offsetHeight - 6);
   });
   if (basico) {
-    const b = document.createElement("button"), largo = !g.objs.length, ancho = largo ? 540 : g.objs.length > 1 ? 222 : 244;
+    // sin objetos, el básico no se estira: su hueco se queda vacío a la derecha, como en el juego
+    const b = document.createElement("button"), largo = false, ancho = g.objs.length > 1 ? 222 : 244;
     b.className = "basico" + (largo ? " largo" : "");
     b.style.cssText = colorCarta(basico); b.style.flexBasis = ancho + "px";
     b.innerHTML = `${base(ancho, 280, 11, largo ? "" : "corona")}${MARCO(basico)}${EMBLEMA(basico)}<b class="nom">${basico.nombre.replace(/\//g, "/<wbr>")}</b><span class="desc">${textoJuego(basico.desc)}</span>`;
@@ -447,6 +466,7 @@ function pintarMano() {
     b.innerHTML = `<span class="ficha">${o.ic ? `<img src="${o.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(o.nombre)}</span>`}${USOS(o)}</span><b class="rot">${o.nombre}</b>`;
     tocable(b, o, lista.indexOf(o), false); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
   });
+  if (!g.objs.length) bolsa.insertAdjacentHTML("beforeend", `<div class="trasto vacio" role="img" aria-label="${T`Sin objeto`}"><span class="ficha"></span></div>`);
 }
 // Lo elegido lo manda el juego (vivo.ahora.sel, ver nativeLive): así el panel se entera de la B del mando, de Esc
 // o de elegir arriba. Al tocar abajo la tecla tarda un momento en llegar: hasta entonces vale lo del panel.
@@ -561,11 +581,14 @@ const animo = g => { const k = g.vida[0] / Math.max(1, g.vida[1]); return g.muer
 // cu = [golpes que le quedan (−1 = no se sabe), los que aguanta en total]
 const cuerpo = g => g.vida[0] <= 0 && !g.muerto && g.cu && g.cu[0] >= 0 && g.cu[1] > 0 && g.cu[1] < 999999 ? g.cu : null;
 const barraTropa = g => { const c = cuerpo(g), [a, b] = c || g.vida;
-  return { k: Math.max(0, Math.min(1, a / Math.max(1, b))), txt: g.muerto ? T`Ha muerto` : c ? T`Cuerpo ${Math.max(0, a)}/${b}` : g.vida[0] <= 0 ? T`Ha caído` : `${Math.max(0, a)}/${b}`, c }; };
+  // el cuerpo puede aguantar más de lo normal (un «Despertar» sobre un abatido le sumó uno: 4 en la calavera, 19-dic)
+  const tope = c ? Math.max(a, b) : b;
+  return { k: Math.max(0, Math.min(1, a / Math.max(1, tope))), txt: g.muerto ? T`Ha muerto` : c ? T`Cuerpo ${Math.max(0, a)}/${tope}` : g.vida[0] <= 0 ? T`Ha caído` : `${Math.max(0, a)}/${b}`, c,
+    peligro: !!(c && a === 1) }; };   // un golpe más y muere de verdad
 function miembro(g) {
   const br = barraTropa(g);
   return `<div class="miembro${g.vida[0] <= 0 ? " caido" : ""}${g.muerto ? " muerto" : ""}" data-u="${g.u}" data-vida="${g.vida[0]}/${g.cu ? g.cu[0] : ""}" data-animo="${animo(g)}">${gatoHtml(gatoLlamado(g.nombre), g.cl, 284, 262, 1.35, `data-pose="${g.vida[0] <= 0 ? "dead" : animo(g)}"`)}
-    <div class="rotulo"><b>${esc(g.nombre)}</b><div class="barra${br.c ? " de-cuerpo" : ""}"><i style="transform:scaleX(${br.k})"></i><span>${br.txt}</span></div></div></div>`;
+    <div class="rotulo"><b>${esc(g.nombre)}</b><div class="barra${br.c ? " de-cuerpo" : ""}${br.peligro ? " peligro" : ""}"><i style="transform:scaleX(${br.k})"></i><span>${br.txt}</span></div></div></div>`;
 }
 // la vida baja en directo: quien recibe un golpe da un respingo y, si cambia de ánimo, cambia de postura
 function refrescarTropa() {
@@ -577,6 +600,7 @@ function refrescarTropa() {
     if (cambia) { const t = document.createElement("div"); t.innerHTML = miembro(g); const n = t.firstElementChild; m.replaceWith(n); m = n; vestirGatos(m); }
     else {
       const br = barraTropa(g); m.dataset.vida = clave; m.querySelector(".barra i").style.transform = `scaleX(${br.k})`;
+      m.querySelector(".barra").classList.toggle("de-cuerpo", !!br.c); m.querySelector(".barra").classList.toggle("peligro", br.peligro);
       m.querySelector(".barra span").textContent = br.txt;
     }
     if (golpe) { m.classList.remove("golpeado"); void m.offsetWidth; m.classList.add("golpeado"); }
@@ -586,7 +610,9 @@ function refrescarTropa() {
 // ----- avisos -----
 function aviso(titulo, sub, tipo, quien) {
   const t = $("#tetoca"), k = quien && registrar(gatoLlamado(quien)), c = $("#tetocaG"); t.className = "capa tetoca " + (tipo || "");
-  t.querySelector("b").textContent = titulo; $("#tetocaN").textContent = sub;
+  const tb = t.querySelector("b"); tb.textContent = titulo; $("#tetocaN").textContent = sub;
+  // que el título quepa en la mancha («¡Le queda 1 golpe!» se salía): se baja la letra lo justo
+  tb.style.fontSize = ""; const ancho = tb.scrollWidth; if (ancho > 860) tb.style.fontSize = parseFloat(getComputedStyle(tb).fontSize) * 860 / ancho + "px";
   c.hidden = !k; if (k) ponGato(c, k);
   void t.offsetWidth; vibrar(tipo ? 60 : 30);
   if (QUIETO.matches) { t.classList.add("fijo"); setTimeout(() => t.classList.remove("fijo"), tipo ? 2600 : 1100); }
@@ -595,19 +621,26 @@ function aviso(titulo, sub, tipo, quien) {
 
 // ----- fin del combate: resumen -----
 function equipoActual() {
-  const eq = (vivo ? vivo.todos : []).filter(t => t.clave === "PLAYER_CAT_NAME").map(t => ({ ...t, nombre: nombres[t.u] || claseDe(t.clase).nombre, cl: claseDe(t.clase) }));
+  const eq = (vivo ? vivo.todos : []).filter(t => t.clave === "PLAYER_CAT_NAME").map(t => ({ ...t, nombre: nombres[t.u] || claseDe(t.clase).nombre, conNombre: !!nombres[t.u], cl: claseDe(t.clase) }));
   // muerto de verdad, según el juego: lo marca al morir (+0xe50, "fin") o está abatido con el cuerpo a 0.
   // Que un gato deje de salir en la lista no vale: la lista se saca recorriendo la memoria y a veces se salta alguno
   // (comprobado el 18-dic: tras una derrota ninguno había muerto)
   for (const g of eq) {
     if (g.fin || (g.ab && g.cu && g.cu[0] === 0)) marcarMuerto(g.nombre);
-    resumen.visto[g.nombre] = g;
+    // al cuerpo le queda un golpe: se avisa una vez (otra si se levanta y vuelve a caer)
+    else if (g.ab && g.cu && g.cu[0] === 1 && enCombate) {
+      if (!resumen.peligro.has(g.nombre)) { resumen.peligro.add(g.nombre); if (esPropio(g.nombre)) aviso(T`¡Le queda 1 golpe!`, T`${g.nombre}: si le vuelven a pegar, muere de verdad`, "caida", g.nombre); }
+    } else if (!g.ab) resumen.peligro.delete(g.nombre);
+    if (g.conNombre) resumen.visto[g.nombre] = g;   // los que aún salen con el nombre de su clase, no
   }
-  // el cuerpo de un muerto puede desaparecer del tablero: se sigue mostrando como muerto
-  if (enCombate && eq.length) for (const n of resumen.muertos)
-    if (!eq.some(x => x.nombre === n) && resumen.visto[n]) eq.push({ ...resumen.visto[n], vida: [0, resumen.visto[n].vida[1]], cu: [0, 0] });
-  eq.forEach(g => { g.muerto = resumen.muertos.has(g.nombre); });
-  return eq;
+  // La lista de la memoria a veces se salta gatos (y el cuerpo de un muerto desaparece del tablero): se completa con
+  // lo último que se vio de cada uno en este combate, en el orden en que aparecieron. Antes el resumen final podía
+  // salir con dos gatos de cuatro (19-dic).
+  const todosVistos = [...eq.filter(x => !x.conNombre), ...Object.keys(resumen.visto).map(n => eq.find(x => x.nombre === n) ||
+    (resumen.muertos.has(n) ? { ...resumen.visto[n], vida: [0, resumen.visto[n].vida[1]], cu: [0, 0] } : { ...resumen.visto[n] }))];
+  const lista = eq.length || enCombate ? todosVistos : eq;
+  lista.forEach(g => { g.muerto = resumen.muertos.has(g.nombre); });
+  return lista;
 }
 function marcarMuerto(n) {
   if (!n || resumen.muertos.has(n)) return;
@@ -797,10 +830,21 @@ function modelo(g, r) {
   return { ...m, nombre: g ? g.n : r.nombre, cl: claseDe(r && r.clase ? r.clase : g.cl), st, base, g,
     vida, sala: !r && g && g.hab ? SALA[g.hab] || bonito(g.hab) : "", caido: !!(vida && vida[0] <= 0),   // con la vida de ahora: la del combate anterior (en el que cayó) ya no vale
     // jubilado: ya ha ido de aventura y no puede volver a salir · jubiladísimo: ya ha defendido la casa y no lucha más
-    les: g && g.les && LES[g.les] ? LES[g.les] : null,
+    les: lesiones(g),
     nv: g && g.nv ? g.nv : null,
     jub: !!(g && g.jub > 0), ultra: !!(g && g.def > 0), k: g ? g.k : null, sx: g ? g.sx : null, nac: g ? g.nac : null, muerto: !!(g && g.mue > 0),
     gatito: !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
+}
+// Lesiones: un gato puede llevar varias (cada vez que cae, una). La partida guarda la suma de lo que restan en el
+// tercer bloque de sus características (lesv) y el nombre de la última; las que se curan (Supervendaje, Atrapasueños,
+// días en casa) desaparecen de esa suma. Visto en la partida real: Nari −1 en seis, Honk Donkey −2 CON (19-dic).
+// → [nombre de la última, lo que resta cada característica, hay más que la última, se sabe cuál fue la última]
+function lesiones(g) {
+  if (!g) return null;
+  const ult = g.les && LES[g.les], v = Array.isArray(g.lesv) ? g.lesv : ult ? ult[1] : null;
+  if (!v || !v.some(x => x < 0)) return null;
+  const mas = ult ? v.some((x, i) => x !== ult[1][i]) : true;
+  return [ult ? ult[0] : "", v, mas, !!ult];
 }
 const JUB = '<img class="jb" src="img/jubilado.png" alt="">';
 const SEXO = { 0: ["male", T`Macho`], 1: ["female", T`Hembra`], 2: ["neutral", T`Sin sexo`] };   // como en la ficha del juego (15 gatos comprobados)
@@ -1174,7 +1218,7 @@ function leerGato(m) {
   const dentro = m.k && enCaja.has(String(m.k));
   const html = `<div class="sts7">${CLAVE_ST.map((k, j) => { const d = m.st[j] - m.base[j];
       return `<span><img src="img/st-${k}.png" alt="">${m.st[j]}<small class="${d < 0 ? "menos" : ""}">${d ? `${d > 0 ? "+" : ""}${d}` : "&nbsp;"}</small></span>`; }).join("")}</div>
-    ${m.les ? `<div class="lesion"><b>${T`Lesión:`}</b> ${esc(m.les[0])}${m.les[1].some(x => x) ? ` · ${CLAVE_ST.map((k, j) => m.les[1][j]
+    ${m.les ? `<div class="lesion"><b>${m.les[2] ? T`Lesiones:` : T`Lesión:`}</b> ${esc(!m.les[2] ? m.les[0] : m.les[3] ? T`${m.les[0]} y otras` : "")}${m.les[1].some(x => x) ? `${m.les[2] && !m.les[3] ? "" : " · "}${CLAVE_ST.map((k, j) => m.les[1][j]
         ? `${m.les[1][j] > 0 ? "+" : "−"}${Math.abs(m.les[1][j])} <img src="img/st-${k}.png" alt="${k}">` : "").join(" ")} ${T`(ya contado)`}` : ""}</div>` : ""}
     ${casaViva && m.k && !m.jub && !m.ultra && !m.gatito && !m.muerto && !m.vida ? (dentro
         ? `<button class="a-caja sacar" id="aSacar">${T`Sacar de la caja de aventura`}</button>`

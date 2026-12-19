@@ -11,6 +11,13 @@
 - On the adventure view, a cat is shown as fallen only if its current health is 0, not because it fell in the previous fight.
 - `tools/save_lab.py`: copies a save and edits it for tests (item uses, ability slots).
 - Downed cats show how many hits their body can still take ("Body 2/3", the number on the game's skull: the corpse status at `Character+0xe78`, stacks at +0x5c). A cat whose body is destroyed is shown as dead, in the team strip, the end-of-fight summary and the adventure view.
+- Once-per-battle and once-per-turn abilities (54 and 73 of them, read from their own text) grey out after use with "Already used this battle/turn". The game does not mark them in memory, so the panel follows its log ("Trigger Ability <id>").
+- Warning when a downed cat's body can take only one more hit, and its bar turns red.
+- All of a cat's injuries are shown, not just the last one: the save keeps their sum in the third stat block.
+- Empty item slot when a cat carries no usable item.
+- The dimmed panel no longer shows a text.
+- Fix: a downed cat's skipped turn could give its name to another unit (end-of-fight summary showed "Bisso 0/36"), and the summary could leave out cats the memory scan missed.
+- `tools/save_lab.py`: `--objeto` and `--lesiones` for test saves. `setprop debug.mew.registro 1` copies the game lines the panel receives to runtime.log.
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).

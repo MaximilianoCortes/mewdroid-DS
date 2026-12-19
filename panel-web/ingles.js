@@ -55,7 +55,9 @@ const EN = {
   "Cada gatito saca cada característica de uno de los dos padres: estos números son lo máximo que puede sacar (con más Estimulación en casa, más fácil). En verde, lo que mejora a {0}.":
     "A kitten takes each stat from one of its parents: these numbers are the most it can get (more Stimulation at home makes it likelier). Green marks what improves on {0}.",
   // details of a cat
-  "nivel {0}": "level {0}", "lesionado": "injured", "Lesión:": "Injury:", "(ya contado)": "(already counted)",
+  "nivel {0}": "level {0}", "lesionado": "injured", "Lesión:": "Injury:", "Lesiones:": "Injuries:", "{0} y otras": "{0} and others",
+  "Sin objeto": "No item", "Ya usada en este combate": "Already used this battle", "Ya usada en este turno": "Already used this turn",
+  "¡Le queda 1 golpe!": "1 hit left!", "{0}: si le vuelven a pegar, muere de verdad": "{0}: one more hit and they die for good", "(ya contado)": "(already counted)",
   "Toca una carta para leer qué hace": "Tap a card to read what it does", "Murió el día {0}": "Died on day {0}", "El juego no trae descripción.": "The game has no description.",
   // adventure and events
   "De aventura": "On an adventure", "Fuera de combate": "Out of battle",
@@ -72,7 +74,7 @@ const EN = {
   "Sí": "Yes", "No": "No", "Vibración": "Vibration", "Atenuar si no lo tocas": "Dim when not touched", "30 s": "30 s", "45 s": "45 s", "2 min": "2 min", "Nunca": "Never",
   "Tamaño de letra": "Text size", "Normal": "Normal", "Grande": "Large", "«Terminar turno»": "“End Turn”", "A la derecha": "On the right", "A la izquierda": "On the left",
   "Se guardan solos. Para volver aquí: el engranaje de arriba a la derecha fuera de combate, o mantén pulsada la pausa en combate.": "Saved automatically. To come back: the gear at the top right out of battle, or hold pause in battle.",
-  "Listo": "Done", "Atenuado para cuidar la pantalla · toca para despertarlo": "Dimmed to protect the screen · tap to wake it",
+  "Listo": "Done",
   "Ataques": "Attacks", "Ataque elegido": "Chosen attack", "Elige dónde en la pantalla de arriba": "Pick a target on the top screen", "Gatos animados": "Animated cats",
   "Habitaciones": "Rooms", "Nv. {0}": "Lv. {0}", "libre": "empty", "{0}, en la caja": "{0}, in the box",
 };
