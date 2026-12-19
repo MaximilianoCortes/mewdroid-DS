@@ -36,6 +36,9 @@ It is something to play with, not a dashboard next to the game.
   settings, and follows `prefers-reduced-motion`.
 - **Budget:** the game comes first. The target is the game's own frame cap with the panel open on a low CPU limit.
 - **Engine:** the Thor has WebView 109: no `color-mix()`, no CSS nesting.
+- **Slots:** passives sit in square paper slots of their own, after the abilities and before the items, at most 104 px wide; with
+  four or more they narrow (never under 72 px) so the status icons keep room for three. Something the game refuses right now
+  (End turn while it would not take it, a card without mana) greys out but stays in place.
 - **OLED:** the panel dims when it is not used; a touch wakes it up. Turns and new scenes wake it too.
 - **Honesty:** if the game does not give a piece of data (the turn order in the first round, an enemy without a portrait), the
   panel leaves it out instead of guessing.

@@ -68,7 +68,7 @@ public class MewActivity extends SDLActivity {
     }
 
     @Override protected void onCreate(Bundle b) {
-        if (MewPanel.displayFor(this) != null) ensureEndTurnKey();
+        if (MewPanel.displayFor(this) != null) GameSettings.endTurnKey(Launcher.userDir(this));
         super.onCreate(b);
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         int renderMode = getIntent() != null && getIntent().hasExtra(Launcher.PREF_RENDER_MODE)
@@ -330,27 +330,4 @@ public class MewActivity extends SDLActivity {
     void panelSetMouseMode(int m)      { safeSetMouseMode(m); }
     boolean panelGetMiddleHold()       { return safeGetMiddleHold(); }
     void panelSetMiddleHold(boolean on) { safeSetMiddleHold(on); }
-
-    /** «Terminar turno» no trae tecla en el juego: le asigna F5 (código 62) en settings.txt. */
-    private void ensureEndTurnKey() {
-        try {
-            java.io.File base = new java.io.File(Launcher.userDir(this), "pref/Glaiel Games/Mewgenics");
-            java.io.File[] ids = base.listFiles();
-            if (ids == null) return;
-            for (java.io.File id : ids) {
-                java.io.File f = new java.io.File(id, "settings.txt");
-                if (!f.isFile()) continue;
-                String txt = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
-                String none = "zcontrolbinding_hendturn_numbindings 0";
-                if (!txt.contains(none)) continue;
-                String bind = "zcontrolbinding_hendturn_0_buttonid 62\nzcontrolbinding_hendturn_0_direction 0\n"
-                        + "zcontrolbinding_hendturn_0_type 1\nzcontrolbinding_hendturn_numbindings 1";
-                txt = txt.replace(none, bind);
-                java.nio.file.Files.write(f.toPath(), txt.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                Log.i("Mewgenics", "end turn key F5 added to " + f);
-            }
-        } catch (Throwable t) {
-            Log.w("Mewgenics", "end turn key: " + t);
-        }
-    }
 }

@@ -226,6 +226,7 @@ static int hab_falta(uint64_t u, uint64_t h)
 #define T_TURNCONTROL 0x855
 #define T_HOUSE 0x446
 #define T_FURNITUREGRID 0x3ed
+#define T_HOUSECAT 0x448
 static uint64_t mundo_de(uint64_t comp) { uint64_t e = rd_q(comp + 0x18); return e ? rd_q(e + 8) : 0; }
 static uint64_t lista_de(uint64_t mundo, int tipo, int *n)
 {
@@ -252,12 +253,14 @@ static void asa_pon(asa *a, uint64_t p) { uint64_t s = 0; a->p = 0; if (p && vol
 static asa g_uni, g_nivel, g_casa, g_evento;   /* quien empezó turno, el combate, la casa y el evento de aventura */
 /* Botones del menú de combate (glaiel::CombatMenu): +0xf0/+0xf8 vector de botones; el botón lleva en +0x218 su casilla
  * (si +0x230 == 1) de la tabla +0x128 (0x58 bytes: tipo 1 = habilidad, en +8). El juego decide en 0x1402b1f23 si se
- * puede usar y deja el botón en +0x2f0 == 4 (apagado) si no: es el gris de arriba, con todas sus reglas. */
-static struct { uint64_t h; int off; } g_bot[48]; static int g_nbot;
+ * puede usar y deja el botón en +0x2f0 == 4 (apagado) si no: es el gris de arriba, con todas sus reglas.
+ * «Terminar turno» va aparte: lo apaga el byte +0x143 del menú (0x1402b2547), p. ej. mientras el tutorial no lo pide. */
+static struct { uint64_t h; int off; } g_bot[48]; static int g_nbot, g_finoff;
 static void leer_botones(uint64_t u)
 {
-    g_nbot = 0;
+    g_nbot = 0; g_finoff = -1;
     uint64_t m = unico(u, T_COMBATMENU, 0x141120d40ull), a = m ? rd_q(m + 0xf0) : 0, z = m ? rd_q(m + 0xf8) : 0, tab = m ? rd_q(m + 0x128) : 0;
+    uint8_t fo = 0; if (m && vol_read(m + 0x143, &fo, 1)) g_finoff = fo != 0;
     for (; a && tab && a < z && g_nbot < 48; a += 8) {
         uint64_t bt = rd_q(a); int es = 0, k = -1, tipo = 0, st = 0;
         if (!bt || !rd_i(bt + 0x230, &es) || es != 1 || !rd_i(bt + 0x218, &k) || k < 0 || k > 255) continue;
@@ -417,6 +420,17 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         jb(b, ",\"huecos\":[");
         for (int i = 0; i < n; i++) { if (i) jb(b, ","); hab_json(b, u, arr ? rd_q(arr + 8 * (uint64_t)i) : 0); }
         { uint64_t mv = rd_q(u + 0xd0); int ap = apagada(mv); jb(b, "],\"mf\":%d", ap >= 0 ? ap : hab_falta(u, mv)); }   /* ¿puede moverse aún? */
+        /* Pasivas y trastornos, de donde los saca el menú de combate (0x14077b9ef): Character+0x420…+0x428, vector de 0x30
+         * bytes; cada uno empieza con un puntero a {nombre, +0x20 nivel} («None» = casilla vacía). */
+        uint64_t pa = rd_q(u + 0x420), pz = rd_q(u + 0x428); int np = 0;
+        jb(b, ",\"pas\":[");
+        for (int i = 0; pa && i < 16 && pa < pz; i++, pa += 0x30) {
+            char id[96]; int nv = 1; uint64_t d = rd_q(pa);
+            if (!d || !rd_str(d, id, sizeof id) || !id[0] || !strcmp(id, "None")) continue;
+            rd_i(d + 0x20, &nv);
+            jb(b, "%s[\"%s\",%d]", np++ ? "," : "", id, nv);
+        }
+        jb(b, "]");
         /* Habilidad elegida ahora en el juego (la que se está apuntando): Character+0x68 → PlayerBrain
          * (vtable 0x140f8aac8, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
          * (la pone a 0 la función 0x14077b2b0). El panel la sigue: así se entera de B, Esc o de elegir arriba.
@@ -470,6 +484,7 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
     jbuf b = { out, 0, sizeof out };
     jb(&b, "{\"turnos\":%d,\"ahora\":", g_turns);
     unit_json(&b, u, 1);
+    if (g_finoff >= 0) jb(&b, ",\"tf\":%d", g_finoff);             /* ¿«Terminar turno» apagado? */
     /* Fin del combate: las marcas de glaiel::Level (0x140361267). +0x1a8 victoria (no queda nadie hostil en pie ni faltan
      * oleadas) y +0x1aa derrota; el juego las quita si al final sale otro enemigo. Sin nivel a la vista, no se manda. */
     uint8_t fin[3] = { 0 };
@@ -686,14 +701,18 @@ static int ev_nombre(char *out, int max)
  *   0x1400d3130(gato)                                       ¿aún es un gatito? (no puede ir de aventura)
  *   habitación (glaiel::FurnitureGrid): método 35 → vector de efectos {std::string, double} (0x28 cada uno);
  *   0x1402ea8c0 recalcula la comodidad en +0x120 (el cartel enseña redondeo(x*10 − 10)); +0x6c gatos que hay y +0x40 su nombre.
+ *   gato de la casa (glaiel::HouseCat, 0x448): +0x80 su número; está fuera (vagabundo sin adoptar) si +0x88 no es 0 y lo
+ *   que tiene en +0xe8 no existe o no lleva habitación (FurnitureGrid): su método 3 da la lista de tipos (int[], cuántos en
+ *   +0x40). Es la misma comprobación con la que el juego busca vagabundos en casa (0x1402097b2).
  * El gato (glaiel::CatData) sale de la base de gatos: [0x1413dac30]+0x598, lista en +0xf0 (nodo: +0x10 número,
- * +0x18 CatData). En él, +0x7a8 vida y +0x7ac «ha caído». Día actual: [0x1413dac30]+0x580. */
+ * +0x18 CatData). En él, +0x8 la lista de «jubiladísimo», +0x7a8 vida, +0x7ac «ha caído» y +0xbf8 sus indicadores: el bit 1 es «jubilado» (lo que mira el
+ * juego para ponerle [img:retired] delante del nombre, 0x1401faf3c). Día actual: [0x1413dac30]+0x580. */
 #define DIRECTOR 0x1413dac30ull
-typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino; } gato_real;
+typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino, jub, ultra; } gato_real;
 typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; struct { char k[24]; double v; } e[16]; } sala_real;
 static pthread_mutex_t g_gr_mx = PTHREAD_MUTEX_INITIALIZER;
 static gato_real g_gr[2][512]; static sala_real g_sr[2][16];
-static int g_ngr, g_nsr, g_dia = -1; static uint64_t g_gr_ver;
+static int g_ngr, g_nsr, g_nfu[2], g_dia = -1; static uint64_t g_gr_ver; static int64_t g_fu[2][64];
 static volatile uint64_t g_gr_pide;                 /* cuándo los pidió el panel por última vez */
 
 static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, uint64_t e)
@@ -733,6 +752,11 @@ void mew_frame_hook(CPU *c)
         r->mx = (int)llamar(c, 0x1400c2360ull, g, menos1, 0, 0);
         r->nino = (uint8_t)llamar(c, 0x1400d3130ull, g, 0, 0, 0) != 0;
         r->hp = *(int *)(uintptr_t)(g + 0x7a8); r->ab = *(uint8_t *)(uintptr_t)(g + 0x7ac) != 0;
+        r->jub = (*(uint8_t *)(uintptr_t)(g + 0xbf8) >> 1) & 1;
+        /* jubiladísimo: lo que mira 0x1400aec00 para defender la casa, algún byte < 9 en la lista CatData+0x8 ({cap, n, datos}) */
+        { int nl = 0; uint64_t dl = rd_q(g + 0x10); uint8_t v[64];
+          if (rd_i(g + 0xc, &nl) && nl > 0 && dl && vol_read(dl, v, (size_t)(nl < 64 ? nl : 64)))
+              for (int i = 0; i < nl && i < 64; i++) if (v[i] < 9) { r->ultra = 1; break; } }
     }
     if (x && x != fin && n < 512) return;                   /* quedan gatos para el siguiente fotograma */
     ns = 0;
@@ -751,17 +775,35 @@ void mew_frame_hook(CPU *c)
             co = co * 10 - 10; s->comodidad = (int)(co < 0 ? co - .5 : co + .5);
         }
     }
+    g_nfu[1] = 0;
+    if (asa_viva(&g_casa)) {
+        int k; uint64_t d = lista_de(mundo_de(g_casa.p), T_HOUSECAT, &k);
+        for (int q = 0; q < k && g_nfu[1] < 64; q++) {
+            uint64_t h = rd_q(d + 8 * (uint64_t)q); uint8_t vivo = 0; int64_t num = 0;
+            if (!h || !vol_read(h + 0x88, &vivo, 1) || !vivo || !vol_read(h + 0x80, &num, 8)) continue;
+            uint64_t donde = rd_q(h + 0xe8), vt = donde ? rd_q(donde) : 0, f = vt ? rd_q(vt + 0x18) : 0;
+            int dentro = 0;
+            if (f) {
+                uint64_t s = llamar(c, f, donde, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull; int64_t cu = 0;
+                if (s && vol_read(s + 0x40, &cu, 8) && cu > 0 && cu <= 64)
+                    for (int64_t i = 0; i < cu && !dentro; i++) { int ti = 0; dentro = rd_i(s + 4 * (uint64_t)i, &ti) && ti == T_FURNITUREGRID; }
+            }
+            if (!dentro) g_fu[1][g_nfu[1]++] = num;
+        }
+    }
     int dia = -1; rd_i(dir.p + 0x580, &dia);
     pthread_mutex_lock(&g_gr_mx);
-    if (n != g_ngr || ns != g_nsr || dia != g_dia || memcmp(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n) || memcmp(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns)) {
+    if (n != g_ngr || ns != g_nsr || dia != g_dia || g_nfu[1] != g_nfu[0] || memcmp(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1])
+        || memcmp(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n) || memcmp(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns)) {
         memcpy(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n); memcpy(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns);
+        memcpy(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1]); g_nfu[0] = g_nfu[1];
         g_ngr = n; g_nsr = ns; g_dia = dia; g_gr_ver++;
-        w64_log("[panel] números del juego: %d gatos, %d habitaciones, día %d", n, ns, dia);
+        w64_log("[panel] números del juego: %d gatos, %d habitaciones, día %d, %d fuera de casa", n, ns, dia, g_nfu[0]);
     }
     pthread_mutex_unlock(&g_gr_mx);
     memset(g_gr[1], 0, sizeof g_gr[1]); cur = n = 0; espera = ya + 1000;
 }
-/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito]},"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
+/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito,jubilado,jubiladísimo]},"f":[vagabundos fuera de casa],"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
  * null si no ha cambiado desde la versión que ya tiene el panel */
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e, jclass c, jboolean todo)
 {
@@ -775,9 +817,11 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e,
         jb(&b, "{\"dia\":%d,\"g\":{", g_dia);
         for (int i = 0; i < g_ngr; i++) {
             const gato_real *r = &g_gr[0][i];
-            jb(&b, "%s\"%lld\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", (long long)r->id, r->st[0], r->st[1], r->st[2], r->st[3], r->st[4], r->st[5], r->st[6], r->mx, r->hp, r->ab, r->nino);
+            jb(&b, "%s\"%lld\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", (long long)r->id, r->st[0], r->st[1], r->st[2], r->st[3], r->st[4], r->st[5], r->st[6], r->mx, r->hp, r->ab, r->nino, r->jub, r->ultra);
         }
-        jb(&b, "},\"s\":[");
+        jb(&b, "},\"f\":[");
+        for (int i = 0; i < g_nfu[0]; i++) jb(&b, "%s%lld", i ? "," : "", (long long)g_fu[0][i]);
+        jb(&b, "],\"s\":[");
         for (int i = 0; i < g_nsr; i++) {
             const sala_real *s = &g_sr[0][i];
             jb(&b, "%s{\"hab\":\"%s\",\"n\":%d,\"c\":%d,\"e\":{", i ? "," : "", s->hab, s->gatos, s->comodidad);

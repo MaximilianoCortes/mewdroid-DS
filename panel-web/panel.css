@@ -66,6 +66,15 @@ canvas.gato.ya { opacity: 1; }
 .es b { position: absolute; right: -3px; bottom: -6px; font-size: 32px; line-height: 1; color: #fff; text-shadow: 3.5px 0px 0 #000, 3px 1.7px 0 #000, 1.8px 3px 0 #000, 0px 3.5px 0 #000, -1.7px 3px 0 #000, -3px 1.7px 0 #000, -3.5px 0px 0 #000, -3px -1.7px 0 #000, -1.8px -3px 0 #000, -0px -3.5px 0 #000, 1.8px -3px 0 #000, 3px -1.8px 0 #000; }
 .es.mas b { inset: 0; display: grid; place-items: center; }
 .rival .estados { position: relative; left: -6px; top: 0; margin: -6px 0 12px; }
+/* pasivas: la tarjeta apaisada del juego sobre papel; los trastornos, en papel sucio */
+.pasivas { position: absolute; top: 163px; height: 60px; display: flex; align-items: center; gap: 6px; }
+.pasivas[hidden] { display: none; } .pasivas:active { transform: scale(.97); }
+.cas { position: relative; display: block; flex: none; width: var(--w, 98px); aspect-ratio: 98 / 58; padding: 4px 5px 5px; background: var(--papel); clip-path: polygon(1% 5%, 98% 0, 100% 94%, 3% 100%); }
+.cas:nth-child(even) { transform: rotate(1.2deg); } .cas.mal { background: #a98f9c; }
+.cas.cas.cas img { display: block; width: 100%; height: 100%; padding: 0; background: none; object-fit: fill; filter: none; }
+.cas .ini { display: grid; place-items: center; height: 100%; background: #000; color: #fff; font-size: 34px; }
+.cas b { position: absolute; right: 4px; bottom: 2px; width: 26px; height: 28px; display: grid; place-items: center; background: #000; color: #fff; font-size: 32px; line-height: 1; }
+.lista-pas .cas { --w: 150px; } .hoja .lista-pas .st .cas img { width: 100%; height: 100%; } .it .cas { --w: 104px; }
 .es-tropa { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 6px; z-index: 1; } .es-tropa .es { width: 52px; height: 48px; } .es-tropa .es b { font-size: 28px; }
 .hoja .lista-es { display: grid; gap: 16px; } .hoja .lista-es .st img { filter: none; width: 64px; height: 60px; flex: none; }
 
@@ -160,6 +169,7 @@ canvas.gato.ya { opacity: 1; }
 .fin > span { position: absolute; inset: 0; }
 .fin .pz path.s15 { stroke: #fff; }
 .fin b { position: absolute; left: 40px; width: 202px; top: 56px; height: 84px; display: grid; place-items: center; text-align: center; font-size: 37px; line-height: .95; transform: rotate(2deg); }
+.fin.gastado > * { opacity: .38; }
 .fin:active { transform: translateX(16px); }
 .fin.va { animation: va .3s cubic-bezier(.5, 0, .75, 0); }
 @keyframes va { to { transform: translateX(420px); } }

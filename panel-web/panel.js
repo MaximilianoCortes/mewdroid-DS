@@ -209,10 +209,10 @@ function pintar() {
     // src: de dónde sale cada carta, para reconocer la que el juego dice que está elegida (vivo.ahora.sel)
     const cartas = [basico, ...huecos.slice(0, 4).map((h, i) => { const c = habilidad(h, TECLAS_HUECO[i]); if (c) c.src = "h" + i; return c; })].filter(Boolean);
     const objs = huecos.slice(4, 6).map((h, i) => { const o = objeto(h, TECLAS_HUECO[4 + i], gatoLlamado(nombre)); if (o) o.src = "h" + (4 + i); return o; }).filter(Boolean);
-    ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, es: a.es, stats: st, cartas, objs };
+    ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, es: a.es, stats: st, cartas, objs, pas: pasivasDe(a.pas) };
     tema(panel, cl.color, cl.fila); silueta(cl.id);
     cabecera(ficha);
-    $("#mover").classList.toggle("gastado", !!a.mf);
+    $("#mover").classList.toggle("gastado", !!a.mf); $("#fin").classList.toggle("gastado", !!vivo.tf);
     pintarMano();
   } else {
     const e = enemigoDe(a.clave) || { n: nombre || T`Enemigo`, d: "", ret: null, ab: [] };
@@ -226,7 +226,7 @@ function pintar() {
 
 function sinDatos() {
   aplicarAjustes(); tema(panel, COLOR_NEUTRO); silueta(""); panel.classList.remove("enemigo", "apuntando");
-  $("#nombre").textContent = quienJuega || T`Esperando turno…`; $("#chips").innerHTML = ""; $("#estadosYo").hidden = true; $("#estadosYo").dataset.v = ""; $("#bolsa").innerHTML = ""; $("#orden").innerHTML = ""; ordenVisto = manoVista = "";
+  $("#nombre").textContent = quienJuega || T`Esperando turno…`; $("#chips").innerHTML = ""; $("#estadosYo").hidden = true; $("#estadosYo").dataset.v = ""; $("#pasivas").hidden = true; $("#pasivas").dataset.v = ""; $("#bolsa").innerHTML = ""; $("#orden").innerHTML = ""; ordenVisto = manoVista = "";
   $("#mano").innerHTML = `<div class="sin-cartas">${T`No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.`}</div>`;
 }
 
@@ -304,7 +304,7 @@ function pintarOrden() {
   });
   ahoraVisto = ahora;
   vestirGatos(o);
-  if (ficha && ficha.cl) ponerEstados($("#estadosYo"), ficha);
+  if (ficha && ficha.cl) { ponerPasivas(ficha); ponerEstados($("#estadosYo"), ficha); }
 }
 
 // baja la letra hasta que el texto quepa en su hueco, de ancho (sin partir palabras) y de alto
@@ -349,16 +349,39 @@ const iconosEst = (es, max) => { const l = conNombre(es), ve = l.length > max ? 
   return ve.map(([, n, f]) => `<span class="es"><img src="img/est/${f}.png" alt="" draggable="false">${n > 1 ? `<b>${n}</b>` : ""}</span>`).join("") + (l.length > ve.length ? `<span class="es mas"><b>+${l.length - ve.length}</b></span>` : ""); };
 const dichosEst = es => conNombre(es).map(([k, n]) => limpiar(EST[k][0]) + (n > 1 ? " " + n : "")).join(", ");
 function ponerEstados(el, q) {
-  // en tu turno van junto al retrato grande del orden de turnos, en el lado con más hueco
+  // en tu turno van junto al retrato grande del orden de turnos, en el lado con más hueco de los que dejan las pasivas
   let max = 9;
   if (el.id === "estadosYo") {
-    const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), izq = der - 130 - 598, aDer = 85 * (n - 1) > izq;
-    max = Math.max(2, Math.floor((aDer ? 1236 - der : izq) / 64)); el.style.left = (aDer ? der - 2 : 598) + "px";
+    const [x, w] = huecosFila.reduce((a, b) => b[1] > a[1] ? b : a);
+    max = Math.max(2, Math.floor(w / 64)); el.style.left = x + "px";
   }
   const l = conNombre(q.es), v = max + JSON.stringify(l); if (el.dataset.v === v && el.dataset.de === q.nombre) return;
   el.dataset.v = v; el.dataset.de = q.nombre; el.hidden = !l.length; el.innerHTML = iconosEst(q.es, max);
   el.setAttribute("aria-label", T`Estados: ${dichosEst(q.es)}`);
   el.onclick = () => leerEstados(q);
+}
+// ----- pasivas y trastornos: cada uno en su casilla, con su dibujo y en el orden del juego -----
+// Van en la misma fila que los estados. El retrato grande del orden de turnos la parte en dos: cogen el lado pequeño si
+// caben enteras y, si no, el grande; huecosFila = [x, ancho] de lo que queda libre a cada lado.
+let huecosFila = [[598, 632]];
+const ANCHO_PAS = 104;
+const casillaPas = p => `<span class="cas${p.mal ? " mal" : ""}">${p.ic ? `<img src="${p.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(p.nombre)}</span>`}${p.mas ? "<b>+</b>" : ""}</span>`;
+function ponerPasivas(q) {
+  const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), lados = [[598, Math.max(0, der - 130 - 598)], [der - 2, 1238 - der]];
+  const el = $("#pasivas"), l = q.pas || [], pide = l.length * ANCHO_PAS;
+  const caben = lados.filter(s => s[1] >= pide).sort((a, b) => a[1] - b[1]), s = caben[0] || (lados[0][1] >= lados[1][1] ? lados[0] : lados[1]);
+  // si los estados tienen que ir al mismo lado, se estrechan un poco para dejarles sitio a tres
+  const otro = s === lados[0] ? lados[1][1] : lados[0][1], sitio = 64 * Math.min(3, conNombre(q.es).length), deja = otro >= sitio ? 0 : sitio + 8;
+  const ancho = l.length ? Math.min(ANCHO_PAS, Math.max(72, Math.floor((s[1] - deja) / l.length))) : 0, usa = ancho * l.length;
+  huecosFila = lados.map(x => x === s ? [x[0] + usa + (usa ? 6 : 0), x[1] - usa - (usa ? 6 : 0)] : x);
+  const v = [s[0], ancho, l.map(p => p.id + p.nv)].join("|"); if (el.dataset.v === v) return;
+  el.dataset.v = v; el.hidden = !l.length; el.style.left = s[0] + "px"; el.style.setProperty("--w", ancho - 6 + "px");
+  el.innerHTML = l.map(casillaPas).join(""); el.setAttribute("aria-label", T`Pasivas: ${l.map(p => p.nombre).join(", ")}`);
+}
+$("#pasivas").onclick = () => { if (ficha && ficha.pas) leerPasivas(ficha); };
+function leerPasivas(q) {
+  abrirHoja({ nombre: T`Pasivas de ${q.nombre}`, completa: q.pas.length > 2, html: `<span class="lista-es lista-pas">${q.pas.map(p =>
+    `<span class="st">${casillaPas(p)}<span><b>${esc(p.nombre)}</b>${p.sub !== T`Pasiva` ? ` <em>${p.sub}</em>` : ""}<small>${textoJuego(p.desc)}</small></span></span>`).join("")}</span>` });
 }
 function leerEstados(q) {
   abrirHoja({ nombre: T`Estados de ${q.nombre}`, completa: conNombre(q.es).length > 4, html: `<span class="lista-es">${conNombre(q.es).map(([k, n, f]) =>
@@ -371,7 +394,7 @@ function cabecera(q) {
   c.hidden = !k; if (k) ponGato(c, k);
   if ($("#collarYo").dataset.c !== q.cl.id) { $("#collarYo").dataset.c = q.cl.id; $("#collarYo").innerHTML = chapa(q.cl, "pz"); }
   $("#sello").setAttribute("aria-label", T`Ficha de ${q.nombre}`);
-  barra("#vida", q.vida); ponerEstados($("#estadosYo"), q);
+  barra("#vida", q.vida); ponerPasivas(q); ponerEstados($("#estadosYo"), q);
   const ch = $("#chips"); ch.innerHTML = "";
   if (q.escudo > 0) {
     const b = document.createElement("button"); b.className = "chip gris";
@@ -776,7 +799,13 @@ function recordar(nombre, a) {
 }
 function cartaDe(id) { const d = HAB[id]; if (!d) return null;
   return { id, nombre: d[0] || bonito(id), desc: d[1] || "", ic: d[2] ? `img/ab/${d[2]}.png` : null, mana: d[3] === "X" ? "X" : +d[3] || 0 }; }
-function pasivaDe(id) { const d = PAS[id]; return d && { nombre: d[0], desc: d[1], mal: d[2] === "Disorder", sub: d[2] === "Disorder" ? T`Trastorno` : T`Pasiva` }; }
+// nivel 2 = mejorada: tiene su propio texto (los trastornos no se mejoran)
+function pasivaDe(id, nv = 1) {
+  const d = PAS[id]; if (!d) return;
+  const mal = d[2] === "Disorder", mas = nv > 1 && !mal;
+  return { id, nv, nombre: d[0], desc: mas && d[4] || d[1], ic: d[3] ? `img/pas/${d[3]}.png` : null, mal, mas, sub: mal ? T`Trastorno` : mas ? T`Pasiva mejorada` : T`Pasiva` };
+}
+const pasivasDe = l => (l || []).map(([id, nv]) => pasivaDe(id, nv)).filter(Boolean);
 function objetoDe(id) { const d = OBJK[id]; return d && { nombre: d[0], desc: d[1], ic: d[3] ? `img/obj/${id}.png` : null,
   sub: { weapon: T`Arma`, trinket: T`Abalorio`, head: T`Cabeza`, face: T`Cara`, neck: T`Cuello` }[d[2]] || T`Objeto` }; }
 // un gato de la partida (g) y lo recordado de combate (r), si lo hay, en lo que pinta el panel
@@ -784,7 +813,7 @@ function objetoDe(id) { const d = OBJK[id]; return d && { nombre: d[0], desc: d[
 // las lesiones de caer en combate (−1 a una al azar), + clase + pasivas y trastornos (según su nivel) + objetos;
 // luego «+n a todas por cada trastorno» y «ninguna por debajo de n». Tabla STMOD sacada de los .gon del juego.
 const modDe = (id, nivel) => (nivel >= 2 && STMOD[id + "@2"]) || STMOD[id];
-const realDe = g => g && reales && reales.g[g.k] || null;   // [7 características, vida máxima, vida, ha caído, gatito]
+const realDe = g => g && reales && reales.g[g.k] || null;   // [7 características, vida máxima, vida, ha caído, gatito, jubilado, jubiladísimo]
 function statsReales(g) {
   const q = realDe(g); if (q) return q.slice(0, 7);          // las calcula el juego (0x1400c1820)
   if (!g || !g.st) return g ? g.st : null;                    // aún sin cargar en el juego: de la partida guardada
@@ -810,9 +839,10 @@ function modelo(g, r) {
   for (const id of g ? g.s : []) {
     if (vistos.has(id) || id === "DefaultMove" || id === g.cl) continue; vistos.add(id);
     let x;
-    if ((x = cartaDe(id))) m.cartas.push(x); else if ((x = pasivaDe(id))) m.pasivas.push(x); else if ((x = objetoDe(id))) m.objs.push(x);
+    if ((x = cartaDe(id))) m.cartas.push(x); else if (PAS[id]) { if (!g.pas) m.pasivas.push(pasivaDe(id)); } else if ((x = objetoDe(id))) m.objs.push(x);
   }
-  if (r) {   // en combate se ven las cartas y la vida de ahora
+  if (g && g.pas) m.pasivas = pasivasDe(g.pas);
+  if (r && (enCombate || !g)) {   // en combate se ven las cartas y la vida de ahora
     const c = (r.cartas || []).map(cartaDe).filter(Boolean);
     if (c.length) m.cartas = c;
     if (!m.objs.length) m.objs = (r.objs || []).map(id => objeto({ id, m: 0 })).filter(Boolean).map(o => ({ ...o, sub: o.tipo }));
@@ -835,7 +865,9 @@ function modelo(g, r) {
     // jubilado: ya ha ido de aventura y no puede volver a salir · jubiladísimo: ya ha defendido la casa y no lucha más
     les: lesiones(g),
     nv: g && g.nv ? g.nv : null,
-    jub: !!(g && g.jub > 0), ultra: !!(g && g.def > 0), k: g ? g.k : null, sx: g ? g.sx : null, nac: g ? g.nac : null, muerto: !!(g && g.mue > 0),
+    // vagabundo: aún fuera de las habitaciones (el juego lo cuenta así, ver «f» en android_main.c); sin eso, la partida lo guarda sin habitación
+    fuera: !!(g && g.k != null && (reales && reales.f ? reales.f.some(x => String(x) === String(g.k)) : g.hab === "")),
+    jub: realDe(g) && realDe(g)[11] != null ? !!realDe(g)[11] : !!(g && g.jub > 0), ultra: realDe(g) && realDe(g)[12] != null ? !!realDe(g)[12] : !!(g && g.def > 0), k: g ? g.k : null, sx: g ? g.sx : null, nac: g ? g.nac : null, muerto: !!(g && g.mue > 0),
     gatito: realDe(g) ? !!realDe(g)[10] : !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
 }
 // Lesiones: un gato puede llevar varias (cada vez que cae, una). La partida guarda la suma de lo que restan en el
@@ -858,7 +890,7 @@ const iconoSt = (m, top, marca) => (k, j) => {
   return `<span class="${[top && top[j] === m.st[j] ? "top" : "", marca === k ? "marca" : "", les ? "les" : ""].join(" ").trim()}"><img src="img/st-${k}.png" alt="${esc(stNombre(k))}">${m.st[j]}</span>`; };
 // en casa: cada gato en su balda
 function balda(m, i, top, marca) {
-  const sub = [m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.sala].filter(Boolean).join(" · ");
+  const sub = [m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.fuera ? T`Vagabundo, fuera de casa` : m.sala].filter(Boolean).join(" · ");
   return `<button class="balda${m.ultra || m.muerto ? " gastado" : ""}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(sub)}">${gatoHtml(m.g, null, 236, 200, 1.02, `data-pose="${postura(m)}"`)}
     <span class="sts">${CLAVE_ST.map(iconoSt(m, top, marca)).join("")}</span>${chapa(m.cl)}<span class="nm"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc(sub)}</small></span></button>`;
 }
@@ -870,7 +902,7 @@ function cartelGato(m, i, n, alto, top) {
     ${gatoHtml(m.g, null, 320, Math.round(alto - 14), e.toFixed(2), `data-pose="${m.caido || m.muerto ? "dead" : m.vida && m.vida[0] <= m.vida[1] * .3 ? "scaredIdle" : ["standingIdle", "sittingIdle", "standingIdle", "proudIdle"][i % 4]}"`)}${chapa(m.cl)}
     <span class="cuerpo"><span class="lin"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc([m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.les ? T`lesionado` : ""].filter(Boolean).join(" · "))}</small>
       ${m.vida ? `<span class="barra${m.vida[0] / Math.max(1, m.vida[1]) <= .25 ? " critica" : ""}"><i style="transform:scaleX(${Math.max(0, Math.min(1, m.vida[0] / Math.max(1, m.vida[1])))})"></i><span>${m.muerto ? T`Ha muerto` : m.caido ? T`Ha caído` : `${Math.max(0, m.vida[0])}/${m.vida[1]}`}</span></span>` : ""}</span>
-    <span class="sts">${CLAVE_ST.map(iconoSt(m, top)).join("")}</span><span class="lleva">${iconos}${objs ? `<i></i>${objs}` : ""}${!iconos && !objs ? `<em>${T`Sin cartas aprendidas`}</em>` : ""}</span></span></button>`;
+    <span class="sts">${CLAVE_ST.map(iconoSt(m, top)).join("")}</span><span class="lleva">${iconos}${m.pasivas.length ? `<i></i>${m.pasivas.map(casillaPas).join("")}` : ""}${objs ? `<i></i>${objs}` : ""}${!iconos && !objs && !m.pasivas.length ? `<em>${T`Sin cartas aprendidas`}</em>` : ""}</span></span></button>`;
 }
 // lo mejor de cada característica en un grupo, solo si destaca (como mucho 2 empatados; si no, el dorado no dice nada)
 const mejores = ms => ms.length > 1 ? CLAVE_ST.map((k, j) => { const mx = Math.max(...ms.map(m => m.st[j]));
@@ -1102,6 +1134,7 @@ function pintarFuera() {
     const filtro = ORD.cl ? todosCasa.filter(m => m.g && m.g.cl === ORD.cl) : todosCasa;
     const todos = ordenar(filtro.slice());
     const vivos = todos.filter(m => !m.muerto);
+    // los vagabundos que siguen fuera también pueden salir de aventura (0x1400aec00 no mira si está en casa): van con los demás
     const grupos = [[T`Pueden ir de aventura`, vivos.filter(m => !m.jub && !m.ultra && !m.gatito && !dentro(m)), true],
                     [T`Gatitos · aún no pueden salir de aventura`, vivos.filter(m => m.gatito && !m.jub && !m.ultra), false],
                     [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, vivos.filter(m => m.jub && !m.ultra), true],
@@ -1222,7 +1255,7 @@ function pintarEvento() {
 function leerGato(m) {
   const lista = [];
   const item = (x, sub) => { const i = lista.push(x) - 1;
-    return `<button class="it${x.mal ? " mal" : ""}${x.ic ? "" : " sin"}" data-l="${i}">${x.ic ? `<img class="${/img\/ab\//.test(x.ic) ? "sobre" : ""}" src="${x.ic}" alt="">` : ""}<span>${esc(x.nombre)}<small>${esc(sub)}</small></span></button>`; };
+    return `<button class="it${x.mal ? " mal" : ""}${x.ic ? "" : " sin"}" data-l="${i}">${/img\/pas\//.test(x.ic || "") ? casillaPas(x) : x.ic ? `<img class="${/img\/ab\//.test(x.ic) ? "sobre" : ""}" src="${x.ic}" alt="">` : ""}<span>${esc(x.nombre)}<small>${esc(sub)}</small></span></button>`; };
   const coste = c => c.mana === "X" ? T`Todo el maná` : c.mana ? T`${c.mana} de maná` : T`Gratis`;
   const dentro = m.k && enCaja.has(String(m.k));
   const html = `<div class="sts7">${CLAVE_ST.map((k, j) => { const d = m.st[j] - m.base[j];
@@ -1238,7 +1271,7 @@ function leerGato(m) {
     ${m.objs.length ? `<h3>${T`Lleva`}</h3><div class="lst">${m.objs.map(o => item(o, o.sub || T`Objeto`)).join("")}</div>` : ""}
     ${partida && !partida.p.on_adventure ? htmlFamilia(m) : ""}`;
   abrirHoja({ cabeza: poseHtml(m.g, m.cl, postura(m)), gatuna: true, nombre: m.nombre, completa: true,
-    sub: [m.cl.nombre, m.nv ? T`nivel ${m.nv}` : "", SEXO[m.sx] ? SEXO[m.sx][1] : "", m.vida ? T`vida ${Math.max(0, m.vida[0])}/${m.vida[1]}` : "", m.sala].filter(Boolean).join(" · ")
+    sub: [m.cl.nombre, m.nv ? T`nivel ${m.nv}` : "", SEXO[m.sx] ? SEXO[m.sx][1] : "", m.vida ? T`vida ${Math.max(0, m.vida[0])}/${m.vida[1]}` : "", m.fuera ? T`Vagabundo, fuera de casa` : m.sala].filter(Boolean).join(" · ")
       + (m.muerto ? `<br>${T`Murió el día ${m.g.mue}`}` : m.ultra ? `<br>${T`Jubiladísimo: ya defendió la casa y no vuelve a luchar`}` : m.jub && !m.vida ? `<br>${T`Jubilado: no puede volver a salir de aventura`}` : "")
       + (m.cartas.length ? `<br>${T`Toca una carta para leer qué hace`}` : ""), html });
   acariciar();
@@ -1299,7 +1332,7 @@ $("#listo").onclick = cerrarAjustes;
 $("#uExaminar").onclick = () => { vibrar(10); mew.toggles(MEW.examinar(), $("#uTactica").classList.contains("on")); };
 $("#uTactica").onclick = () => { vibrar(10); mew.toggles($("#uExaminar").classList.contains("on"), MEW.tactica()); };
 $("#mover").onclick = () => { vibrar(12); tecla("1"); };
-$("#fin").onclick = e => { vibrar(20); tecla("F5"); elegida = armada = -1; const b = e.currentTarget; b.classList.add("va"); setTimeout(() => b.classList.remove("va"), 700); };
+$("#fin").onclick = e => { vibrar(20); tecla("F5"); elegida = armada = -1; const b = e.currentTarget; if (!b.classList.contains("gastado")) b.classList.add("va"); setTimeout(() => b.classList.remove("va"), 700); };
 document.querySelectorAll("[data-pz]").forEach(e => e.innerHTML = dibujo(e.dataset.pz));
 
 // textos fijos de index.html

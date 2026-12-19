@@ -256,18 +256,31 @@ final class MewSave {
         // (visto en la partida antes y después de un combate: Shak 44, Halowee 24, Opera O 24)
         int hp = hpEn + 4 <= x.length ? b.getInt(hpEn) : -1;
         JSONArray rest = new JSONArray();
-        for (int i = dm + 1; i < strs.size(); i++) { String t = strs.get(i); if (!t.equals("None") && !t.equals("none")) rest.put(t); }
-        // Tras la clase (última cadena): u32 nivel, …, en +28 un u64 n y n bytes (uno por cada vez que ha defendido
-        // la casa: «jubiladísimo», ya no lucha) y, 12 bytes después de esa lista, un byte que pasa de 0 a 1 al salir
-        // de aventura («jubilado»: ya no puede volver a salir). Visto en las copias de la partida, ver docs/second-screen.md.
+        // Las casillas dm+6…dm+9 son las habilidades con las que nació (lo que heredan sus crías): no las que usa. Suelen
+        // repetir una activa, pero no siempre (en 18 de 321 gatos salía una carta de más: la de antes de mejorarla, etc.).
+        for (int i = dm + 1; i < strs.size(); i++) {
+            String t = strs.get(i);
+            if ((i < dm + 6 || i > dm + 9) && !t.equals("None") && !t.equals("none")) rest.put(t);
+        }
+        // Tras la clase (última cadena, CatData+0xc10), según el guardado 0x14022fd73: u32 nivel (+0xc30), u64 (+0xc50), u64 día en
+        // que nació (+0xc38), u64 día en que murió (+0xc40), en +28 la lista CatData+0x8 (u64 n y n bytes) y u32 etapa (+0xc34).
+        // «Jubiladísimo»: 0x1400aec00, al elegir quién defiende la casa, rechaza al gato que tenga en esa lista algún valor < 9.
         int t = pos.get(pos.size() - 1)[0] + 8 + pos.get(pos.size() - 1)[1];
         // Justo tras esa lista, la etapa (0 → 1 → 2 con los días): a los viejos (2) el juego les pinta canas y arrugas.
-        int jub = -1, def = -1, etapa = 0;
+        int def = -1, etapa = 0;
         if (t + 36 <= x.length) {
             long n = b.getLong(t + 28);
-            if (n >= 0 && n <= 64 && t + 36 + n + 13 <= x.length) { def = (int) n; jub = x[t + 36 + (int) n + 12] & 0xFF; etapa = b.getInt(t + 36 + (int) n); }
+            if (n >= 0 && n <= 64 && t + 36 + n + 4 <= x.length) {
+                def = 0; for (int i = 0; i < n; i++) if ((x[t + 36 + i] & 0xFF) < 9) def++;
+                etapa = b.getInt(t + 36 + (int) n);
+            }
         }
-        // Tras DefaultMove: 5 activas + 4 (mejoras) y 4 casillas de pasivas/trastornos, cada una seguida de un u32
+        // «Jubilado» (ya fue de aventura y no puede volver a salir): el bit 1 de los indicadores del gato (CatData+0xbf8),
+        // que es lo que mira el juego para ponerle [img:retired] delante del nombre (0x1401faf3c) y para la pista de la
+        // caja de jubilados (0x14020a29d). El guardado (0x14022f6cd) lo escribe tras el nombre: u64 cadena (vacía), u32 sexo
+        // (+0x58), u32 (+0x5c) y u64 indicadores (+0xbf8), así que está 16 bytes tras el nombre.
+        int jub = e + 24 <= x.length ? (int) ((b.getLong(e + 16) >> 1) & 1) : -1;
+        // Tras DefaultMove: 5 activas + 4 de nacimiento y 4 casillas de pasivas/trastornos, cada una seguida de un u32
         // con su nivel (2 = mejorada); luego el equipo (5 casillas) hasta la clase, que es la última cadena.
         JSONArray pas = new JSONArray(), obj = new JSONArray();
         for (int j = dm + 10; j < Math.min(dm + 14, strs.size() - 1); j++) {

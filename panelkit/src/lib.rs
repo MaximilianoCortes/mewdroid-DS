@@ -40,7 +40,7 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     let swfs = swfs.into_inner().unwrap();
     let [ui, map, cat, por, abi, ani, fonts] = names.map(|n| &swfs[n]);
 
-    for d in ["img/ab", "img/obj", "img/ret", "img/est", "img/clase", "img/casa", "img/papel", "arte"] {
+    for d in ["img/ab", "img/pas", "img/obj", "img/ret", "img/est", "img/clase", "img/casa", "img/papel", "arte"] {
         std::fs::create_dir_all(out.join(d)).map_err(|e| format!("{}: {e}", out.display()))?;
     }
     let save = |name: &str, data: &[u8]| std::fs::write(out.join(name), data).map_err(|e| format!("{name}: {e}"));
@@ -59,12 +59,12 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
         }
     }
     let icon = abi.id("AbilityIcon")?;
-    let mut icons = HashMap::new();
-    for (f, n) in abi.labels(icon) { icons.entry(n).or_insert(f); }
+    let by_label = |id: u16| { let mut m = HashMap::new(); for (f, n) in abi.labels(id) { m.entry(n).or_insert(f); } m };
+    let (icons, passive) = (by_label(icon), abi.id("PassiveIcon")?);
     let portraits: HashMap<String, u16> = por.names.iter().filter(|(n, i)| n.ends_with("Portrait") && por.kind(**i) == Some(Kind::Sprite)).map(|(n, i)| (n.clone(), *i)).collect();
     let known: HashSet<String> = portraits.keys().cloned().collect();
 
-    let data = tables::Data::read(&g, icons, mods)?;
+    let data = tables::Data::read(&g, icons, by_label(passive), mods)?;
     for (lang, col) in [("es", "sp"), ("en", "en")] { save(&format!("datos-{lang}.js"), data.js(lang, col, &known, &mut want).as_bytes())?; }
     want.forget_marks();
 
@@ -109,6 +109,13 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
             let (w, h) = (im.w as f64, im.h as f64);
             let r = |v: f64| v.round_ties_even() as u32;
             save(&format!("img/ab/{f}.png"), &im.crop([r(w * 0.0735), r(h * 0.173), r(w * 0.9195), r(h * 0.936)]).png())
+        }));
+    }
+    for f in &want.passives {
+        let f = *f;
+        jobs.push(Box::new(move || {
+            let im = picture(abi, passive, f, 2.0)?;
+            save(&format!("img/pas/{f}.png"), &im.crop(im.bbox().ok_or("empty icon")?).png())
         }));
     }
     let mut by_drawing: BTreeMap<u16, Vec<&String>> = BTreeMap::new();

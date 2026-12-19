@@ -1,6 +1,12 @@
 # Changelog
 
 ## MewDroid Duo 0.4.0
+- **Passives on the panel**, each in its own slot with the game's drawing, on the map and in fights; tap one to read it.
+- **End turn from the panel works on a new installation**: the app gives the game's End turn action a key (F5) on the first start if it has none. The button greys out while the game would not take it.
+- Fix: retired cats were worked out from the wrong byte of the save. The panel now reads what the game uses (the flag behind the crown before the name), live; in a long save this moved dozens of cats between "Ready for adventure" and "Retired". "Ultra retired" follows the game's rule for defending the house too.
+- Strays still outside are marked as such ("Stray, outside the house") and can still go on an adventure.
+- Fix: items defined as a variant of another (the tutorial's stick, cursed and irradiated items, 29 in all) were missing from the panel.
+- Fix: the abilities a cat was born with (what its kittens inherit) were listed as if it could use them; a newly learnt ability shows on the map.
 - **The second screen works in the Lazy JIT build**, the one that carries nothing from the game. The app makes its drawings and texts on the device from your `resources.gpak` (`panelkit/`, Rust); no PC step.
 - **The whole game is translated before the first start**, once, with a progress bar (~55,500 functions). The translated code is faster too: XMM registers live in variables, calls, switches and division are inline, and calls out of the game look up no thread-local storage. At the 30 fps cap on an AYN Thor it takes about the same CPU as the AOT build.
 - Translator fixes: the overflow flag of shifts by one; a test against the real instructions (400,000 snippets of the game, 392 kinds) finds no difference.

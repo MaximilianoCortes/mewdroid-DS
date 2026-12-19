@@ -67,6 +67,21 @@ Everything shown must come from a value or a function of the game, never from gu
 - **Turn order:** the queue of `glaiel::TurnControl` (`+0x118`, current node `+0x128`), skipping who the game skips.
 - **Outside fights**, `mew_frame_hook` calls the game's own functions on its own thread, three cats per frame: stats `1400c1820`, maximum
   health `1400c2360`, kitten or not `1400d3130`, and the effects of each room (`FurnitureGrid`, method 35).
+- **Retired, ultra retired, stray** (`CatData`, from the cat database at `[0x1413dac30]+0x598`), as `1400aec00` decides who may go on
+  an adventure or defend the house:
+  - retired: bit 1 of the flags at `+0xbf8`, also what puts `[img:retired]` before its name (`1401faf3c`);
+  - ultra retired: a byte under 9 in the list at `+0x8` (`{capacity, count, data}`), which keeps it from defending the house again;
+  - stray: a house cat (`HouseCat`, component `0x448`, number at `+0x80`) whose `+0xe8` holds no room (`FurnitureGrid`), the check at
+    `1402097b2`. Strays can still go on an adventure.
+- **Passives** of each unit: the vector at `Character+0x420` (`0x30` each: `std::string` id, level at `+0x20`), drawn with the game's
+  `PassiveIcon` (`swfs/ability_icons.swf`).
+- **End turn**: greyed out while `CombatMenu+0x143` says the game will not take it. The button presses the game's own key for it, which
+  the app sets to F5 on the first start if the player has none (`GameSettings.endTurnKey`).
+
+In the save (`cats` table, LZ4 block), as the game writes it (`14022f6cd`, `14022fd73`): after the name, an empty string, sex (`+0x58`),
+`+0x5c` and the flags (`+0xbf8`, u64); after the class (the last string), level, `+0xc50`, birthday, day of death, the `+0x8` list and
+the age stage. The house (`files/house_state`) gives each cat's room; a stray waiting outside has an empty one. Items that are a
+`variant_of` another (the tutorial's stick, cursed and irradiated items) take the rest of their data from it, as the game does.
 - **Portraits** follow the rule at `1400f1efa`: `override_portrait`, then the character's name, then its movieclip, each with
   `ChampionPortrait` first for a champion.
 

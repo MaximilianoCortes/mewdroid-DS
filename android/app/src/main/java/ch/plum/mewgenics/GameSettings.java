@@ -91,6 +91,16 @@ final class GameSettings {
         if (get(userDir, "prev_steam_language") == null) put(userDir, "prev_steam_language", "en");
     }
 
+    /** "End turn" has no key in the game, and the second screen needs one: F5 (SDL scancode 62). Before the first run
+     *  the lines do not exist yet; the game keeps the ones it finds and adds the rest. */
+    static void endTurnKey(File userDir) {
+        String pre = "zcontrolbinding_hendturn_", n = get(userDir, pre + "numbindings");
+        if (n != null && !"0".equals(n)) return;
+        boolean ok = put(userDir, pre + "0_buttonid", "62") && put(userDir, pre + "0_direction", "0")
+                && put(userDir, pre + "0_type", "1") && put(userDir, pre + "numbindings", "1");
+        Log.i("Mewgenics", ok ? "end turn key F5 added" : "end turn key not added");
+    }
+
     /** Android's locale for a game language code. */
     static Locale locale(String code) { return Locale.forLanguageTag("sp".equals(code) ? "es" : code); }
 

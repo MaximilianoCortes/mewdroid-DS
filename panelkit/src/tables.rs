@@ -39,6 +39,8 @@ pub struct Data {
     mods: Vec<Mod>,
     /// label of AbilityIcon -> frame
     icons: HashMap<String, usize>,
+    /// the same for PassiveIcon
+    passive_icons: HashMap<String, usize>,
 }
 
 struct Mod { dir: PathBuf, csv: Vec<String>, classes: Vec<Gon>, info: Value }
@@ -47,6 +49,7 @@ struct Mod { dir: PathBuf, csv: Vec<String>, classes: Vec<Gon>, info: Value }
 #[derive(Default)]
 pub struct Wanted {
     pub abilities: HashSet<usize>,
+    pub passives: HashSet<usize>,
     /// item -> (kind, frame)
     pub items: BTreeMap<String, (String, usize)>,
     pub portraits: HashSet<String>,
@@ -57,7 +60,7 @@ fn raw(g: Option<&Gon>) -> Value { g.map_or(Value::Null, Gon::json) }
 fn is_int(t: &str) -> bool { let d = t.trim_start_matches('-'); !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) }
 
 impl Data {
-    pub fn read(g: &Gpak, icons: HashMap<String, usize>, mods: Option<&Path>) -> Result<Data, String> {
+    pub fn read(g: &Gpak, icons: HashMap<String, usize>, passive_icons: HashMap<String, usize>, mods: Option<&Path>) -> Result<Data, String> {
         let plain = |dir: &str| -> Result<Vec<Gon>, String> { g.dir(dir, ".gon").iter().map(|f| Ok(Gon::parse(&g.text(f)?))).collect() };
         let last = |v: &[Gon]| -> BTreeMap<String, Gon> {
             v.iter().flat_map(|f| f.clone().unique().pairs().to_vec()).filter(|p| p.1.is_obj()).collect()
@@ -100,11 +103,28 @@ impl Data {
             o.retain(|p| p.0 != "variant_of");
             if let Some(v) = own[n].get("variant_of") { o.push(("variant_of".into(), v.clone())) }
         }
+        // every item on top of the one it is a variant of («TutorialStick { variant_of Stick  durability 4 }»), as the
+        // game reads them; without this the variants have no name nor kind and the panel drops them
+        fn item(n: &str, own: &BTreeMap<String, Gon>, done: &mut BTreeMap<String, Gon>, depth: u32) -> Gon {
+            if let Some(r) = done.get(n) { return r.clone() }
+            let a = &own[n];
+            let base = match a.get("variant_of").and_then(Gon::str) {
+                Some(v) if depth < 12 && own.contains_key(v) => item(v, own, done, depth + 1),
+                _ => Gon::O(vec![]),
+            };
+            let r = base.merged(a);
+            done.insert(n.into(), r.clone());
+            r
+        }
+        let own_items = last(&items);
+        let mut items_r = BTreeMap::new();
+        for n in own_items.keys() { item(n, &own_items, &mut items_r, 0); }
+        let items_all = [Gon::O(items_r.iter().map(|(k, v)| (k.clone(), v.clone())).collect())];
         Ok(Data {
             csv: g.text("data/text/combined.csv")?,
             abilities,
-            stat_mods: stats::stat_mods(&classes, &passives, &items, &mutations),
-            items: last(&items),
+            stat_mods: stats::stat_mods(&classes, &passives, &items_all, &mutations),
+            items: items_r,
             passives: last(&passives),
             characters: plain("data/characters/")?.into_iter().flat_map(|f| f.unique().pairs().to_vec()).filter(|p| p.1.is_obj()).collect(),
             statuses: one("data/keyword_tooltips.gon")?.unique(),
@@ -116,6 +136,7 @@ impl Data {
                 .map(|f| one(f)).collect::<Result<_, _>>()?,
             mods,
             icons,
+            passive_icons,
         })
     }
 
@@ -171,8 +192,13 @@ impl Data {
             objk.insert(k.clone(), json!([name, desc, raw(v.get("kind")), drawn, frame, raw(v.get("ability")), raw(v.get("rarity"))]));
         }
 
+        // passive -> [name, text, class, icon, text once upgraded]
         let pas: Map<String, Value> = self.passives.iter().map(|(k, v)| (k, v, t(v.get("name")))).filter(|p| !p.2.is_empty())
-            .map(|(k, v, n)| (k.clone(), json!([n, t(v.get("desc")), raw(v.get("class"))]))).collect();
+            .map(|(k, v, n)| {
+                let icon = self.passive_icons.get(k).copied();
+                want.passives.extend(icon);
+                (k.clone(), json!([n, t(v.get("desc")), raw(v.get("class")), icon, t(v.get("2").and_then(|u| u.get("desc")))]))
+            }).collect();
 
         // enemies, by the key of their name (ENEMY_LILRAT_NAME)
         let last: HashMap<&str, &Gon> = self.characters.iter().map(|(k, v)| (k.as_str(), v)).collect();

@@ -5,7 +5,7 @@ const EN = {
   " y ": " and ", " · escudo {0}": " · shield {0}", "Escudo": "Shield", "Salud": "Health", "Maná": "Mana",
   "Abalorio": "Trinket", "Arma": "Weapon", "Comida": "Food", "Usar": "Use", "Va sobre este gato: toca «Usar» para confirmar": "Targets this cat: tap Use to confirm", "Usos que le quedan: {0}": "Uses left: {0}", "Objeto": "Item", "Cabeza": "Head", "Cara": "Face", "Cuello": "Neck",
   "común": "common", "poco común": "uncommon", "rara": "rare", "legendaria": "legendary", "{0} {1}": "{0} · {1}",
-  "Pasiva": "Passive", "Pasivas": "Passives", "Trastorno": "Disorder", "Cartas": "Cards", "Lleva": "Equipped", "Lleva:": "Equipped:",
+  "Pasiva": "Passive", "Pasiva mejorada": "Upgraded passive", "Pasivas: {0}": "Passives: {0}", "Pasivas de {0}": "{0}'s passives", "Pasivas": "Passives", "Trastorno": "Disorder", "Cartas": "Cards", "Lleva": "Equipped", "Lleva:": "Equipped:",
   "Monedas": "Coins", "vida": "health", "Enemigo": "Enemy", "Clases": "Classes", "Evento": "Event", "Total": "Total",
   "Macho": "Male", "Hembra": "Female", "Sin sexo": "No sex",
   "Desván": "Attic", "Planta baja": "First floor", "Primera planta": "Second floor", "Sótano": "Basement",
@@ -32,6 +32,7 @@ const EN = {
   // home
   "En casa": "At home", "Día {0}": "Day {0}", "Jefe en 1 día": "Boss in 1 day", "Jefe en {0} días": "Boss in {0} days",
   "Pueden ir de aventura": "Ready for adventure", "Gatitos · aún no pueden salir de aventura": "Kittens · too young for adventures",
+  "Vagabundo, fuera de casa": "Stray, outside the house",
   "Jubilados · ya no salen de aventura, pero pueden defender la casa": "Retired · no more adventures, but they can defend the house",
   "Jubiladísimos · ya defendieron la casa y no vuelven a luchar": "Ultra retired · they defended the house and won't fight again",
   "Jubiladísimo: ya defendió la casa y no vuelve a luchar": "Ultra retired: defended the house and won't fight again",
