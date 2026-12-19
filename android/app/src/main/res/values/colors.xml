@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gatera: a painted cat-flap door with a brass frame -->
+<!-- MewDroid Duo: a painted cat-flap door with a brass frame -->
 <resources>
     <color name="gatera_puerta">#173F39</color>
     <color name="gatera_laton">#E5AE4A</color>

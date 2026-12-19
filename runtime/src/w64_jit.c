@@ -12,10 +12,13 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 /* ---- exact C ABI matching jit/src/cpu.rs ---- */
 #define SE_OK 0
-#define SE_TAIL_PENDING 4
+#define SE_TAIL_PENDING 257
 #define SE_RETURN_PREDICTION_CAP64 256
 
 typedef struct {
@@ -63,7 +66,7 @@ struct SeCpu {
     uint32_t return_prediction_overflow;
     uint64_t return_prediction_hits;
     uint64_t return_prediction_misses;
-    void    *region_gate;
+    const void *call_table;      /* w64_jit_call_table() */
     size_t  *region_count_shared;
 };
 
@@ -72,12 +75,16 @@ _Static_assert(offsetof(SeCpu, rip) == 128, "SeCpu.rip offset mismatch");
 _Static_assert(offsetof(SeCpu, xmm) == 152, "SeCpu.xmm offset mismatch");
 _Static_assert(offsetof(SeCpu, dispatch) == 448, "SeCpu.dispatch offset mismatch");
 _Static_assert(offsetof(SeCpu, gs_base) == 464, "SeCpu.gs_base offset mismatch");
+_Static_assert(offsetof(SeCpu, call_table) == 6688, "SeCpu.call_table offset mismatch");
 _Static_assert(offsetof(SeCpu, mxcsr) == 500, "SeCpu.mxcsr offset mismatch");
 
 /* Rust exports from jit/src/lib.rs */
 extern void w64_jit_set_eh_hook(void *eh_call_fn);
 extern void w64_jit_set_log_hook(void *log_fn);
 extern void w64_jit_skip_va(uint64_t va);
+extern void w64_jit_set_entry_hook(void *entry_hook_fn);
+extern void w64_jit_hook_va(uint64_t va);
+extern const void *w64_jit_call_table(void);
 extern int32_t w64_jit_in_same_func(uint64_t func_va, uint64_t target);
 extern int32_t w64_jit_step_raw(SeCpu *c, uint64_t target);
 extern int32_t w64_jit_init(uint64_t image_base, const uint8_t *image_bytes, size_t image_size, const char *cache_dir);
@@ -198,7 +205,7 @@ static int32_t w64_jit_eh_call(SeCpu *sc, uint64_t func_va, SeNtFn64 func)
     uint64_t resume_pc = 0;
     es3_eh_push(&ef, func_va, &jb);
     for (;;) {
-        if (setjmp(jb) == 0) {
+        if (_setjmp(jb) == 0) {                     /* no signal mask: a system call per guest call otherwise */
             int32_t rc = resume_pc ? w64_jit_step_raw(sc, resume_pc) : func(sc);
             /* Stay inside this EH frame across intra-function chunked tail transitions. */
             while (rc == SE_TAIL_PENDING && sc->error == SE_OK && w64_jit_in_same_func(func_va, sc->rip)) {
@@ -221,6 +228,74 @@ static void skip_override_cb(uint64_t va)
     w64_jit_skip_va(va);
 }
 
+/* ---- Entry hooks (Steam build 1.1.21239) ----
+ * The same ones that tools/mew_*_patch.py write into the lifted code of the AOT build: the second-screen panel and the two
+ * null guards. The functions live in android/native/android_main.c; weak, so host builds link without them. */
+#define WEAK __attribute__((weak))
+extern void mew_log_hook(const void *msg) WEAK;
+extern void mew_turn_hook(uint64_t unit) WEAK;
+extern void mew_housecat_hook(uint64_t hc) WEAK;
+extern void mew_event_hook(uint64_t ev) WEAK;
+extern void mew_titulo_hook(void) WEAK;
+extern void mew_pausa_hook(void) WEAK;
+extern void mew_salir_hook(void) WEAK;
+extern int  mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest) WEAK;
+extern void mew_box_done(uint64_t dest, uint64_t cat, int ok) WEAK;
+extern void mew_nulo(uint64_t fn, uint64_t rsp) WEAK;
+
+static const uint64_t k_hooks[] = {
+    0x140952760ull, 0x14010A9B0ull, 0x1401FACC0ull, 0x1400AE7C0ull, 0x140913A90ull,
+    0x1401B8A90ull, 0x140289D90ull, 0x14029F2C0ull, 0x14004EEC0ull, 0x14095B770ull,
+};
+
+/* Put a cat in (or out of) the adventure box from the game's own thread; see tools/mew_box_patch.py. */
+static void box_serve(SeCpu *sc)
+{
+    uint64_t cat = 0, dest = 0;
+    if (!mew_box_take2(sc->r[1], &cat, &dest)) return;
+    CPU *c = (CPU *)sc->execution_context;
+    if (!c) c = w64_cpu();
+    sync_se_to_w64(c, sc);
+    CPU c2 = *c;
+    c2.rcx = dest;
+    c2.rdx = cat;
+    c2.rsp = ((c2.rsp - 0x800ull) & ~0xFull) - 8ull;    /* as after a call: rsp % 16 == 8 */
+    wr64(c2.rsp, 0x1400AE7C0ull);
+    dispatch(&c2, 0x1402E88D0ull);
+    mew_box_done(dest, cat, rd64((cat & 0x00FFFFFFFFFFFFFFull) + 0xe8ull) == dest);
+}
+
+static int32_t jit_entry_hook(SeCpu *sc, uint64_t va)
+{
+    uint64_t rcx = sc->r[1];
+    switch (va) {
+    case 0x140952760ull: mew_log_hook((const void *)(uintptr_t)sc->r[2]); break;
+    case 0x14010A9B0ull: mew_turn_hook(rcx); break;
+    case 0x1401FACC0ull: mew_housecat_hook(rcx); break;
+    case 0x1400AE7C0ull: box_serve(sc); break;
+    case 0x140913A90ull: mew_event_hook(rcx); break;
+    case 0x1401B8A90ull: mew_titulo_hook(); break;
+    case 0x140289D90ull: mew_pausa_hook(); break;
+    case 0x14029F2C0ull: mew_salir_hook(); break;
+    case 0x14004EEC0ull:
+    case 0x14095B770ull:
+        if (rcx) break;
+        mew_nulo(va, sc->r[4]);                         /* no object: return 0 instead of crashing */
+        sc->r[0] = 0;
+        sc->rip = rd64(sc->r[4]);
+        sc->r[4] += 8;
+        return 1;
+    }
+    return 0;
+}
+
+static void install_hooks(void)
+{
+    if (w64_image_base != 0x140000000ull || w64_image_size != 22495232u || w64_entry != 0x140d3e8acull || !mew_log_hook) return;
+    w64_jit_set_entry_hook((void *)(uintptr_t)jit_entry_hook);
+    for (size_t i = 0; i < sizeof k_hooks / sizeof *k_hooks; i++) w64_jit_hook_va(k_hooks[i]);
+}
+
 static int g_jit_ready;
 
 int w64_jit_setup(const char *userdir)
@@ -232,6 +307,12 @@ int w64_jit_setup(const char *userdir)
     w64_jit_set_log_hook((void *)(uintptr_t)jit_log_cb);
     w64_jit_set_eh_hook((void *)(uintptr_t)w64_jit_eh_call);
     w64_for_each_override(skip_override_cb);
+    install_hooks();
+#ifdef __ANDROID__
+    char chk[92] = "";
+    __system_property_get("debug.mew.jitcheck", chk);
+    if (chk[0] == '1') { setenv("MEW_JIT_CHECK", "1", 1); cdir[0] = 0; w64_log("[jit] checking non-volatile registers"); }
+#endif
     if (w64_jit_init(w64_image_base, (const uint8_t *)(uintptr_t)w64_image_base,
                      (size_t)w64_image_size, cdir) != 0) {
         w64_log("[jit] w64_jit_init failed");
@@ -259,12 +340,13 @@ int w64_jit_dispatch(CPU *c, uint64_t target)
     } else {
         /* Nested host->guest callback (e.g. SDL audio callback, TLS callback, catch funclet):
          * use a fresh frame-local SeCpu so outer SeCpu call_depth/error stay intact. */
-        memset(&local_sc, 0, sizeof local_sc);
+        memset(&local_sc, 0, offsetof(SeCpu, return_predictions));
         sc = &local_sc;
     }
     sc->dispatch = se_dispatch_bridge;
     sc->cpuid = se_cpuid_cb;
     sc->xgetbv = se_xgetbv_cb;
+    sc->call_table = w64_jit_call_table();
     sc->call_limit = 16384;
     sc->step_limit = UINT64_MAX;
     sc->error = SE_OK;

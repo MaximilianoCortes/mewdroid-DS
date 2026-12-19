@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gatera</string>
+    <string name="app_name">MewDroid Duo</string>
     <string name="tagline">An unofficial Mewgenics port for Android, with an optional second screen.</string>
 
     <string name="row_language">Language</string>
@@ -16,10 +16,10 @@
     <string name="row_more_help">Picture size, touch buttons, saves and game files.</string>
     <string name="back_from">%1$s. Back</string>
     <string name="shortcut_options">Options</string>
-    <string name="shortcut_options_long">Gatera options</string>
+    <string name="shortcut_options_long">MewDroid Duo options</string>
     <string name="hdr_game_data">Game files</string>
     <string name="hdr_about">About</string>
-    <string name="about">Gatera %1$s (%2$s). Based on mewgenics-android by zwaetschge, MIT license. Typeface: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This project is not affiliated with them and includes no game files: you need your own copy.</string>
+    <string name="about">MewDroid Duo %1$s (%2$s). Based on mewgenics-android by zwaetschge, MIT license. Typeface: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This project is not affiliated with them and includes no game files: you need your own copy.</string>
 
     <string name="hdr_render_res">Picture size</string>
     <string name="res_low">Lowest</string>

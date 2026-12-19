@@ -159,6 +159,17 @@ final class GameImporter {
         }
     }
 
+    /** The build the second screen knows (1.1.21239), told by two fields of its PE header: no need to hash 22 MB each time. */
+    static boolean knownBuild(File dir) {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(dir, "Mewgenics.exe"), "r")) {
+            byte[] h = new byte[4096];
+            f.readFully(h);
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            int pe = b.getInt(0x3c);
+            return pe > 0 && pe < 3900 && b.getInt(pe + 24 + 16) == 0xd3e8ac && b.getInt(pe + 24 + 56) == 22495232;
+        } catch (IOException e) { return false; }
+    }
+
     private static String canonical(String name) {
         return name.equalsIgnoreCase("Mewgenics.exe") ? "Mewgenics.exe" : "resources.gpak";
     }

@@ -1,18 +1,17 @@
-<img src="docs/images/gatera.png" alt="Gatera: a cat-shaped cat flap with two screens" width="112" align="left">
+<img src="docs/images/logo.png" alt="MewDroid Duo: a cat with two screens" width="112" align="left">
 
-# Gatera
+# MewDroid Duo: Mewgenics for Android
 
-**An unofficial Android port of Mewgenics, with an optional second screen.**
+**An unofficial port, with an optional second screen. Bring your own copy of the game.**
 <br clear="left">
 
-Gatera runs the PC version of **Mewgenics** on Android (arm64) with its own small Win64 runtime, SDL3 and OpenGL ES — no
+MewDroid Duo runs the PC version of **Mewgenics** on Android (arm64) with its own small Win64 runtime, SDL3 and OpenGL ES — no
 emulator, no Wine, no Box64. On devices with two displays, such as the AYN Thor, the other screen shows your cards, the
 turn order and your cats, and you can play from it ([`docs/second-screen.md`](docs/second-screen.md)). On one screen it
 plays the same as always.
 
 It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
-the runtime, the recompiler setup and the JIT. Gatera adds the second screen and the start menu. A *gatera* is a cat flap
-in Spanish.
+the runtime, the recompiler setup and the JIT. MewDroid Duo adds the second screen and the start menu.
 
 <img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="720">
 
@@ -105,7 +104,7 @@ Single-screen devices behave as before.
 2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
    in the start menu with "Import game data" (pick the Mewgenics folder), or copy both files to
    `Android/data/ch.plum.mewgenics/files/game/` or `Android/obb/ch.plum.mewgenics/`.
-3. Open "Gatera" and tap "Play". The first start builds the texture atlases (~30 s).
+3. Open "MewDroid Duo" and tap "Play". The first start builds the texture atlases (~30 s).
 
 Touch controls: tap = click (on a battle tile the first tap previews the move, the second confirms —
 the game's own hover-then-click), drag with one finger = drag (cats into the house, items),

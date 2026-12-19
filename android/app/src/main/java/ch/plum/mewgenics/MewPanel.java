@@ -67,11 +67,11 @@ final class MewPanel extends Presentation {
     }
 
     /**
-     * La pantalla donde va el panel, o null si no toca: hace falta la versión AOT (los datos salen de enganches en el
-     * código del juego), una segunda pantalla, el paquete copiado y la casilla del lanzador puesta.
+     * La pantalla donde va el panel, o null si no toca: hace falta la versión del juego para la que están hechos los
+     * enganches, una segunda pantalla, el paquete copiado y la casilla del lanzador puesta.
      */
-    static Display displayFor(Context ctx) {
-        if (BuildConfig.LAZY_JIT || !installed(ctx)) return null;
+    static Display displayFor(android.app.Activity ctx) {
+        if (!GameImporter.knownBuild(Launcher.gameDir(ctx)) || !installed(ctx)) return null;
         if (!ctx.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).getBoolean(Launcher.PREF_PANEL, true)) return null;
         return findSecondDisplay(ctx);
     }

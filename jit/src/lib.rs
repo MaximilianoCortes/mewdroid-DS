@@ -10,12 +10,15 @@ pub mod lower_ext;
 pub mod memory;
 pub mod sha256;
 
+#[cfg(all(test, target_arch = "x86_64"))]
+mod difftest;
+
 use crate::arena::{CodeTable, WxArena};
 use crate::cache::{DiskCache, FLAG_EH};
 use crate::cpu::*;
 use crate::decoder::MappedPe;
 use core::ffi::{c_char, c_void, CStr};
-use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, RwLock};
 
 static LOG_HOOK: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
@@ -125,6 +128,7 @@ impl JitEngine {
 
         let func: SeNtFn64 = unsafe { core::mem::transmute(ptr) };
         self.nt_table.insert_tagged(target, func, has_eh);
+        call_table_set(target, func, has_eh);
         let n = self.compiled_count.fetch_add(1, Ordering::Relaxed) + 1;
         if n <= 8 || (n & (n - 1)) == 0 {
             jit_log(&format!(
@@ -136,6 +140,45 @@ impl JitEngine {
         }
         Some((func, has_eh))
     }
+}
+
+/// Direct-call table: one host function pointer per 16 bytes of guest code (MSVC aligns functions to 16), so a guest
+/// call is a load and an indirect branch. Entries without code point to `se_jit_miss_stub`.
+struct CallTable {
+    lo: u64,
+    slots: Box<[AtomicUsize]>,
+}
+static CALL_TABLE: OnceLock<CallTable> = OnceLock::new();
+
+fn call_table_init(lo: u64, hi: u64) {
+    CALL_TABLE.get_or_init(|| {
+        let miss = memory::se_jit_miss_stub as *const () as usize;
+        let n = ((hi - lo) as usize).div_ceil(16);
+        CallTable { lo, slots: (0..n).map(|_| AtomicUsize::new(miss)).collect() }
+    });
+}
+
+pub(crate) fn call_table_set(target: u64, func: SeNtFn64, has_eh: bool) {
+    let Some(t) = CALL_TABLE.get() else { return };
+    if target < t.lo || (target - t.lo) % 16 != 0 {
+        return;
+    }
+    if let Some(s) = t.slots.get(((target - t.lo) / 16) as usize) {
+        let p = if has_eh { memory::se_jit_eh_stub as *const () as usize } else { func as *const () as usize };
+        s.store(p, Ordering::Release);
+    }
+}
+
+/// For `SeCpu.call_table` (the runtime sets it in every register file).
+#[no_mangle]
+pub extern "C" fn w64_jit_call_table() -> *const c_void {
+    CALL_TABLE.get().map_or(core::ptr::null(), |t| t.slots.as_ptr() as *const c_void)
+}
+
+static HOOK_VAS: RwLock<Vec<u64>> = RwLock::new(Vec::new());
+
+pub(crate) fn is_hooked(va: u64) -> bool {
+    HOOK_VAS.read().map(|h| h.contains(&va)).unwrap_or(false)
 }
 
 static ENGINE: OnceLock<JitEngine> = OnceLock::new();
@@ -163,14 +206,29 @@ pub unsafe extern "C" fn w64_jit_set_log_hook(log_fn: *mut c_void) {
     LOG_HOOK.store(log_fn, Ordering::Release);
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn w64_jit_set_entry_hook(entry_hook_fn: *mut c_void) {
+    memory::ENTRY_HOOK.store(entry_hook_fn, Ordering::Release);
+}
+
+/// Call the entry hook whenever the guest function at `va` starts. Call it before `w64_jit_init`.
+#[no_mangle]
+pub unsafe extern "C" fn w64_jit_hook_va(va: u64) {
+    if let Ok(mut h) = HOOK_VAS.write() {
+        if !h.contains(&va) {
+            h.push(va);
+        }
+    }
+}
+
 /// Returns 1 if `target` lies within the same `.pdata` RUNTIME_FUNCTION range as `func_va`.
 #[no_mangle]
 pub extern "C" fn w64_jit_in_same_func(func_va: u64, target: u64) -> i32 {
     let eng = engine();
     let imgs = eng.images.read().unwrap();
     for pe in imgs.iter() {
-        if let Some((lo, hi)) = pe.pdata_range_for(func_va) {
-            return i32::from(target >= lo && target < hi);
+        if let Some(root) = pe.root_of(func_va) {
+            return i32::from(pe.root_of(target) == Some(root));
         }
     }
     0
@@ -217,6 +275,7 @@ pub unsafe extern "C" fn w64_jit_init(
     let pe_sha16 = sha256::sha256_hex_prefix(pe_slice, 8);
 
     eng.nt_table.clear();
+    call_table_init(pe.code_lo, pe.code_hi);
     let cache_dir_str = if !cache_dir.is_null() {
         CStr::from_ptr(cache_dir).to_str().unwrap_or("")
     } else {

@@ -1,4 +1,4 @@
-# Gatera – inoffizieller Mewgenics-Port für Android, mit optionalem zweitem Bildschirm
+# MewDroid Duo – inoffizieller Mewgenics-Port für Android, mit optionalem zweitem Bildschirm
 
 Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android); neu sind der zweite
 Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) und das Startmenü.

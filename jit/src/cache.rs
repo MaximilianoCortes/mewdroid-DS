@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 const CACHE_MAGIC: &[u8; 8] = b"MEWJIT01";
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 3; // 3: XMM registers in variables, inline calls, switches
 const RECORD_MAGIC: u32 = 0x5245_4331; // "REC1"
 
 pub const FLAG_EH: u32 = 4;
@@ -102,6 +102,7 @@ impl DiskCache {
                     let has_eh = (flags & FLAG_EH) != 0;
                     if !skip_vas.contains(&va) {
                         nt_table.insert_tagged(va, func, has_eh);
+                        crate::call_table_set(va, func, has_eh);
                     }
                     loaded += 1;
                     valid_len += 24 + (reloc_count as u64) * 8 + (code_len as u64);

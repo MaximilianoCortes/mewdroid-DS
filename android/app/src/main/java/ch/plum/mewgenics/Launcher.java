@@ -39,7 +39,7 @@ import android.widget.TextView;
 import java.io.File;
 
 /**
- * Gatera's start menu. On the left the mark and Play; on the right the few choices that matter before playing (game
+ * MewDroid Duo's start menu. On the left the mark and Play; on the right the few choices that matter before playing (game
  * language, frame-rate cap, second-screen panel, skipping this menu) and, one step further, everything else: render
  * size, touch buttons, saves, game files and logs. The menu speaks the language chosen for the game.
  */
@@ -255,7 +255,7 @@ public class Launcher extends Activity {
         p.addView(line());
         p.addView(row(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker(), null));
         p.addView(line());
-        if (!BuildConfig.LAZY_JIT) {
+        {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             int help = !second ? R.string.row_panel_none : MewPanel.installed(this) ? R.string.row_panel_help : R.string.panel_missing;
             p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
