@@ -1,4 +1,7 @@
-# Mewgenics – Android-Port (Clean-Room Lazy JIT & Statische Rekompilierung)
+# Gatera – inoffizieller Mewgenics-Port für Android, mit optionalem zweitem Bildschirm
+
+Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android); neu sind der zweite
+Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) und das Startmenü.
 
 Die PC-Version von **Mewgenics** als native Android-App (arm64) auf einer eigenen kleinen
 Win64-Laufzeit mit SDL3 und OpenGL ES – kein Emulator, kein Wine, kein Box64.

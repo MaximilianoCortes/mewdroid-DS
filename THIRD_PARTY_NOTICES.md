@@ -26,6 +26,12 @@
 
 The full license texts ship with each fetched source tree in `third_party/`.
 
+## Shipped in the app
+
+| Component | Version | License |
+|---|---|---|
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (start menu typeface, `android/app/src/main/assets/fonts/`) | Google Fonts, 2022 | SIL Open Font License 1.1 (text next to the file) |
+
 ## Fetched only for the optional second-screen panel (`tools/panel_assets.py`), never linked or shipped
 
 | Component | Version | License |

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the flap swings once, as if a cat had just gone through -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/gatera_marca">
+    <target android:name="hoja">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="1000">
+                <propertyValuesHolder android:propertyName="scaleY">
+                    <keyframe android:fraction="0" android:value="1" />
+                    <keyframe android:fraction="0.22" android:value="0.35" />
+                    <keyframe android:fraction="0.48" android:value="1.12" />
+                    <keyframe android:fraction="0.7" android:value="0.86" />
+                    <keyframe android:fraction="0.86" android:value="1.03" />
+                    <keyframe android:fraction="1" android:value="1" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

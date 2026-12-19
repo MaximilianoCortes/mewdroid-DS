@@ -1,30 +1,48 @@
 package ch.plum.mewgenics;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.Animatable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.CheckBox;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
 
-/** Start screen: game data import, PC save import/export, display & touch options, and launch. */
+/**
+ * Gatera's start menu. On the left the mark and Play; on the right the few choices that matter before playing (game
+ * language, frame-rate cap, second-screen panel, skipping this menu) and, one step further, everything else: render
+ * size, touch buttons, saves, game files and logs. The menu speaks the language chosen for the game.
+ */
 public class Launcher extends Activity {
     private static final int PICK_FOLDER = 1;
     private static final int PICK_SAVE_IMPORT = 2;
@@ -36,12 +54,22 @@ public class Launcher extends Activity {
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
     static final String PREF_TOUCH_PILL = "touch_pill";      // floating R / M helper pill
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
+    static final String PREF_SKIP_MENU = "skip_menu";        // the icon opens the game straight away
+    /** Long-press shortcut "Options" (res/xml/shortcuts.xml): always shows the menu. */
+    static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
     static final String PREF_PILL_Y = "pill_y";
 
-    private TextView status, saveStatus;
+    // a painted door with its brass
+    private static final int DOOR = 0xFF173F39, PANEL = 0xFF0E2B27, LINE = 0xFF245049, BRASS = 0xFFE5AE4A,
+            BRASS_DARK = 0xFFB98A33, SMOKE = 0xFF9CC2B8, PAPER = 0xFFF2EBDD, ALERT = 0xFFF5B08F;
+    private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
+
+    private TextView status, saveStatus, dataInfo, play, importBtn, clearJitBtn;
     private ProgressBar bar;
-    private Button play, importBtn, clearJitBtn, importSaveBtn, exportSaveBtn, copyLogBtn, exportLogBtn;
+    private ScrollView pages;
+    private int page = PAGE_MAIN;
+    private Typeface display, body, strong;
     private GameImporter importer;
     private int pendingExportSlot = 0;
     private boolean gameLaunched = false;
@@ -68,6 +96,14 @@ public class Launcher extends Activity {
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
+    /** The menu's own language is the game's, not the device's. */
+    @Override protected void attachBaseContext(Context base) {
+        Configuration c = new Configuration();
+        c.setLocale(GameSettings.locale(GameSettings.language(new File(base.getExternalFilesDir(null), "user"))));
+        super.attachBaseContext(base.createConfigurationContext(c));
+    }
+
+    @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         // Relaunched from the home screen while the game runs further up the same task: show the game.
@@ -80,191 +116,500 @@ public class Launcher extends Activity {
         userDir(this).mkdirs();
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (b == null && prefs.getBoolean(PREF_SKIP_MENU, false) && !ACTION_OPTIONS.equals(getIntent().getAction())
+                && GameImporter.installed(gameDir(this))) {
+            startGame();
+            finish();
+            return;
+        }
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(28), dp(24), dp(28), dp(28));
-        col.setBackgroundColor(Color.rgb(24, 18, 30));
+        display = font("'wght' 800, 'wdth' 78, 'opsz' 72");
+        body = font("'wght' 420, 'wdth' 100, 'opsz' 14");
+        strong = font("'wght' 640, 'wdth' 96, 'opsz' 18");
 
-        TextView title = new TextView(this);
-        title.setText("MEWGENICS");
-        title.setTextColor(Color.rgb(255, 214, 120));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setBackground(new Planks(dp(18), dp(1)));
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            Rect r = insets(in);
+            v.setPadding(r.left, r.top, r.right, r.bottom);
+            return in;
+        });
+        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
 
-        TextView sub = new TextView(this);
-        sub.setText(getString(BuildConfig.LAZY_JIT ? R.string.subtitle_lazy : R.string.subtitle_aot, BuildConfig.VERSION_NAME));
-        sub.setTextColor(Color.rgb(190, 180, 200));
-        sub.setPadding(0, 0, 0, dp(16));
-        col.addView(sub);
+        pages = new ScrollView(this);
+        pages.setFillViewport(true);
+        pages.setVerticalScrollBarEnabled(false);
+        GradientDrawable panel = shape(PANEL, 6);
+        panel.setStroke(dp(1), LINE);
+        pages.setBackground(panel);
+        pages.setClipToOutline(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f);
+        lp.setMargins(0, dp(20), dp(24), dp(20));
+        root.addView(pages, lp);
+        setContentView(root);
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
-        status = new TextView(this);
-        status.setTextColor(Color.rgb(230, 230, 235));
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        status.setPadding(0, 0, 0, dp(8));
-        col.addView(status);
+        show(b == null ? PAGE_MAIN : b.getInt("page", PAGE_MAIN));
+        refresh();
+        if (play.isEnabled()) play.requestFocus();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("page", page == PAGE_LANGUAGE ? PAGE_MAIN : page);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Rect insets(WindowInsets in) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            return new Rect(i.left, i.top, i.right, i.bottom);
+        }
+        return new Rect(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
+                in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+    }
+
+    // ---------------------------------------------------------------- left: the mark and Play
+
+    private View leftSide(boolean swing) {
+        LinearLayout col = column();
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        boolean low = getResources().getConfiguration().screenHeightDp < 420;   // phones lying down: Play must fit
+        col.setPadding(dp(40), dp(low ? 10 : 16), dp(36), dp(low ? 10 : 16));
+
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.gatera_marca_anim);
+        mark.setScaleType(ImageView.ScaleType.FIT_START);
+        col.addView(mark, new LinearLayout.LayoutParams(dp(low ? 64 : 90), dp(low ? 78 : 110)));
+        // the flap swings once when the menu opens
+        if (swing && ValueAnimator.areAnimatorsEnabled() && mark.getDrawable() instanceof Animatable)
+            mark.postDelayed(((Animatable) mark.getDrawable())::start, 350);
+
+        TextView title = text(getString(R.string.app_name), low ? 46 : 58, display, PAPER);
+        title.setIncludeFontPadding(false);
+        col.addView(title, below(6));
+        col.addView(text(getString(R.string.tagline), 15, body, SMOKE), below(2));
+
+        play = text(getString(R.string.btn_play), 24, display, PANEL);
+        play.setGravity(Gravity.CENTER);
+        StateListDrawable plate = new StateListDrawable();
+        plate.addState(new int[] { android.R.attr.state_pressed }, new Plate(BRASS_DARK, 0));
+        plate.addState(new int[] { android.R.attr.state_focused }, new Plate(BRASS, PAPER));
+        plate.addState(new int[0], new Plate(BRASS, 0));
+        play.setBackground(plate);
+        play.setFocusable(true);
+        play.setOnClickListener(v -> startGame());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60));
+        plp.topMargin = dp(low ? 14 : 20);
+        col.addView(play, plp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
+        bar.setProgressTintList(ColorStateList.valueOf(BRASS));
         bar.setVisibility(View.GONE);
-        col.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
+        col.addView(bar, below(12));
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(10), 0, 0);
-        play = new Button(this);
-        play.setText(R.string.btn_play);
-        play.setOnClickListener(v -> startGame());
-        importBtn = new Button(this);
-        importBtn.setText(R.string.btn_import_data);
-        importBtn.setOnClickListener(v -> pickFolder());
-        row.addView(play);
-        row.addView(importBtn);
-        if (BuildConfig.LAZY_JIT) {
-            clearJitBtn = new Button(this);
-            clearJitBtn.setText(R.string.btn_clear_jit);
-            clearJitBtn.setOnClickListener(v -> clearJitCache());
-            row.addView(clearJitBtn);
-        }
-        col.addView(row);
+        status = text("", 13.5f, body, SMOKE);
+        status.setVisibility(View.GONE);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        col.addView(status, below(10));
 
-        // --- PC Save Import / Export ---
-        TextView saveHdr = sectionHeader(getString(R.string.hdr_saves));
-        col.addView(saveHdr);
-
-        saveStatus = new TextView(this);
-        saveStatus.setTextColor(Color.rgb(205, 200, 215));
-        saveStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        saveStatus.setPadding(0, dp(2), 0, dp(8));
-        col.addView(saveStatus);
-
-        LinearLayout saveRow = new LinearLayout(this);
-        saveRow.setOrientation(LinearLayout.HORIZONTAL);
-        importSaveBtn = new Button(this);
-        importSaveBtn.setText(R.string.btn_import_save);
-        importSaveBtn.setOnClickListener(v -> pickSaveImport());
-        exportSaveBtn = new Button(this);
-        exportSaveBtn.setText(R.string.btn_export_save);
-        exportSaveBtn.setOnClickListener(v -> pickSaveExportSlot());
-        saveRow.addView(importSaveBtn);
-        saveRow.addView(exportSaveBtn);
-        col.addView(saveRow);
-
-        // --- Render Resolution (4-tier: 960px Low for Adreno 610/Mali-G57 up to Native) ---
-        TextView gfxHdr = sectionHeader(getString(R.string.hdr_render_res));
-        col.addView(gfxHdr);
-
-        RadioGroup resGroup = new RadioGroup(this);
-        resGroup.setOrientation(LinearLayout.VERTICAL);
-        final int[] resModes = { 3, 0, 1, 2 };
-        String[] resLabels = {
-            getString(R.string.res_low),
-            getString(R.string.res_perf),
-            getString(R.string.res_std),
-            getString(R.string.res_full)
-        };
-        int curMode = getRenderMode(prefs);
-        int checkedId = 1000 + 1;
-        for (int i = 0; i < resLabels.length; i++) {
-            RadioButton rb = new RadioButton(this);
-            rb.setId(1000 + i);
-            rb.setText(resLabels[i]);
-            rb.setTextColor(Color.rgb(230, 230, 235));
-            rb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            resGroup.addView(rb);
-            if (resModes[i] == curMode) checkedId = 1000 + i;
-        }
-        resGroup.check(checkedId);
-        resGroup.setOnCheckedChangeListener((g, id) -> {
-            int idx = Math.max(0, Math.min(resModes.length - 1, id - 1000));
-            int mode = resModes[idx];
-            prefs.edit().putInt(PREF_RENDER_MODE, mode).putBoolean(PREF_FULL_RES, mode == 2).apply();
-        });
-        col.addView(resGroup);
-
-        // --- Touch Mouse Helper Pill ---
-        TextView touchHdr = sectionHeader(getString(R.string.hdr_touch));
-        col.addView(touchHdr);
-
-        CheckBox touchPill = new CheckBox(this);
-        touchPill.setText(R.string.touch_pill_label);
-        touchPill.setTextColor(Color.rgb(230, 230, 235));
-        touchPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        touchPill.setChecked(prefs.getBoolean(PREF_TOUCH_PILL, true));
-        touchPill.setOnCheckedChangeListener((v, on) ->
-                prefs.edit().putBoolean(PREF_TOUCH_PILL, on).apply());
-        col.addView(touchPill);
-
-        TextView touchHelp = new TextView(this);
-        touchHelp.setTextColor(Color.rgb(175, 168, 190));
-        touchHelp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        touchHelp.setPadding(dp(4), dp(4), 0, 0);
-        touchHelp.setText(R.string.touch_help);
-        col.addView(touchHelp);
-
-        // --- Second-screen panel (only where it can work: AOT build and a second display) ---
-        if (!BuildConfig.LAZY_JIT && MewPanel.findSecondDisplay(this) != null) {
-            col.addView(sectionHeader(getString(R.string.hdr_panel)));
-            CheckBox panelBox = new CheckBox(this);
-            panelBox.setText(R.string.panel_label);
-            panelBox.setTextColor(Color.rgb(230, 230, 235));
-            panelBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            panelBox.setChecked(prefs.getBoolean(PREF_PANEL, true));
-            panelBox.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(PREF_PANEL, on).apply());
-            col.addView(panelBox);
-
-            TextView panelHelp = new TextView(this);
-            panelHelp.setTextColor(Color.rgb(175, 168, 190));
-            panelHelp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            panelHelp.setPadding(dp(4), dp(4), 0, 0);
-            panelHelp.setText(MewPanel.installed(this) ? R.string.panel_help : R.string.panel_missing);
-            col.addView(panelHelp);
-        }
-
-        // --- Diagnostics (Copy Log + Export Log for GitHub) ---
-        TextView diagHdr = sectionHeader(getString(R.string.hdr_diagnostics));
-        col.addView(diagHdr);
-
-        LinearLayout logRow = new LinearLayout(this);
-        logRow.setOrientation(LinearLayout.HORIZONTAL);
-        copyLogBtn = new Button(this);
-        copyLogBtn.setText(R.string.btn_copy_log);
-        copyLogBtn.setOnClickListener(v -> copyDiagnosticLog());
-        exportLogBtn = new Button(this);
-        exportLogBtn.setText(R.string.btn_export_log);
-        exportLogBtn.setOnClickListener(v -> exportDiagnosticLog());
-        logRow.addView(copyLogBtn);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.leftMargin = dp(8);
-        logRow.addView(exportLogBtn, elp);
-        col.addView(logRow);
-
-        TextView help = new TextView(this);
-        help.setTextColor(Color.rgb(150, 142, 165));
-        help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        help.setPadding(0, dp(16), 0, 0);
-        help.setText(getString(R.string.help_footer,
-                importDir(this).getAbsolutePath(),
-                obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics"));
-        col.addView(help);
+        importBtn = button(R.string.btn_import_data, v -> pickFolder());
+        importBtn.setVisibility(View.GONE);
+        col.addView(importBtn, wrap(10));
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.rgb(24, 18, 30));
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(col);
-        setContentView(sv);
-        refresh();
+        return sv;
     }
 
-    private TextView sectionHeader(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(Color.rgb(255, 214, 120));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(0, dp(16), 0, dp(4));
-        return tv;
+    // ---------------------------------------------------------------- right: the pages
+
+    private void show(int which) {
+        page = which;
+        saveStatus = dataInfo = clearJitBtn = null;
+        LinearLayout p = which == PAGE_LANGUAGE ? languagePage() : which == PAGE_MORE ? morePage() : mainPage();
+        pages.removeAllViews();
+        pages.addView(p);
+        pages.scrollTo(0, 0);
+        if (which != PAGE_MAIN) { p.getChildAt(0).requestFocus(); refreshInfo(); }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (page != PAGE_MAIN) show(PAGE_MAIN); else super.onBackPressed();
+    }
+
+    private LinearLayout mainPage() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        LinearLayout p = column();
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, BRASS);
+        p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
+        p.addView(line());
+        p.addView(row(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker(), null));
+        p.addView(line());
+        if (!BuildConfig.LAZY_JIT) {
+            boolean second = MewPanel.findSecondDisplay(this) != null;
+            int help = !second ? R.string.row_panel_none : MewPanel.installed(this) ? R.string.row_panel_help : R.string.panel_missing;
+            p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
+            p.addView(line());
+        }
+        p.addView(toggleRow(R.string.row_direct, getString(R.string.row_direct_help), prefs.getBoolean(PREF_SKIP_MENU, false), true, PREF_SKIP_MENU));
+        p.addView(line());
+        p.addView(row(getString(R.string.row_more), getString(R.string.row_more_help), arrow(0), v -> show(PAGE_MORE)));
+        return p;
+    }
+
+    private View fpsPicker() {
+        LinearLayout seg = new LinearLayout(this);
+        final int[] caps = { 30, 60 };
+        final TextView[] b = new TextView[caps.length];
+        Runnable paint = () -> {
+            String now = frameCap();
+            for (int i = 0; i < caps.length; i++) {
+                boolean on = String.valueOf(caps[i]).equals(now);
+                StateListDrawable bg = new StateListDrawable();
+                GradientDrawable f = shape(on ? BRASS : 0, 5), n = shape(on ? BRASS : 0, 5);
+                f.setStroke(dp(2), PAPER);
+                if (!on) n.setStroke(dp(1), SMOKE);
+                bg.addState(new int[] { android.R.attr.state_focused }, f);
+                bg.addState(new int[0], n);
+                b[i].setBackground(bg);
+                b[i].setTextColor(on ? PANEL : PAPER);
+                b[i].setSelected(on);
+            }
+        };
+        for (int i = 0; i < caps.length; i++) {
+            final String v = String.valueOf(caps[i]);
+            b[i] = text(v, 18, strong, PAPER);
+            b[i].setGravity(Gravity.CENTER);
+            b[i].setFocusable(true);
+            b[i].setContentDescription(getString(R.string.fps_value, caps[i]));
+            b[i].setOnClickListener(x -> { GameSettings.put(userDir(this), GameSettings.FRAME_CAP, v); paint.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(48));
+            if (i > 0) lp.leftMargin = dp(8);
+            seg.addView(b[i], lp);
+        }
+        paint.run();
+        return seg;
+    }
+
+    /** The cap the game will use; 30 until it has settings of its own. */
+    private String frameCap() {
+        String v = GameSettings.get(userDir(this), GameSettings.FRAME_CAP);
+        return v != null ? v : "30";
+    }
+
+    private LinearLayout languagePage() {
+        LinearLayout p = subPage(R.string.row_language);
+        String now = GameSettings.language(userDir(this));
+        LinearLayout pair = null;
+        for (int i = 0; i < GameSettings.CODES.length; i++) {
+            if (i % 2 == 0) { pair = new LinearLayout(this); p.addView(pair); }
+            final String code = GameSettings.CODES[i];
+            boolean on = code.equals(now);
+            TextView t = text(GameSettings.NAMES[i], 18, on ? strong : body, on ? BRASS : PAPER);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setPadding(dp(14), 0, dp(14), 0);
+            t.setTextLocale(GameSettings.locale(code));
+            t.setBackground(rowStates());
+            t.setFocusable(true);
+            t.setSelected(on);
+            t.setOnClickListener(v -> {
+                GameSettings.put(userDir(this), GameSettings.LANGUAGE, code);
+                recreate();   // the menu changes language too
+            });
+            pair.addView(t, new LinearLayout.LayoutParams(0, dp(56), 1));
+        }
+        return p;
+    }
+
+    private LinearLayout morePage() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        LinearLayout p = subPage(R.string.row_more);
+
+        p.addView(heading(R.string.hdr_render_res));
+        final int[] modes = { 3, 0, 1, 2 };
+        final int[] labels = { R.string.res_low, R.string.res_perf, R.string.res_std, R.string.res_full };
+        final int[] helps = { R.string.res_low_help, R.string.res_perf_help, R.string.res_std_help, R.string.res_full_help };
+        final RadioButton[] dots = new RadioButton[modes.length];
+        int cur = getRenderMode(prefs);
+        for (int i = 0; i < modes.length; i++) {
+            final int mode = modes[i], me = i;
+            dots[i] = new RadioButton(this);
+            dots[i].setButtonTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, { } }, new int[] { BRASS, SMOKE }));
+            dots[i].setClickable(false);
+            dots[i].setFocusable(false);
+            dots[i].setChecked(mode == cur);
+            p.addView(row(getString(labels[i]), getString(helps[i]), dots[i], v -> {
+                prefs.edit().putInt(PREF_RENDER_MODE, mode).putBoolean(PREF_FULL_RES, mode == 2).apply();
+                for (int k = 0; k < dots.length; k++) dots[k].setChecked(k == me);
+            }));
+        }
+
+        p.addView(heading(R.string.hdr_touch));
+        p.addView(toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, true), true, PREF_TOUCH_PILL));
+
+        p.addView(heading(R.string.hdr_saves));
+        saveStatus = note("");
+        p.addView(saveStatus);
+        p.addView(buttons(button(R.string.btn_import_save, v -> pickSaveImport()), button(R.string.btn_export_save, v -> pickSaveExportSlot())));
+
+        p.addView(heading(R.string.hdr_game_data));
+        dataInfo = note("");
+        p.addView(dataInfo);
+        TextView again = button(R.string.btn_import_data, v -> pickFolder());
+        if (BuildConfig.LAZY_JIT) clearJitBtn = button(R.string.btn_clear_jit, v -> clearJitCache());
+        p.addView(clearJitBtn == null ? buttons(again) : buttons(again, clearJitBtn));
+        p.addView(note(getString(R.string.help_footer, importDir(this).getAbsolutePath(),
+                obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics")));
+
+        p.addView(heading(R.string.hdr_diagnostics));
+        p.addView(buttons(button(R.string.btn_copy_log, v -> copyDiagnosticLog()), button(R.string.btn_export_log, v -> exportDiagnosticLog())));
+
+        p.addView(heading(R.string.hdr_about));
+        p.addView(note(getString(R.string.about, BuildConfig.VERSION_NAME, BuildConfig.LAZY_JIT ? "Lazy JIT" : "AOT")));
+        return p;
+    }
+
+    // ---------------------------------------------------------------- pieces
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    /** A page with its name on top; the name goes back. */
+    private LinearLayout subPage(int title) {
+        LinearLayout p = column();
+        p.setPadding(dp(10), dp(8), dp(10), dp(20));
+        LinearLayout back = new LinearLayout(this);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setPadding(dp(10), 0, dp(14), 0);
+        back.setBackground(rowStates());
+        back.setFocusable(true);
+        back.setContentDescription(getString(R.string.back_from, getString(title)));
+        back.setOnClickListener(v -> show(PAGE_MAIN));
+        back.addView(arrow(180));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(8);
+        back.addView(text(getString(title), 24, display, PAPER), lp);
+        p.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56)));
+        return p;
+    }
+
+    private LinearLayout row(String title, String help, View control, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(60));
+        r.setPadding(dp(14), dp(9), dp(14), dp(9));
+        LinearLayout words = column();
+        words.addView(text(title, 17, strong, PAPER));
+        if (help != null) words.addView(text(help, 13, body, SMOKE));
+        r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(18);
+        r.addView(control, lp);
+        if (click != null) {
+            r.setBackground(rowStates());
+            r.setFocusable(true);
+            r.setOnClickListener(click);
+        }
+        return r;
+    }
+
+    private View toggleRow(int title, String help, boolean on, boolean enabled, String pref) {
+        Switch s = new Switch(this);
+        int[][] st = { { android.R.attr.state_checked }, { } };
+        s.setThumbTintList(new ColorStateList(st, new int[] { BRASS, SMOKE }));
+        s.setTrackTintList(new ColorStateList(st, new int[] { BRASS_DARK, 0xFF4F7A71 }));
+        s.setChecked(on);
+        s.setClickable(false);
+        s.setFocusable(false);
+        LinearLayout r = row(getString(title), help, s, v -> {
+            s.toggle();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(pref, s.isChecked()).apply();
+        });
+        if (!enabled) {
+            s.setEnabled(false);
+            s.setAlpha(0.4f);
+            r.setOnClickListener(null);
+            r.setClickable(false);
+            r.setFocusable(false);
+        }
+        return r;
+    }
+
+    private View withArrow(TextView value) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.addView(value);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        lp.leftMargin = dp(6);
+        l.addView(arrow(0), lp);
+        return l;
+    }
+
+    private ImageView arrow(int turn) {
+        ImageView i = new ImageView(this);
+        i.setImageResource(R.drawable.ic_flecha);
+        i.setRotation(turn);
+        return i;
+    }
+
+    private View line() {
+        View v = new View(this);
+        v.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lp.setMargins(dp(14), 0, dp(14), 0);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private TextView heading(int s) {
+        TextView t = text(getString(s), 19, display, BRASS);
+        t.setPadding(dp(14), dp(24), dp(14), dp(4));
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    private TextView note(String s) {
+        TextView t = text(s, 13, body, SMOKE);
+        t.setPadding(dp(14), dp(4), dp(14), dp(6));
+        return t;
+    }
+
+    private TextView button(int label, View.OnClickListener click) {
+        TextView t = text(getString(label), 15, strong, PAPER);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(16), dp(6), dp(16), dp(6));
+        StateListDrawable bg = new StateListDrawable();
+        GradientDrawable pr = shape(LINE, 5), fo = shape(0, 5), no = shape(0, 5);
+        pr.setStroke(dp(1), SMOKE);
+        fo.setStroke(dp(2), BRASS);
+        no.setStroke(dp(1), SMOKE);
+        bg.addState(new int[] { android.R.attr.state_pressed }, pr);
+        bg.addState(new int[] { android.R.attr.state_focused }, fo);
+        bg.addState(new int[0], no);
+        t.setBackground(bg);
+        t.setFocusable(true);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    private View buttons(TextView... bs) {
+        LinearLayout l = new LinearLayout(this);
+        l.setPadding(dp(14), dp(6), dp(14), dp(6));
+        for (int i = 0; i < bs.length; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            if (i > 0) lp.leftMargin = dp(10);
+            l.addView(bs[i], lp);
+        }
+        return l;
+    }
+
+    private TextView text(String s, float sp, Typeface tf, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTypeface(tf);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private Typeface font(String axes) {
+        Typeface t = new Typeface.Builder(getAssets(), "fonts/BricolageGrotesque.ttf")
+                .setFontVariationSettings(axes).setFallback("sans-serif").build();
+        return t != null ? t : Typeface.DEFAULT;
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    private StateListDrawable rowStates() {
+        StateListDrawable s = new StateListDrawable();
+        GradientDrawable f = shape(0, 5);
+        f.setStroke(dp(2), BRASS);
+        s.addState(new int[] { android.R.attr.state_pressed }, shape(LINE, 5));
+        s.addState(new int[] { android.R.attr.state_focused }, f);
+        return s;
+    }
+
+    private LinearLayout.LayoutParams below(int top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(top);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams wrap(int top) {
+        LinearLayout.LayoutParams lp = below(top);
+        lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        return lp;
+    }
+
+    /** The door's boards: a dark joint and the light on its edge. The joints frame the text, they never cross it. */
+    private static final class Planks extends Drawable {
+        private final Paint p = new Paint();
+        private final int edge, thin;
+        Planks(int edge, int thin) { this.edge = edge; this.thin = Math.max(1, thin); }
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            c.drawColor(DOOR);
+            for (int x : new int[] { b.left + edge, b.left + Math.round(b.width() * 0.42f) - edge }) {
+                p.setColor(0x38000000);
+                c.drawRect(x, b.top, x + thin, b.bottom, p);
+                p.setColor(0x12FFFFFF);
+                c.drawRect(x + thin, b.top, x + 2 * thin, b.bottom, p);
+            }
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
+    /** Play's brass plate, screwed to the door. */
+    private final class Plate extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int color, ring;
+        Plate(int color, int ring) { this.color = color; this.ring = ring; }
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float r = dp(6);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(color);
+            c.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, p);
+            float in = dp(13), s = dp(4), cy = b.exactCenterY();
+            for (float cx : new float[] { b.left + in, b.right - in }) {
+                p.setColor(BRASS_DARK == color ? 0xFF8C6724 : BRASS_DARK);
+                c.drawCircle(cx, cy, s, p);
+                p.setColor(PANEL);
+                p.setStrokeWidth(dp(1));
+                c.drawLine(cx - s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.6f, p);
+            }
+            if (ring != 0) {
+                float w = dp(3);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(w);
+                p.setColor(ring);
+                c.drawRoundRect(b.left + w / 2, b.top + w / 2, b.right - w / 2, b.bottom - w / 2, r, r, p);
+            }
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     @Override protected void onResume() {
@@ -286,33 +631,44 @@ public class Launcher extends Activity {
         File[] cf = cacheDir.listFiles();
         if (cf != null) for (File f : cf) if (f.isFile() && f.delete()) removed++;
         refresh();
-        status.setText(getString(R.string.status_jit_cleared, removed));
+        say(getString(R.string.status_jit_cleared, removed), false);
+    }
+
+    /** A line under Play: only problems and the result of what was just done. */
+    private void say(String msg, boolean alert) {
+        status.setText(msg);
+        status.setTextColor(alert ? ALERT : SMOKE);
+        status.setVisibility(msg == null || msg.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void refresh() {
         boolean ok = GameImporter.installed(gameDir(this));
         play.setEnabled(ok);
-        long cacheBytes = BuildConfig.LAZY_JIT ? jitCacheBytes() : 0;
-        if (clearJitBtn != null) clearJitBtn.setEnabled(cacheBytes > 0);
-        if (ok) {
-            File g = new File(gameDir(this), "resources.gpak");
-            String src = getString(gameDir(this).equals(importDir(this)) ? R.string.source_imported : R.string.source_plum_hub);
-            String msg = getString(R.string.status_data_found, g.length() / 1e9, src);
-            if (BuildConfig.LAZY_JIT) {
-                msg += "\n" + (cacheBytes > 0
-                        ? getString(R.string.status_jit_cache_ready, cacheBytes / 1e6)
-                        : getString(R.string.status_jit_first_run));
-            }
+        play.setAlpha(ok ? 1f : 0.4f);
+        importBtn.setVisibility(ok ? View.GONE : View.VISIBLE);
+        if (!ok) say(getString(R.string.status_no_data), true);
+        else {
+            String note = null;
             if (gameLaunched) {
                 gameLaunched = false;
-                String note = readCrashHint(new File(userDir(this), "runtime.log"));
-                if (note != null) msg = msg + "\n⚠ " + note;
+                note = readCrashHint(new File(userDir(this), "runtime.log"));
             }
-            status.setText(msg);
-        } else {
-            status.setText(R.string.status_no_data);
+            say(note, note != null);
         }
+        refreshInfo();
+    }
+
+    /** What "More options" says about saves and game files. */
+    private void refreshInfo() {
         if (saveStatus != null) saveStatus.setText(SaveManager.allSlotsSummary(this, userDir(this)));
+        long cache = BuildConfig.LAZY_JIT ? jitCacheBytes() : 0;
+        if (clearJitBtn != null) { clearJitBtn.setEnabled(cache > 0); clearJitBtn.setAlpha(cache > 0 ? 1f : 0.4f); }
+        if (dataInfo == null) return;
+        if (!GameImporter.installed(gameDir(this))) { dataInfo.setText(R.string.status_no_data); return; }
+        String msg = getString(R.string.status_data_found, new File(gameDir(this), "resources.gpak").length() / 1e9,
+                getString(gameDir(this).equals(importDir(this)) ? R.string.source_imported : R.string.source_plum_hub));
+        if (BuildConfig.LAZY_JIT) msg += "\n" + (cache > 0 ? getString(R.string.status_jit_cache_ready, cache / 1e6) : getString(R.string.status_jit_first_run));
+        dataInfo.setText(msg);
     }
 
     private String readCrashHint(File log) {
@@ -340,6 +696,7 @@ public class Launcher extends Activity {
 
     private void startGame() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        GameSettings.prepare(userDir(this), frameCap());
         Intent i = new Intent(this, MewActivity.class);
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
@@ -368,7 +725,7 @@ public class Launcher extends Activity {
         if (cm != null) {
             cm.setPrimaryClip(android.content.ClipData.newPlainText("Mewgenics log", header + body));
         }
-        status.setText(R.string.status_log_copied);
+        say(getString(R.string.status_log_copied), false);
     }
 
     private void exportDiagnosticLog() {
@@ -376,7 +733,7 @@ public class Launcher extends Activity {
         try {
             startActivityForResult(i, PICK_EXPORT_LOG);
         } catch (Exception e) {
-            status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage())));
+            say(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage())), true);
         }
     }
 
@@ -400,7 +757,7 @@ public class Launcher extends Activity {
                 .setItems(items, (d, which) -> {
                     File f = SaveManager.slotFile(userDir(this), which);
                     if (!f.isFile() || f.length() == 0) {
-                        status.setText(getString(R.string.status_slot_empty, which + 1));
+                        say(getString(R.string.status_slot_empty, which + 1), true);
                         return;
                     }
                     pendingExportSlot = which;
@@ -424,12 +781,12 @@ public class Launcher extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.dlg_import_title, name))
                 .setItems(items, (d, which) -> {
-                    status.setText(getString(R.string.status_importing_slot, which + 1));
+                    say(getString(R.string.status_importing_slot, which + 1), false);
                     new Thread(() -> {
                         SaveManager.Result r = SaveManager.importSave(this, getContentResolver(), srcUri, userDir(this), which);
                         ui.post(() -> {
                             refresh();
-                            status.setText(r.message);
+                            say(r.message, !r.ok);
                         });
                     }, "save-import").start();
                 })
@@ -444,14 +801,14 @@ public class Launcher extends Activity {
         if (req == PICK_EXPORT_LOG) {
             final String hdr = buildDiagnosticHeader();
             final File udir = userDir(this);
-            status.setText(R.string.status_log_exporting);
+            say(getString(R.string.status_log_exporting), false);
             new Thread(() -> {
                 try {
                     String content = LogExporter.buildFullExport(hdr, udir, "runtime.log");
                     long n = LogExporter.writeToUri(getContentResolver(), uri, content);
-                    ui.post(() -> status.setText(getString(R.string.status_log_exported, Math.max(1L, (n + 1023L) / 1024L))));
+                    ui.post(() -> say(getString(R.string.status_log_exported, Math.max(1L, (n + 1023L) / 1024L)), false));
                 } catch (Exception e) {
-                    ui.post(() -> status.setText(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage()))));
+                    ui.post(() -> say(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage())), true));
                 }
             }, "log-export").start();
             return;
@@ -464,7 +821,7 @@ public class Launcher extends Activity {
             int slot = pendingExportSlot;
             new Thread(() -> {
                 SaveManager.Result r = SaveManager.exportSave(this, getContentResolver(), userDir(this), slot, uri);
-                ui.post(() -> status.setText(r.message));
+                ui.post(() -> say(r.message, !r.ok));
             }, "save-export").start();
             return;
         }
@@ -475,7 +832,7 @@ public class Launcher extends Activity {
         importer = new GameImporter(this, getContentResolver(), importDir(this), (file, done, total, bps) -> ui.post(() -> {
             bar.setProgress(total > 0 ? (int) (done * 1000 / total) : 0);
             String spd = bps > 0 ? getString(R.string.status_speed, bps / 1e6) : "";
-            status.setText(getString(R.string.status_copying, file, done / 1e9, total / 1e9, spd));
+            say(getString(R.string.status_copying, file, done / 1e9, total / 1e9, spd), false);
         }));
         new Thread(() -> {
             GameImporter.Result r = importer.importTree(uri);
@@ -484,8 +841,8 @@ public class Launcher extends Activity {
                 bar.setVisibility(View.GONE);
                 importBtn.setEnabled(true);
                 refresh();
-                if (!r.ok || !GameImporter.installed(gameDir(this))) status.setText(r.message);
-                else status.setText(r.message + getString(R.string.status_ready_suffix));
+                if (!r.ok || !GameImporter.installed(gameDir(this))) say(r.message, true);
+                else say(r.message + getString(R.string.status_ready_suffix), false);
             });
         }, "import").start();
     }

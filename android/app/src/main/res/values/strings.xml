@@ -1,30 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mewgenics</string>
-    <string name="subtitle_lazy">Clean-Room Lazy JIT for Android (v%1$s)</string>
-    <string name="subtitle_aot">Static recompilation for Android (v%1$s · AOT)</string>
+    <string name="app_name">Gatera</string>
+    <string name="tagline">An unofficial Mewgenics port for Android, with an optional second screen.</string>
+
+    <string name="row_language">Language</string>
+    <string name="row_fps">Frames per second</string>
+    <string name="row_fps_help">30 is recommended: steady, cooler and easier on the battery.</string>
+    <string name="fps_value">%1$d frames per second</string>
+    <string name="row_panel">Second screen</string>
+    <string name="row_panel_help">Cards, turn order and your cats on the other display.</string>
+    <string name="row_panel_none">This device has no second screen connected.</string>
+    <string name="row_direct">Open the game directly</string>
+    <string name="row_direct_help">The icon skips this menu. To come back, long-press the icon and tap Options.</string>
+    <string name="row_more">More options</string>
+    <string name="row_more_help">Picture size, touch buttons, saves and game files.</string>
+    <string name="back_from">%1$s. Back</string>
+    <string name="shortcut_options">Options</string>
+    <string name="shortcut_options_long">Gatera options</string>
+    <string name="hdr_game_data">Game files</string>
+    <string name="hdr_about">About</string>
+    <string name="about">Gatera %1$s (%2$s). Based on mewgenics-android by zwaetschge, MIT license. Typeface: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This project is not affiliated with them and includes no game files: you need your own copy.</string>
+
+    <string name="hdr_render_res">Picture size</string>
+    <string name="res_low">Lowest</string>
+    <string name="res_low_help">Up to 960 px wide. Best for entry-level GPUs.</string>
+    <string name="res_perf">Low</string>
+    <string name="res_perf_help">Up to 1280 px wide. Smoother in rain and large battles.</string>
+    <string name="res_std">Standard</string>
+    <string name="res_std_help">Up to 1920 px wide. Sharp and quick.</string>
+    <string name="res_full">Full screen</string>
+    <string name="res_full_help">Every pixel of the display. Needs the most GPU power.</string>
+    <string name="touch_pill_label">Mouse buttons on screen</string>
 
     <string name="btn_play">Play</string>
     <string name="btn_import_data">Import game data</string>
     <string name="btn_clear_jit">Clear JIT cache</string>
-    <string name="btn_import_save">Import PC save (.sav)</string>
+    <string name="btn_import_save">Import PC save</string>
     <string name="btn_export_save">Export save</string>
     <string name="btn_cancel">Cancel</string>
 
-    <string name="hdr_saves">Saves (PC ↔ Android)</string>
-    <string name="hdr_render_res">Render resolution</string>
+    <string name="hdr_saves">Saves</string>
     <string name="hdr_touch">Touch controls</string>
 
-    <string name="res_low">Ultra-Performance (max. 960 px width – best FPS on entry-level GPUs)</string>
-    <string name="res_perf">Performance (max. 1280 px width – smoother during rain &amp; large battles)</string>
-    <string name="res_std">Standard (max. 1920 px width – good balance of sharpness &amp; speed)</string>
-    <string name="res_full">Full display resolution (sharpest, needs more GPU power)</string>
 
-    <string name="touch_pill_label">Floating mouse buttons (R = right-click, M = middle-click / tactical view)</string>
     <string name="touch_help">• Tap R → next tap is a right-click (inspect / flip). Long-press R → locked right-click.\n• Tap M → middle-click (tactical view on/off). You can also use a 2-finger tap (right-click) or 3-finger tap (middle-click).\n• Drag the handle to move the bar, or tap › to collapse it.</string>
-    <string name="hdr_panel">Second screen</string>
-    <string name="panel_label">Show the companion panel on the second screen</string>
-    <string name="panel_help">Cards, turn order, your cats and events on the other display. Turn it off to play on a TV or monitor.</string>
     <string name="panel_missing">The panel files are not on this device yet. On your PC, run tools/panel_assets.py and then tools/panel_push.sh.</string>
     <string name="help_footer">Game data: Mewgenics.exe and resources.gpak (~5.1 GB) from your own Steam installation (import folder: %1$s or Plum Hub OBB: %2$s).\n\nPC saves live in %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
@@ -71,8 +90,8 @@
     <string name="save_export_failed">Export failed: %1$s</string>
 
     <string name="hdr_diagnostics">Diagnostics</string>
-    <string name="btn_copy_log">Copy Log (100 Lines)</string>
-    <string name="btn_export_log">Export Log (GitHub)</string>
+    <string name="btn_copy_log">Copy log</string>
+    <string name="btn_export_log">Export log</string>
     <string name="status_log_copied">Diagnostic header and last 100 log lines copied to clipboard.</string>
     <string name="status_log_exporting">Exporting log …</string>
     <string name="status_log_exported">Log exported for GitHub (%1$d KB).</string>

@@ -1,7 +1,20 @@
-# Mewgenics – Android port (Clean-Room Lazy JIT & Static Recomp)
+<img src="docs/images/gatera.png" alt="Gatera: a cat-shaped cat flap with two screens" width="112" align="left">
 
-An Android (arm64) port of the PC version of **Mewgenics**, running on its own small Win64 runtime
-with SDL3 and OpenGL ES — no emulator, no Wine, no Box64.
+# Gatera
+
+**An unofficial Android port of Mewgenics, with an optional second screen.**
+<br clear="left">
+
+Gatera runs the PC version of **Mewgenics** on Android (arm64) with its own small Win64 runtime, SDL3 and OpenGL ES — no
+emulator, no Wine, no Box64. On devices with two displays, such as the AYN Thor, the other screen shows your cards, the
+turn order and your cats, and you can play from it ([`docs/second-screen.md`](docs/second-screen.md)). On one screen it
+plays the same as always.
+
+It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
+the runtime, the recompiler setup and the JIT. Gatera adds the second screen and the start menu. A *gatera* is a cat flap
+in Spanish.
+
+<img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="720">
 
 Two modes are supported:
 - **Clean-Room Lazy JIT (`--lazy`, default / recommended):** An on-device Rust + `iced-x86` +
@@ -90,24 +103,25 @@ Single-screen devices behave as before.
 
 1. `adb install -r out/Mewgenics-Android-<version>.apk`
 2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
-   in the launcher with "Spieldaten importieren" (pick the Mewgenics folder), or copy both files to
+   in the start menu with "Import game data" (pick the Mewgenics folder), or copy both files to
    `Android/data/ch.plum.mewgenics/files/game/` or `Android/obb/ch.plum.mewgenics/`.
-3. Start "Mewgenics", tap "Spielen". The first start builds the texture atlases (~30 s).
+3. Open "Gatera" and tap "Play". The first start builds the texture atlases (~30 s).
 
 Touch controls: tap = click (on a battle tile the first tap previews the move, the second confirms —
 the game's own hover-then-click), drag with one finger = drag (cats into the house, items),
 two-finger tap = right click, three-finger tap = middle click (tactical view), Android back = Escape
 (pause menu). A compact draggable/collapsible floating **R / M** helper pill (enabled by default in
-the launcher) makes right-click (tap `R` for one-shot right click, long-press `R` to lock) and
+More options) makes right-click (tap `R` for one-shot right click, long-press `R` to lock) and
 middle-click / tactical view (tap `M` to toggle) effortless with one thumb.
 
-The launcher offers three render resolution presets: **Performance (1280 px)** for smooth rain and
-heavy battles on mid-range/Mali GPUs, **Standard (1920 px)**, and **Full display resolution**
-(sharper, slower). On Android a low-memory profile is forced in `settings.txt`
+The start menu speaks the language you pick for the game (its texts are in English, Spanish and German) and sets the
+frame-rate cap, 30 or 60; 30 is recommended. Turn on **Open the game directly** to skip it; a long press on the icon,
+then **Options**, brings it back. **More options** has the picture size (960, 1280 or 1920 px wide, or the full
+display), the touch buttons, saves, game files and logs. On Android a low-memory profile is forced in `settings.txt`
 (`texture_scale_big 0.5`, `curve_resolution 2.5`, smaller sound cache, no MSAA), because some vendors
 kill foreground apps above ~4 GB of anonymous memory. Saves live in
 `Android/data/ch.plum.mewgenics/files/user/` and can be imported from PC (`steamcampaign01..03.sav`)
-or exported right from the launcher.
+or exported from **More options**.
 
 ## How it works
 
