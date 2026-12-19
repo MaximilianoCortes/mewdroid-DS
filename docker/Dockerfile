@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxss-dev libxfixes-dev libxtst-dev libasound2-dev libpulse-dev libdrm-dev \
       libegl1-mesa-dev libgles2-mesa-dev libgbm-dev libgl1-mesa-dev \
  && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --no-cache-dir --break-system-packages capstone==5.0.9 pefile==2024.8.26 pillow==12.1.1
+RUN pip3 install --no-cache-dir --break-system-packages capstone==5.0.9 pefile==2024.8.26
 
 # Rust toolchain + aarch64-linux-android target for the clean-room Cranelift JIT (jit/)
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo

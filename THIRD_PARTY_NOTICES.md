@@ -23,6 +23,12 @@
 | [bcdec](https://github.com/iOrange/bcdec) | 80859ed | MIT or Unlicense |
 | [iced-x86](https://github.com/icedland/iced) (`jit/`, Lazy JIT mode) | 1.22.0 | MIT |
 | [Cranelift](https://github.com/bytecodealliance/wasmtime) (`cranelift-codegen`, `cranelift-frontend`, `jit/`, Lazy JIT mode) | 0.138.0 | Apache-2.0 WITH LLVM-exception |
+| [tiny-skia](https://github.com/linebender/tiny-skia) (`panelkit/`) | 0.11 | BSD-3-Clause |
+| [png](https://github.com/image-rs/image-png) (`panelkit/`) | 0.17 | MIT or Apache-2.0 |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide) (`panelkit/`) | 0.8 | MIT, Zlib or Apache-2.0 |
+| [serde_json](https://github.com/serde-rs/json) (`panelkit/`) | 1 | MIT or Apache-2.0 |
+
+`jit/Cargo.lock` lists every crate that goes into the APK, with its exact version.
 
 The full license texts ship with each fetched source tree in `third_party/`.
 
@@ -31,12 +37,6 @@ The full license texts ship with each fetched source tree in `third_party/`.
 | Component | Version | License |
 |---|---|---|
 | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (start menu typeface, `android/app/src/main/assets/fonts/`) | Google Fonts, 2022 | SIL Open Font License 1.1 (text next to the file) |
-
-## Fetched only for the optional second-screen panel (`tools/panel_assets.py`), never linked or shipped
-
-| Component | Version | License |
-|---|---|---|
-| [JPEXS Free Flash Decompiler](https://github.com/jindrapetrik/jpexs-decompiler) (exports the art on your PC) | 26.6.0 | GPL-3.0 |
 
 ## Not included
 

@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased (dual-screen branch)
-- Optional companion panel on a second display, AOT only, in English or Spanish (`docs/second-screen.md`).
+## MewDroid Duo 0.4.0
+- **The second screen works in the Lazy JIT build**, the one that carries nothing from the game. The app makes its drawings and texts on the device from your `resources.gpak` (`panelkit/`, Rust); no PC step.
+- **The whole game is translated before the first start**, once, with a progress bar (~55,500 functions). The translated code is faster too: XMM registers live in variables, calls, switches and division are inline, and calls out of the game look up no thread-local storage. At the 30 fps cap on an AYN Thor it takes about the same CPU as the AOT build.
+- Translator fixes: the overflow flag of shifts by one; a test against the real instructions (400,000 snippets of the game, 392 kinds) finds no difference.
+- Loading screen with the logo instead of a black screen.
+- A black screen under the panel stops what was on that display (a front end with an animated wallpaper kept drawing unseen and heated the device).
+- Its own app id, so it installs next to the original port.
+- Fix: importing a PC save failed on Android 13 and older ("Invalid save database"): the game's tables are STRICT, which the system's SQLite there cannot read. The save is now checked on a copy and stored byte for byte.
+- Fix: exporting a save could leave an empty file if Android closed the app while the file picker was open.
+- After going to another app and back in the middle of a fight, the panel still knows each cat and the abilities already used.
+- Optional companion panel on a second display, in English or Spanish (`docs/second-screen.md`).
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).
 - The panel follows the ability the game has selected (read from `PlayerBrain`), so cancelling with B or Esc, or picking an ability on the top screen, shows below too. Cancel no longer sends Esc when nothing is selected (that opened the pause menu). Items use the key of their type (weapon 2, trinket/food 3); self-use items get the second press the game needs.
 - Items show how many uses they have left (ability +0x38, read live), with a tag like the game's.
@@ -25,7 +34,7 @@
 - The panel no longer shows a warning on top of the end-of-fight summary.
 - `tools/save_lab.py`: `--objeto` and `--lesiones` for test saves. `setprop debug.mew.registro 1` copies the game lines the panel receives to runtime.log.
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
-- Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).
+- Guard against a null pointer read when the adventure box picks up a cat at the end of the night.
 - The game gets the same window and GL context back when it recreates its window (Android allows only one).
 - `SDL_GetWindowSizeInPixels` is cached within a frame.
 - Mods in `files/game/mods/` are passed to the game with `-modpaths`.

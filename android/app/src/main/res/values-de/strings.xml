@@ -44,6 +44,7 @@
 
 
     <string name="touch_help">• R tippen → nächster Tipp ist ein Rechtsklick (Untersuchen / Umdrehen). R gedrückt halten → Dauer-Rechtsklick.\n• M tippen → Mittelklick (Taktikansicht ein/aus). Auch per 2-Finger-Tipp (Rechtsklick) oder 3-Finger-Tipp (Mittelklick) nutzbar.\n• Die Leiste lässt sich am Griff verschieben oder mit › einklappen.</string>
+    <string name="panel_push">Kopiere zuerst die Zeichnungen vom PC: tools/panel_push.sh.</string>
     <string name="panel_missing">Der zweite Bildschirm funktioniert nur mit Version 1.1.21239 des Spiels.</string>
     <string name="help_footer">Spieldaten: Mewgenics.exe und resources.gpak (~5,1 GB) aus deiner eigenen Steam-Installation (Import-Ordner: %1$s oder Plum Hub OBB: %2$s).\n\nPC-Saves findest du unter %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
@@ -84,10 +85,9 @@
     <string name="save_err_open">Datei konnte nicht geöffnet werden.</string>
     <string name="save_err_not_sqlite">Ungültige Datei: Kein Mewgenics-Spielstand (SQLite-.sav erwartet).</string>
     <string name="save_err_no_tables">SQLite-Datei enthält keine Mewgenics-Tabellen (properties/cats).</string>
-    <string name="save_steamid_aligned"> (Steam-ID angepasst)</string>
     <string name="save_err_db">Spielstand-Datenbank ungültig: %1$s</string>
     <string name="save_err_overwrite">Konnte Ziel-Slot nicht überschreiben.</string>
-    <string name="save_import_ok">PC-Spielstand in Slot %1$d (%2$s) importiert%3$s!</string>
+    <string name="save_import_ok">PC-Spielstand in Slot %1$d (%2$s) importiert!</string>
     <string name="save_import_failed">Spielstand-Import fehlgeschlagen: %1$s</string>
     <string name="save_err_write">Zieldatei konnte nicht geschrieben werden.</string>
     <string name="save_export_ok">Slot %1$d (%2$s) exportiert!</string>

@@ -5,6 +5,7 @@ gen.new/
 gen.old/
 build/
 jit/target/
+panelkit/target/
 work/
 out/
 *.exe

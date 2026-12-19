@@ -53,22 +53,29 @@ final class MewSave {
         return best;
     }
 
+    /**
+     * Writes to `copy` the save in a form that Android's SQLite can read. The game's tables are STRICT (SQLite 3.37+), and
+     * up to Android 13 the system's SQLite is older: it calls such a file corrupt, and then deletes it. In the copy
+     * ") STRICT" becomes ")" and spaces in the schema (first pages): same length, so the file stays valid and the data
+     * do not change. For reading only; the save itself is never touched.
+     */
+    static void readableCopy(File sav, File copy) throws java.io.IOException {
+        byte[] raw = Files.readAllBytes(sav.toPath());
+        byte[] pat = ") STRICT".getBytes(StandardCharsets.US_ASCII);
+        int lim = Math.min(raw.length - pat.length, 65536);
+        for (int i = 0; i <= lim; i++) {
+            int j = 0;
+            while (j < pat.length && raw[i + j] == pat[j]) j++;
+            if (j == pat.length) for (int k = 1; k < pat.length; k++) raw[i + k] = ' ';
+        }
+        Files.write(copy.toPath(), raw);
+    }
+
     static String read(File sav, File cacheDir) {
         File copy = new File(cacheDir, "partida.db");
         SQLiteDatabase db = null;
         try {
-            // El juego usa tablas «STRICT» (SQLite 3.37+) y el SQLite de Android de la Thor es más viejo y no abre
-            // el archivo. En la copia se cambia «) STRICT» por «)» y espacios en el esquema (primeras páginas): mismo
-            // largo, así que el archivo sigue siendo válido, y los datos no cambian.
-            byte[] raw = Files.readAllBytes(sav.toPath());
-            byte[] pat = ") STRICT".getBytes(StandardCharsets.US_ASCII);
-            int lim = Math.min(raw.length - pat.length, 65536);
-            for (int i = 0; i <= lim; i++) {
-                int j = 0;
-                while (j < pat.length && raw[i + j] == pat[j]) j++;
-                if (j == pat.length) for (int k = 1; k < pat.length; k++) raw[i + k] = ' ';
-            }
-            Files.write(copy.toPath(), raw);
+            readableCopy(sav, copy);
             db = SQLiteDatabase.openDatabase(copy.getPath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS);
             JSONObject out = new JSONObject();
             JSONObject props = new JSONObject();

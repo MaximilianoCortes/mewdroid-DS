@@ -106,6 +106,7 @@ public class Launcher extends Activity {
     @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (b != null) pendingExportSlot = b.getInt("exportSlot");
         // Relaunched from the home screen while the game runs further up the same task: show the game.
         if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
@@ -158,6 +159,7 @@ public class Launcher extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putInt("exportSlot", pendingExportSlot);       // Android may close the app while the file picker is open
         out.putInt("page", page == PAGE_LANGUAGE ? PAGE_MAIN : page);
     }
 
@@ -258,7 +260,8 @@ public class Launcher extends Activity {
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             boolean game = GameImporter.installed(gameDir(this));
-            int help = !second ? R.string.row_panel_none : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_missing : R.string.row_panel_help;
+            int help = !second ? R.string.row_panel_none : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_missing
+                    : !BuildConfig.LAZY_JIT && !MewPanel.installed(this) ? R.string.panel_push : R.string.row_panel_help;
             p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
             p.addView(line());
         }
@@ -370,7 +373,7 @@ public class Launcher extends Activity {
         if (BuildConfig.LAZY_JIT) clearJitBtn = button(R.string.btn_clear_jit, v -> clearJitCache());
         p.addView(clearJitBtn == null ? buttons(again) : buttons(again, clearJitBtn));
         p.addView(note(getString(R.string.help_footer, importDir(this).getAbsolutePath(),
-                obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.mewgenics")));
+                obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/" + getPackageName())));
 
         p.addView(heading(R.string.hdr_diagnostics));
         p.addView(buttons(button(R.string.btn_copy_log, v -> copyDiagnosticLog()), button(R.string.btn_export_log, v -> exportDiagnosticLog())));
@@ -744,7 +747,6 @@ public class Launcher extends Activity {
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
         gameLaunched = true;
-        PanelBack.open(this);
         startActivity(i);
     }
 

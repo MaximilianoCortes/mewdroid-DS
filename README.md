@@ -16,11 +16,10 @@ the runtime, the recompiler setup and the JIT. MewDroid Duo adds the second scre
 <img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="720">
 
 Two modes are supported:
-- **Clean-Room Lazy JIT (`--lazy`, default / recommended):** An on-device Rust + `iced-x86` +
-  **Cranelift ARM64** JIT compiles functions directly from **your own** Steam `Mewgenics.exe` on
-  first run and caches native ARM64 code on-device (`user/jit_cache/`). The APK contains **zero
-  copyrighted game code and zero game assets** (~12 MB `libmain.so`), works across Steam updates of
-  `Mewgenics.exe`, and runs at **100–120 fps** with ~200 ms warm-boot cache reload.
+- **Clean-Room Lazy JIT (`--lazy`, default / recommended, the APK in Releases):** A small Rust translator (`iced-x86` +
+  **Cranelift**) turns **your own** `Mewgenics.exe` into ARM64 code on the device. The whole game is translated once,
+  before the first start, with a progress bar (half a minute on an AYN Thor with a low CPU limit) and kept in
+  `user/jit_cache/`. The APK (6 MB) contains **no game code and no game assets**.
 - **Expert AOT Static Recompilation:** Translates `Mewgenics.exe` to C ahead of time with `pcrecomp`
   and compiles natively with the Android NDK on your own machine (for `1.1.21239`).
 
@@ -63,7 +62,7 @@ built-in low-memory profile), ~6 GB free storage for the game data.
 
 ## Build
 
-### Option A: Clean-Room Lazy JIT APK (recommended, ~3 minutes, no EXE needed at build time)
+### Option A: Clean-Room Lazy JIT APK (recommended, no EXE needed at build time)
 
 Or download the prebuilt clean-room APK from [GitHub Releases](../../releases) — it contains zero
 game code and works with your Steam `Mewgenics.exe` on-device.
@@ -74,8 +73,8 @@ docker build -t mewgenics-build docker/                     # Rust + NDK + Andro
 docker run --rm -v "$PWD":/w mewgenics-build tools/build.sh --lazy
 ```
 
-This compiles `jit/` (`libmewjit.a`), links `libmain.so` (~12 MB, zero lifted code), and writes
-`out/Mewgenics-Android-Lazy-<version>.apk`.
+This compiles `jit/` and `panelkit/` (`libmewjit.a`), links `libmain.so` (no lifted code), and writes
+`out/MewDroid-Duo-<version>.apk`.
 
 ### Option B: Expert AOT Static Recompilation (requires Steam build `1.1.21239`)
 
@@ -89,22 +88,18 @@ docker run --rm -v "$PWD":/w -v "/path/to/steamapps/common/Mewgenics":/game:ro \
 
 `tools/build.sh` fetches the pinned third-party sources (`tools/fetch_deps.sh`), catalogues and lifts
 the executable to C (`gen/`, ~56,000 functions), compiles everything for arm64 (30–60 minutes the
-first time) and writes `out/Mewgenics-Android-<version>.apk`. To sign with your own key set
+first time) and writes `out/MewDroid-Duo-AOT-<version>.apk`. To sign with your own key set
 `MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS`, `MEW_KEY_PASSWORD` (pass them with `-e`).
-
-### Optional: second-screen panel (AOT only, experimental)
-
-On devices with two displays, such as the AYN Thor, a companion panel can use the other screen: cards, turn order, your
-cats at home and events. It is built from your own game files; see [`docs/second-screen.md`](docs/second-screen.md).
-Single-screen devices behave as before.
 
 ## Install and play
 
-1. `adb install -r out/Mewgenics-Android-<version>.apk`
+1. Install the APK from [Releases](../../releases), or your own: `adb install -r out/MewDroid-Duo-<version>.apk`. It has its
+   own app id, so it lives next to the original port and does not touch its data.
 2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
    in the start menu with "Import game data" (pick the Mewgenics folder), or copy both files to
-   `Android/data/ch.plum.mewgenics/files/game/` or `Android/obb/ch.plum.mewgenics/`.
-3. Open "MewDroid Duo" and tap "Play". The first start builds the texture atlases (~30 s).
+   `Android/data/io.github.espi0207.mewdroidduo/files/game/` or `Android/obb/io.github.espi0207.mewdroidduo/`.
+3. Open "MewDroid Duo" and tap "Play". The first time it prepares the game from your copy (a progress bar; under a
+   minute on an AYN Thor) and then builds the texture atlases (~30 s).
 
 Touch controls: tap = click (on a battle tile the first tap previews the move, the second confirms —
 the game's own hover-then-click), drag with one finger = drag (cats into the house, items),
@@ -119,7 +114,7 @@ then **Options**, brings it back. **More options** has the picture size (960, 12
 display), the touch buttons, saves, game files and logs. On Android a low-memory profile is forced in `settings.txt`
 (`texture_scale_big 0.5`, `curve_resolution 2.5`, smaller sound cache, no MSAA), because some vendors
 kill foreground apps above ~4 GB of anonymous memory. Saves live in
-`Android/data/ch.plum.mewgenics/files/user/` and can be imported from PC (`steamcampaign01..03.sav`)
+`Android/data/io.github.espi0207.mewdroidduo/files/user/` and can be imported from PC (`steamcampaign01..03.sav`)
 or exported from **More options**.
 
 ## How it works
@@ -127,8 +122,8 @@ or exported from **More options**.
 - **Execution (Lazy JIT or AOT):**
   - *Lazy JIT (`jit/`, `runtime/src/w64_jit.c`):* Clean-room Rust crate using `iced-x86` and
     `cranelift-codegen` compiles x86-64 functions directly from the mapped PE image to native ARM64
-    machine code on demand (with 1,024-instruction chunking for huge functions, Win64 `.pdata` C++
-    EH support, and an ASLR-safe persistent disk cache in `user/jit_cache/`).
+    machine code: all ~55,500 of them before the first start (`pretranslate.rs`), anything new on demand. With Win64 `.pdata`
+    C++ exceptions and a disk cache that works at any address.
   - *Expert AOT Lift:* [pcrecomp](https://github.com/sp00nznet/pcrecomp)'s `generate64` (pinned,
     plus [`tools/patches/pcrecomp-mewgenics.patch`](tools/patches/pcrecomp-mewgenics.patch)) turns
     every function into C; `tools/directcalls.py` and `tools/shadowcpu.py` make direct calls and
@@ -144,7 +139,8 @@ or exported from **More options**.
 - **Android app** (`android/`): launcher (data import, options) + an SDL activity; touch → mouse
   mapping with right click and drag support lives in `runtime/src/sdl_bridge.c`.
 
-Repository layout: `jit/` clean-room Cranelift ARM64 Lazy JIT crate · `runtime/` Win64 runtime ·
+Repository layout: `jit/` clean-room Cranelift ARM64 Lazy JIT crate · `panelkit/` the second screen's art, made on the
+device · `panel-web/` the second screen's page · `runtime/` Win64 runtime ·
 `tools/` catalog, lift passes, generators, build scripts · `config/` per-build AOT lift settings ·
 `host/` Linux debug host · `android/` the app · `docker/` build image · `port/RECOMP_STATUS.md`
 status/evidence · `AGENTS.md` developer notes.

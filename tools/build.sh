@@ -1,9 +1,9 @@
 #!/bin/sh
 # One-shot build:
 #   Clean-Room Lazy JIT APK (no PC copy needed at build time):
-#     tools/build.sh --lazy                      -> out/Mewgenics-Android-Lazy-<version>.apk
+#     tools/build.sh --lazy                      -> out/MewDroid-Duo-<version>.apk
 #   Expert AOT APK (static recompilation from your own Mewgenics.exe):
-#     tools/build.sh /path/to/Mewgenics.exe      -> out/Mewgenics-Android-AOT-<version>.apk
+#     tools/build.sh /path/to/Mewgenics.exe      -> out/MewDroid-Duo-AOT-<version>.apk
 #
 # Run inside the build image (docker/Dockerfile), or on a Linux box with Rust + aarch64-linux-android,
 # clang, python3 and ANDROID_SDK pointing at an SDK with NDK 27.3.13750724 and CMake 3.31.6.
@@ -56,9 +56,9 @@ echo "sdk.dir=$SDK" > android/local.properties
 VER=$(grep -o 'versionName = "[^"]*"' android/app/build.gradle.kts | cut -d'"' -f2)
 mkdir -p out
 if [ "$LAZY" = "1" ]; then
-  OUT="out/Mewgenics-Android-Lazy-$VER.apk"
+  OUT="out/MewDroid-Duo-$VER.apk"
 else
-  OUT="out/Mewgenics-Android-AOT-$VER.apk"
+  OUT="out/MewDroid-Duo-AOT-$VER.apk"
 fi
 cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
 ls -lh "$OUT"

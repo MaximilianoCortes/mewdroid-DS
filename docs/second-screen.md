@@ -9,37 +9,33 @@ shown and no setting changes.
 **Experimental.** The panel follows the game's language: Spanish if the game is in Spanish, English for every other language.
 
 ## Requirements
-- The **AOT** build made from `Mewgenics.exe` 1.1.21239. The panel reads the game through hooks in the lifted code, so the
-  Lazy JIT build has no panel.
+- `Mewgenics.exe` 1.1.21239 (Steam). The panel reads the game's memory through hooks at fixed addresses, so it stays off with
+  any other version; the game itself still runs.
 - A second display that Android reports as such. The layout is drawn at 1240 × 1080 and is scaled and centred on others.
-- The panel files, built from your own copy of the game. They contain game art and text, so they are not in this
-  repository and not in the APK.
+- Nothing else: the app makes the panel's drawings and texts on the device, from your own `resources.gpak`, the first time you
+  play (about 5 seconds on the Thor, 46 MB). They contain game art and text, so they are not in this repository and not in the APK.
 
 ## Set up
-```sh
-# 1. the APK (see README, option B)
-docker run --rm -v "$PWD":/w -v "/path/to/steamapps/common/Mewgenics":/game:ro \
-  mewgenics-build tools/build.sh /game/Mewgenics.exe
-# 2. the panel files -> work/panel/
-docker run --rm -v "$PWD":/w -v "/path/to/steamapps/common/Mewgenics":/game:ro \
-  mewgenics-build tools/panel_assets.py /game
-# 3. install, start the app once so that its folder exists, then copy the panel
-adb install -r out/Mewgenics-Android-AOT-<version>.apk
-tools/panel_push.sh
-```
-The launcher then shows **Second screen** with a checkbox. Turn it off when the second display is a TV or a monitor.
+Install, choose your game files and tap Play. The start menu has a **Second screen** switch; turn it off when the second
+display is a TV or a monitor. The drawings are made again if your game files or your mods change.
+
+An AOT build does not carry the generator: with the app installed and opened once, run
+`tools/panel_push.sh /path/to/steamapps/common/Mewgenics` on the PC (needs Rust and adb).
 
 The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no key yet (the game ships without one).
 
 ## How it works
 | Part | What it does |
 |---|---|
-| `tools/mew_*_patch.py` | Insert small hook calls into the lifted C (`tools/regen.sh` runs them after the lift) |
+| `runtime/src/w64_jit.c` | Hooks of the Lazy JIT build: the game functions below call ours on entry |
+| `tools/mew_*_patch.py` | The same hooks for the AOT build, written into the lifted C (`tools/regen.sh` runs them after the lift) |
 | `android/native/android_main.c` | Hooks; reads the active character and all units from game memory; moves cats in and out of the adventure box on the game's own thread |
+| `Prepare.java` | Before the first start: translates the game's code and makes the panel's files, with a progress bar |
+| `PanelBack.java` | A black screen under the panel. Without it, whatever was on that display kept drawing unseen: on the Thor, a front end with an animated wallpaper took more than half a core |
 | `MewPanel.java` | `Presentation` with a WebView; four times a second passes combat log lines and live data to the page, and sends key presses back |
 | `MewSave.java` | Reads a **copy** of the save, read-only, whenever it changes (cats, rooms, family, adventure team) |
 | `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `ingles.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
-| `tools/panel_assets.py` | Takes art and text out of `resources.gpak` (JPEXS FFDec) and builds the package with `panel_tablas.py`, `panel_habilidades.py`, `panel_art.py` (cat parts, poses, paper and signs), `eventos.py`, `stat_mods.py` and `panel_bundle.py` |
+| `panelkit/` | Rust crate, also a command-line tool: reads `resources.gpak`, its SWF drawings and its data files, and writes icons, portraits, cat parts and poses, paper and signs, the font and the tables in both languages. It does the same as the Python and JPEXS FFDec tools it replaces; the texts and the cat art came out identical |
 
 ### Game structures (build 1.1.21239)
 `glaiel::Character`, vtable `0x140f12b58`, one every `0xEE0` bytes:
@@ -63,7 +59,7 @@ Functions hooked: `140952760` (game log line), `14010A9B0` (turn begins), `1401F
 
 `setprop debug.mew.volcar 1` writes a memory dump of the active unit to `user/volcados/` each turn, for research.
 
-## Also in this branch (all AOT devices)
+## Also in this fork
 - **End-of-night crash guard** (`tools/mew_box_patch.py`): the adventure box can pick up a cat that is not in a scene yet and
   play a sound on it, which read a null pointer. The cat now goes in without the sound and `runtime.log` gets a `[nulo]` line.
 - **Box requests expire** (`android_main.c`): on days without an adventure box, a request from the panel used to wait and was

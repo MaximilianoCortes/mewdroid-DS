@@ -301,6 +301,7 @@ public class MewActivity extends SDLActivity {
             if (d == null) return;
             panel = new MewPanel(this, d);
             panel.show();
+            PanelBack.open(this, d);
         } catch (Throwable t) {
             Log.w("Mewgenics", "panel: " + t);
             panel = null;

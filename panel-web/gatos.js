@@ -1,5 +1,5 @@
 // Dibuja los gatos de la partida con sus propias piezas, pelaje y colores, y los mueve con las animaciones 2D del juego.
-// Los datos salen de arte/ (tools/panel_art.py): cada pieza en grises; aquí se tiñen con la fila de la paleta del gato.
+// Los datos salen de arte/ (panelkit/src/art.rs): cada pieza en grises; aquí se tiñen con la fila de la paleta del gato.
 // Cada parte se pinta una sola vez en un lienzo pequeño; animar es recolocar esos lienzos, así que cuesta muy poco.
 
 const P_ = { cuerpo: 0, cabeza: 1, cola: 2, pata: 3 };   // sitio en g.dib: 3 + 2 × pieza

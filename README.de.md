@@ -7,11 +7,10 @@ Die PC-Version von **Mewgenics** als native Android-App (arm64) auf einer eigene
 Win64-Laufzeit mit SDL3 und OpenGL ES – kein Emulator, kein Wine, kein Box64.
 
 Zwei Modi werden unterstützt:
-- **Clean-Room Lazy JIT (`--lazy`, Standard / empfohlen):** Ein On-Device-JIT aus Rust + `iced-x86`
-  + **Cranelift ARM64** übersetzt x86-64-Funktionen direkt auf dem Gerät aus **deiner eigenen**
-  Steam-`Mewgenics.exe` in nativen ARM64-Maschinencode und speichert ihn dauerhaft im Geräte-Cache
-  (`user/jit_cache/`). Die APK enthält **null Spielcode und null Spieldaten** (~12 MB `libmain.so`),
-  funktioniert auch mit neueren Steam-Updates und läuft mit **100–120 fps** bei ~200 ms Warmstart.
+- **Clean-Room Lazy JIT (`--lazy`, Standard / empfohlen, die APK in den Releases):** Ein kleiner Übersetzer in Rust
+  (`iced-x86` + **Cranelift**) macht aus **deiner eigenen** `Mewgenics.exe` auf dem Gerät ARM64-Code. Das ganze Spiel
+  wird einmal vor dem ersten Start übersetzt, mit Fortschrittsbalken, und in `user/jit_cache/` behalten. Die APK (6 MB)
+  enthält **keinen Spielcode und keine Spieldaten**.
 - **Experten-AOT (Statische Rekompilierung):** Übersetzt `Mewgenics.exe` vorab mit `pcrecomp` nach
   C und kompiliert lokal mit dem Android-NDK (für Build `1.1.21239`).
 
@@ -66,8 +65,8 @@ docker build -t mewgenics-build docker/                     # Rust + NDK + Andro
 docker run --rm -v "$PWD":/w mewgenics-build tools/build.sh --lazy
 ```
 
-Baut `jit/` (`libmewjit.a`), linkt `libmain.so` (~12 MB, null gelifteter Code) und schreibt
-`out/Mewgenics-Android-Lazy-<Version>.apk`.
+Baut `jit/` und `panelkit/` (`libmewjit.a`), linkt `libmain.so` (null gelifteter Code) und schreibt
+`out/MewDroid-Duo-<Version>.apk`.
 
 ### Option B: Experten-AOT-Rekompilierung (benötigt Steam-Build `1.1.21239`)
 
@@ -81,17 +80,19 @@ docker run --rm -v "$PWD":/w -v "/pfad/zu/steamapps/common/Mewgenics":/game:ro \
 
 `tools/build.sh` holt die fest versionierten Fremdquellen (`tools/fetch_deps.sh`), katalogisiert und
 übersetzt die EXE nach C (`gen/`, rund 56.000 Funktionen), kompiliert alles für arm64 (beim ersten
-Mal 30–60 Minuten) und schreibt `out/Mewgenics-Android-<Version>.apk`. Mit eigenem Schlüssel
+Mal 30–60 Minuten) und schreibt `out/MewDroid-Duo-AOT-<Version>.apk`. Mit eigenem Schlüssel
 signieren: `MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS`, `MEW_KEY_PASSWORD` setzen
 (mit `-e` an `docker run` übergeben).
 
 ## Installieren und spielen
 
-1. `adb install -r out/Mewgenics-Android-<Version>.apk`
+1. Die APK aus den [Releases](../../releases) installieren oder die eigene: `adb install -r out/MewDroid-Duo-<Version>.apk`.
+   Sie hat eine eigene App-ID und lässt den ursprünglichen Port und seine Daten unberührt.
 2. `Mewgenics.exe` und `resources.gpak` (5,1 GB) aus deinem Steam-Ordner aufs Gerät bringen –
    entweder im Launcher über „Spieldaten importieren“ (Mewgenics-Ordner wählen) oder beide Dateien
-   nach `Android/data/ch.plum.mewgenics/files/game/` oder `Android/obb/ch.plum.mewgenics/` kopieren.
-3. „Mewgenics“ starten, „Spielen“ tippen. Der erste Start baut die Textur-Atlanten (rund 30 s).
+   nach `Android/data/io.github.espi0207.mewdroidduo/files/game/` oder `Android/obb/io.github.espi0207.mewdroidduo/` kopieren.
+3. „MewDroid Duo“ starten, „Spielen“ tippen. Beim ersten Mal bereitet die App das Spiel aus deiner Kopie vor
+   (Fortschrittsbalken) und baut dann die Textur-Atlanten (rund 30 s).
 
 Bedienung: Tippen = Klicken (auf einem Kampffeld zeigt das erste Tippen den Weg, das zweite
 bestätigt – wie Maus-Hover und Klick im Original), mit einem Finger ziehen = Ziehen (Katzen ins Haus,
@@ -105,7 +106,7 @@ flüssigen Regen & große Kämpfe auf Mittelklasse-/Mali-GPUs, **Standard (1920 
 Bildschirmauflösung** (schärfer, langsamer). Auf Android wird in `settings.txt` ein Sparprofil
 erzwungen (`texture_scale_big 0.5`, `curve_resolution 2.5`, kleinerer Sound-Cache, kein MSAA), weil
 manche Hersteller Vordergrund-Apps über rund 4 GB anonymem Speicher beenden. Spielstände liegen in
-`Android/data/ch.plum.mewgenics/files/user/` und lassen sich direkt im Launcher vom PC importieren
+`Android/data/io.github.espi0207.mewdroidduo/files/user/` und lassen sich direkt im Launcher vom PC importieren
 (`steamcampaign01..03.sav`) oder wieder exportieren.
 
 ## Wie es funktioniert

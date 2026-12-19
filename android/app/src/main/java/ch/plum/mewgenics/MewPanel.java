@@ -49,6 +49,10 @@ final class MewPanel extends Presentation {
     private boolean running, ready, nativeOk = true;
     private String lastLive = "", lastCaja = "";
     private int lastToggles = -1;
+    // Lo escrito por el juego desde que empezó el combate. Al ir a otra aplicación y volver, el panel es nuevo: sin esto
+    // no sabría los nombres de los gatos ni qué habilidades están gastadas. Solo se toca desde el hilo de la interfaz.
+    private static final StringBuilder story = new StringBuilder();
+    private boolean told;
     // partida guardada (fuera de combate): se relee en otro hilo cuando cambia el archivo
     private final java.util.concurrent.ExecutorService saveThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private long saveSeen = -1, saveCheckedAt;
@@ -132,7 +136,7 @@ final class MewPanel extends Presentation {
         s.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(), "Mew");
         web.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = ""; lastCaja = ""; lastToggles = -1; saveSeen = -1; }
+            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = ""; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false; }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
@@ -166,7 +170,12 @@ final class MewPanel extends Presentation {
             if (!nativeOk) return;
             String caja = nativeCajaEstado();   // ¿casa cargada?, gatos en la caja de aventura y respuesta a «a la caja»
             if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
+            if (!told) {
+                told = true;
+                if (story.length() > 0) web.evaluateJavascript("mew.repasar(" + JSONObject.quote(story.toString()) + ")", null);
+            }
             byte[] raw = nativePollLog();
+            if (raw != null) remember(new String(raw, CP1252));
             String live = nativeLive();
             if (live == null) live = "";
             if (raw == null && live.equals(lastLive)) return;
@@ -177,6 +186,12 @@ final class MewPanel extends Presentation {
             nativeOk = false;   // libmain.so sin estas funciones: la página se queda con lo que tenga
             Log.w("Mewgenics", "panel: " + t);
         }
+    }
+
+    private static void remember(String lines) {
+        int i = lines.lastIndexOf("LOAD LEVEL");
+        if (i >= 0) { story.setLength(0); lines = lines.substring(i); }
+        if (story.length() + lines.length() < 400_000) story.append(lines);
     }
 
     /** Cada 3 s: si la partida guardada ha cambiado, la lee (en otro hilo) y se la pasa a la página. */

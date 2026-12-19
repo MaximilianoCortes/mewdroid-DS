@@ -4,6 +4,6 @@
     <shortcut android:shortcutId="opciones" android:enabled="true" android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/shortcut_options" android:shortcutLongLabel="@string/shortcut_options_long">
         <intent android:action="ch.plum.mewgenics.OPCIONES"
-            android:targetPackage="ch.plum.mewgenics" android:targetClass="ch.plum.mewgenics.Launcher" />
+            android:targetPackage="@string/app_id" android:targetClass="ch.plum.mewgenics.Launcher" />
     </shortcut>
 </shortcuts>

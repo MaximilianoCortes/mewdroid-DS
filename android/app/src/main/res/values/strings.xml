@@ -44,6 +44,7 @@
 
 
     <string name="touch_help">• Tap R → next tap is a right-click (inspect / flip). Long-press R → locked right-click.\n• Tap M → middle-click (tactical view on/off). You can also use a 2-finger tap (right-click) or 3-finger tap (middle-click).\n• Drag the handle to move the bar, or tap › to collapse it.</string>
+    <string name="panel_push">Copy its drawings from your PC first: tools/panel_push.sh.</string>
     <string name="panel_missing">The second screen only works with version 1.1.21239 of the game.</string>
     <string name="help_footer">Game data: Mewgenics.exe and resources.gpak (~5.1 GB) from your own Steam installation (import folder: %1$s or Plum Hub OBB: %2$s).\n\nPC saves live in %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
@@ -84,10 +85,9 @@
     <string name="save_err_open">Could not open file.</string>
     <string name="save_err_not_sqlite">Invalid file: not a Mewgenics save (SQLite .sav expected).</string>
     <string name="save_err_no_tables">SQLite file does not contain Mewgenics tables (properties/cats).</string>
-    <string name="save_steamid_aligned"> (Steam ID aligned)</string>
     <string name="save_err_db">Invalid save database: %1$s</string>
     <string name="save_err_overwrite">Could not overwrite target slot.</string>
-    <string name="save_import_ok">PC save imported into Slot %1$d (%2$s)%3$s!</string>
+    <string name="save_import_ok">PC save imported into Slot %1$d (%2$s)!</string>
     <string name="save_import_failed">Save import failed: %1$s</string>
     <string name="save_err_write">Could not write destination file.</string>
     <string name="save_export_ok">Slot %1$d (%2$s) exported!</string>

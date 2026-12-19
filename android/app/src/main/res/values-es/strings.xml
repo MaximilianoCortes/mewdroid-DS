@@ -41,6 +41,7 @@
     <string name="hdr_saves">Partidas</string>
     <string name="hdr_touch">Controles táctiles</string>
     <string name="touch_help">• Toca R y el siguiente toque será un clic derecho (examinar, girar). Mantén R para dejarlo fijo.\n• Toca M para el clic central (vista táctica). También vale tocar con 2 dedos (derecho) o con 3 (central).\n• Arrastra el asa para mover la barra o toca › para plegarla.</string>
+    <string name="panel_push">Antes, copia sus dibujos desde el PC: tools/panel_push.sh.</string>
     <string name="panel_missing">La segunda pantalla solo funciona con la versión 1.1.21239 del juego.</string>
     <string name="help_footer">Hacen falta Mewgenics.exe y resources.gpak (unos 5,1 GB) de tu propia copia de Steam. Carpeta de importación: %1$s. OBB de Plum Hub: %2$s.\n\nLas partidas del PC están en %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
     <string name="status_data_found">Archivos del juego encontrados (resources.gpak, %1$.2f GB, %2$s).</string>
@@ -76,10 +77,9 @@
     <string name="save_err_open">No se ha podido abrir el archivo.</string>
     <string name="save_err_not_sqlite">El archivo no es una partida de Mewgenics (se esperaba un .sav de SQLite).</string>
     <string name="save_err_no_tables">El archivo SQLite no tiene las tablas de Mewgenics (properties/cats).</string>
-    <string name="save_steamid_aligned"> (Steam ID ajustado)</string>
     <string name="save_err_db">La base de datos de la partida no es válida: %1$s</string>
     <string name="save_err_overwrite">No se ha podido sustituir la partida de esa ranura.</string>
-    <string name="save_import_ok">Partida del PC importada en la ranura %1$d (%2$s)%3$s.</string>
+    <string name="save_import_ok">Partida del PC importada en la ranura %1$d (%2$s).</string>
     <string name="save_import_failed">No se ha podido importar la partida: %1$s</string>
     <string name="save_err_write">No se ha podido escribir el archivo de destino.</string>
     <string name="save_export_ok">Ranura %1$d (%2$s) exportada.</string>

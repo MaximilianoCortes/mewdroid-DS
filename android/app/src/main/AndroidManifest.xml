@@ -5,6 +5,8 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- gives the buttons back to the game after opening the black screen under the panel (PanelBack) -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
     <!-- allowNativeHeapPointerTagging=false: the recompiled x86-64 code sees heap pointers as
          plain 64-bit integers; tagged pointers (top byte) would leak into its arithmetic. -->
     <application
@@ -42,7 +44,7 @@
             android:process=":game"
             android:exported="false"
             android:launchMode="singleInstance"
-            android:taskAffinity="ch.plum.mewgenics.panel"
+            android:taskAffinity="${applicationId}.panel"
             android:excludeFromRecents="true"
             android:resizeableActivity="true"
             android:theme="@style/PanelBack"

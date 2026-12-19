@@ -124,7 +124,10 @@ function reconocer() {
 }
 
 // ----- lo que llega del juego -----
+let repasando = false;
 window.mew = {
+  // el panel es nuevo (se volvió de otra aplicación) y el combate ya había empezado: lo ocurrido, sin avisos
+  repasar(lineas) { repasando = true; try { lineas.split("\n").forEach(linea); } finally { repasando = false; } },
   recibir(lineas, v) {
     if (lineas) lineas.split("\n").forEach(linea);
     if (v) {
@@ -635,6 +638,7 @@ function refrescarTropa() {
 
 // ----- avisos -----
 function aviso(titulo, sub, tipo, quien) {
+  if (repasando) return;
   if (panel.classList.contains("resumiendo")) return;   // con el resumen final a la vista, nada encima (19-dic)
   const t = $("#tetoca"), k = quien && registrar(gatoLlamado(quien)), c = $("#tetocaG"); t.className = "capa tetoca " + (tipo || "");
   const tb = t.querySelector("b"); tb.textContent = titulo; $("#tetocaN").textContent = sub;
@@ -794,6 +798,8 @@ mew.partida = p => {
   // el juego guarda al acabar el evento: pasado un rato, el evento ya no es el de ahora
   if (evento && antes && antes.t !== p.t && Date.now() - evento.t > 6000) evento = null;
   if (panel.classList.contains("equipando")) pintarFuera();
+  // la partida puede llegar después del turno: entonces se sabe quién es cada gato y cómo es
+  else if (enCombate && vivo) { reconocer(); ordenVisto = ""; refrescar(); if (!panel.classList.contains("leyendo")) pintar(); }
 };
 // lo que se ve de cada gato propio en combate se recuerda (cartas, características, vida)
 function recordar(nombre, a) {

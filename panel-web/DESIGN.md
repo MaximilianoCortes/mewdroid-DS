@@ -42,5 +42,5 @@ It is something to play with, not a dashboard next to the game.
 
 ## Files
 `index.html` (frame), `panel.css` (look), `panel.js` (views and data), `gatos.js` (drawing and poses of the cats), `ingles.js`
-(English), `terreno.svg`. Textures, icons, poses and tables come from `tools/panel_art.py`, `panel_assets.py` and
-`panel_bundle.py`, which read your own `resources.gpak`. None of that art is in this repository.
+(English), `terreno.svg`. Textures, icons, poses and tables come from `panelkit/`, which reads your own `resources.gpak` on
+the device. None of that art is in this repository.
