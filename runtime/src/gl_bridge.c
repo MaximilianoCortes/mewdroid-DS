@@ -198,8 +198,11 @@ static void capture(SDL_Window *w, const char *path)
 }
 
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
+/* end of every frame, on the game's own thread: the second-screen panel asks the game for its numbers here */
+extern void mew_frame_hook(CPU *c) __attribute__((weak));
 static void SDL_GL_SwapWindow_(CPU *c)
 {
+    if (mew_frame_hook) mew_frame_hook(c);
     SDL_Window *w = AP(0);
     uint64_t now = w64_now_ns();
     if (!g_t0) g_t0 = now;

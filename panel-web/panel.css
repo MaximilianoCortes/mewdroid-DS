@@ -113,7 +113,7 @@ canvas.gato.ya { opacity: 1; }
 .ataque.sin-mana { color: #8f8685; }
 .ataque.sin-mana .marco img { opacity: .34; } .ataque.sin-mana .marco { background: #000; }
 .ataque.sin-mana .coste { color: #e0716f; } .ataque.sin-mana .emblema { opacity: .45; }
-.ataque.no { animation: no .24s; }
+.ataque.no, .basico.no, .trasto.no { animation: no .24s; }
 @keyframes no { 25% { transform: translateX(-12px); } 60% { transform: translateX(10px); } }
 .reparte .ataque { animation: reparte .3s calc(var(--i) * 38ms) cubic-bezier(.2, 1.25, .4, 1) backwards; }
 @keyframes reparte { from { transform: translateY(150px) rotate(3deg); opacity: 0; } }
@@ -124,6 +124,9 @@ canvas.gato.ya { opacity: 1; }
 .bolsa { position: absolute; left: 16px; top: 0; width: 570px; height: 284px; display: flex; gap: 12px; }
 .basico { position: relative; flex: 0 0 206px; height: 280px; color: var(--sobre); transition: transform .08s; }
 .basico:active, .trasto:active { transform: scale(.95) translateY(5px); }
+.basico.sin-mana { color: #8f8685; } .basico.sin-mana .marco img { opacity: .34; filter: grayscale(1); } .basico.sin-mana .emblema { opacity: .45; }
+.trasto.sin-mana > * { opacity: .42; filter: grayscale(1); }
+.mover.gastado > * { opacity: .38; } .mover.gastado .huella { animation-play-state: paused; }
 .basico .base { position: absolute; inset: 0; overflow: visible; }
 .basico .marco { position: absolute; left: calc(50% - 73px); top: 58px; width: 146px; height: 132px; background: #000; padding: 7px; }
 .basico .marco img { width: 100%; height: 100%; display: block; object-fit: cover; outline: 3px solid #fff; outline-offset: -3px; }

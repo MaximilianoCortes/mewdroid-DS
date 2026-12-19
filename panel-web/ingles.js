@@ -44,7 +44,7 @@ const EN = {
   "Los que más suman, con clases distintas si se puede y cubriendo todas las características": "Highest totals, with different classes if possible and every stat covered",
   "el mejor en {0} ({1})": "best {0} ({1})", "{0} en total": "{0} in total", "Nadie puede salir": "Nobody can go", "No hay gatos libres para ir de aventura": "No cats are free to go on an adventure",
  "Toda la casa": "Whole house", "Tu casa": "Your house",
-  "Lo mismo que los carteles del juego, sacado de tus muebles · toca para cerrar": "Same as the signs in the game, worked out from your furniture · tap to close",
+  "Los números de los carteles del juego · toca para cerrar": "The numbers on the signs in the game · tap to close",
   "({0} de muebles − {1} por gatos de más)": "({0} from furniture − {1} for extra cats)",
   "Cada habitación cuenta por separado, salvo el atractivo, que es de toda la casa. La comodidad baja 1 por cada gato a partir del quinto en la misma habitación: repartirlos ayuda. La caca resta comodidad y salud.":
     "Each room counts on its own, except Appeal, which covers the whole house. Comfort drops by 1 for every cat from the fifth on in the same room, so spreading them out helps. Poop lowers Comfort and Health.",
@@ -56,7 +56,7 @@ const EN = {
     "A kitten takes each stat from one of its parents: these numbers are the most it can get (more Stimulation at home makes it likelier). Green marks what improves on {0}.",
   // details of a cat
   "nivel {0}": "level {0}", "lesionado": "injured", "Lesión:": "Injury:", "Lesiones:": "Injuries:", "{0} y otras": "{0} and others",
-  "Sin objeto": "No item", "Ya usada en este combate": "Already used this battle", "Ya usada en este turno": "Already used this turn",
+  "Sin objeto": "No item", "No disponible": "Not available",
   "¡Le queda 1 golpe!": "1 hit left!", "{0}: si le vuelven a pegar, muere de verdad": "{0}: one more hit and they die for good", "(ya contado)": "(already counted)",
   "Toca una carta para leer qué hace": "Tap a card to read what it does", "Murió el día {0}": "Died on day {0}", "El juego no trae descripción.": "The game has no description.",
   // adventure and events

@@ -50,14 +50,32 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `+0xd18` / `+0xd1c` | mana / max mana |
 | `+0x4c2` / `+0xcc8` / `+0xe50` | downed / hits its body can take in total / dead for good |
 | `+0xe74` / `+0xe78` | how many statuses / pointer to the list of pointers to them |
+| `+0xd10` / `+0xd14` | moves / basic attacks left this turn |
+| `+0x240` | its data (`GonObject`; its name, such as `MaggotLord`, at `+0x88`) |
+| `+0x290` / `+0x350` | name shown (`std::wstring`) / side |
+| `+0xcf4` / `+0xcde` / `+0xcdf` | category (1 small, 2 boss, 3 cat, 4 object) / champion / elite |
 
 A status has its character in `+0x38` and the number on its icon in `+0x5c`; its class name (RTTI) says which one it is
 (`Bruise`, `Poison`, `CorpseCounter`…). The icon's frame comes from the game's own map at `0x1413c48b0` (name → icon).
 
+Everything shown must come from a value or a function of the game, never from guessing:
+- **Is it still there?** Every component has a serial number in the 8 bytes before it. A pointer is used only while its number
+  is the one it had, which is how the game does it. Fight, house and event views open and close with their objects.
+- **End of the fight:** `glaiel::Level` `+0x1a8` (won) and `+0x1aa` (lost).
+- **Turn order:** the queue of `glaiel::TurnControl` (`+0x118`, current node `+0x128`), skipping who the game skips.
+- **Outside fights**, `mew_frame_hook` calls the game's own functions on its own thread, three cats per frame: stats `1400c1820`, maximum
+  health `1400c2360`, kitten or not `1400d3130`, and the effects of each room (`FurnitureGrid`, method 35).
+- **Portraits** follow the rule at `1400f1efa`: `override_portrait`, then the character's name, then its movieclip, each with
+  `ChampionPortrait` first for a champion.
+
+Not read from a live value: kills and abilities used in the end-of-fight summary (counted from the game's log), level, coins and food
+on the map (from the save), inbreeding (worked out from the family tree in the save) and the two recommendations, «Suggest a team» and best pairs.
+
 Functions hooked: `140952760` (game log line), `14010A9B0` (turn begins), `1401FACC0` (house cat update), `1400AE7C0`
 (adventure box update), `140913A90` (event begins), `1401B8A90` (title screen), `140289D90` (pause menu), `14029F2C0` (save and quit).
 
-`setprop debug.mew.volcar 1` writes a memory dump of the active unit to `user/volcados/` each turn, for research.
+`setprop debug.mew.volcar 1` writes a memory dump of the active unit to `user/volcados/` each turn, for research. `enable_debugconsole true` in the game's `settings.txt` opens its own console with the `` ` `` key (`killall`,
+`1hp`, `spawn`, `equip`, `force_next_event`…): use it on a copy of a save to test wins, bosses and events.
 
 ## Also in this fork
 - **End-of-night crash guard** (`tools/mew_box_patch.py`): the adventure box can pick up a cat that is not in a scene yet and

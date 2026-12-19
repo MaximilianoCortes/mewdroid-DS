@@ -198,6 +198,32 @@ impl Data {
             }
             ene.insert(key.into(), e);
         }
+        // character -> [its portrait, the one it has as a champion], with the game's own rule (0x1400f1efa): the name in
+        // graphics.override_portrait, the character's and its movieclip's, in that order, each with «ChampionPortrait» first
+        // if it is one and then with «Portrait». Variants inherit what they do not say.
+        let says = |k: &str, what: &str| -> String {
+            let mut c = k;
+            for _ in 0..12 {
+                let Some(v) = last.get(c) else { break };
+                match v.get("graphics").and_then(|g| g.get(what)) {
+                    Some(Gon::L(l)) if !s(l.first()).is_empty() => return s(l.first()).into(),
+                    g if !s(g).is_empty() => return s(g).into(),
+                    _ => {}
+                }
+                c = s(v.get("variant_of"));
+            }
+            String::new()
+        };
+        let mut ret = Map::new();
+        for k in last.keys() {
+            let names = [says(k, "override_portrait"), k.to_string(), says(k, "movieclip")];
+            let face = |ends: &[&str]| names.iter().filter(|n| !n.is_empty())
+                .flat_map(|n| ends.iter().map(move |e| format!("{n}{e}"))).find(|p| portraits.contains(p));
+            let (plain, champion) = (face(&["Portrait"]), face(&["ChampionPortrait", "Portrait"]));
+            if champion.is_none() { continue }
+            want.portraits.extend(plain.iter().chain(&champion).cloned());
+            ret.insert(k.to_string(), json!([plain, champion]));
+        }
 
         // classes: official name, colour and the row of palette.png the game tints them with
         let mut all = loc.clone();
@@ -251,7 +277,7 @@ impl Data {
 
         let mut out = String::from("// Made on this device with texts from your own copy of the game.\n");
         for (n, v) in [("HAB", Value::Object(hab)), ("OBJ", Value::Object(obj)), ("OBJK", Value::Object(objk)), ("PAS", Value::Object(pas)),
-            ("ENE", Value::Object(ene)), ("CLASES", Value::Object(classes)), ("ST", json!(st)), ("EST", Value::Object(est)), ("CASA", json!(home)),
+            ("ENE", Value::Object(ene)), ("RET", Value::Object(ret)), ("CLASES", Value::Object(classes)), ("ST", json!(st)), ("EST", Value::Object(est)), ("CASA", json!(home)),
             ("MUE", Value::Object(mue)), ("ENDO", json!(inbred)), ("ZONA", Value::Object(zones)), ("EVENTOS", Value::Object(events)),
             ("STMOD", Value::Object(self.stat_mods.0.clone())), ("TRAST", json!(self.stat_mods.1)), ("LES", Value::Object(les))] {
             out += &format!("const {n} = {v};\n");

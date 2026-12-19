@@ -10,6 +10,12 @@
 - Fix: importing a PC save failed on Android 13 and older ("Invalid save database"): the game's tables are STRICT, which the system's SQLite there cannot read. The save is now checked on a copy and stored byte for byte.
 - Fix: exporting a save could leave an empty file if Android closed the app while the file picker was open.
 - After going to another app and back in the middle of a fight, the panel still knows each cat and the abilities already used.
+- The panel shows only what the game itself says (`docs/second-screen.md`): when a fight, an event or the house starts and ends, the turn order, who is a boss, the stats, health and rooms.
+- Fix: the basic attack and Move stay greyed out once used, and come back if something in the game gives them back.
+- Fix: the panel could end a fight with enemies still standing, and show an injured cat as fallen.
+- Fix: health and mutation were swapped in the room sheet.
+- Every enemy with a portrait in the game has it in the panel, including bosses and champions.
+- The end-of-fight summary closes by itself, and breaking a rock no longer counts as a kill.
 - Optional companion panel on a second display, in English or Spanish (`docs/second-screen.md`).
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).
 - The panel follows the ability the game has selected (read from `PlayerBrain`), so cancelling with B or Esc, or picking an ability on the top screen, shows below too. Cancel no longer sends Esc when nothing is selected (that opened the pause menu). Items use the key of their type (weapon 2, trinket/food 3); self-use items get the second press the game needs.

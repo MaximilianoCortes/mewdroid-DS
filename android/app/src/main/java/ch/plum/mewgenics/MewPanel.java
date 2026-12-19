@@ -39,6 +39,7 @@ final class MewPanel extends Presentation {
     static native String nativeLive();
     static native void nativeCaja(long id);
     static native String nativeCajaEstado();
+    static native String nativeGatos(boolean todo);
 
     private static final Charset CP1252 = Charset.forName("windows-1252");
     private static final long TICK_MS = 250;
@@ -47,7 +48,7 @@ final class MewPanel extends Presentation {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean running, ready, nativeOk = true;
-    private String lastLive = "", lastCaja = "";
+    private String lastLive = null, lastCaja = "";   // null: la primera vez se avisa siempre, aunque no haya combate
     private int lastToggles = -1;
     // Lo escrito por el juego desde que empezó el combate. Al ir a otra aplicación y volver, el panel es nuevo: sin esto
     // no sabría los nombres de los gatos ni qué habilidades están gastadas. Solo se toca desde el hilo de la interfaz.
@@ -136,7 +137,7 @@ final class MewPanel extends Presentation {
         s.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(), "Mew");
         web.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = ""; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false; }
+            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = null; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false; }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
@@ -170,6 +171,8 @@ final class MewPanel extends Presentation {
             if (!nativeOk) return;
             String caja = nativeCajaEstado();   // ¿casa cargada?, gatos en la caja de aventura y respuesta a «a la caja»
             if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
+            String gatos = nativeGatos(!told);   // características, vida y habitaciones, calculadas por el juego
+            if (gatos != null) web.evaluateJavascript("mew.reales(" + gatos + ")", null);
             if (!told) {
                 told = true;
                 if (story.length() > 0) web.evaluateJavascript("mew.repasar(" + JSONObject.quote(story.toString()) + ")", null);

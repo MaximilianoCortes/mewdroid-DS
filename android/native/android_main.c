@@ -202,14 +202,118 @@ static void jb(jbuf *b, const char *fmt, ...)
     if (k > 0) b->n += (size_t)k < b->cap - b->n ? (size_t)k : b->cap - b->n - 1;
 }
 
-static void hab_json(jbuf *b, uint64_t h)
+/* Lo que le falta al personaje u para pagar la habilidad h, además del maná: 1 = movimiento, 2 = ataques, 4 = vida.
+ * Es la comprobación del propio juego (0x140031c79): costes en la habilidad +0x40 (movimiento), +0x44 (ataques) y +0x48
+ * (vida) contra Character+0xd10, +0xd14 y +0x4b0. Al usarla, el juego los resta (0x140031d14); al empezar el turno los
+ * pone a 1 (0x14010afb0) y los efectos de «ataque extra» suman en +0xd14 (0x140266947): por eso se lee y no se cuenta. */
+static int hab_falta(uint64_t u, uint64_t h)
+{
+    static const struct { int coste, tiene; } c[3] = { { 0x40, 0xd10 }, { 0x44, 0xd14 }, { 0x48, 0x4b0 } };
+    int f = 0;
+    for (int i = 0; h && i < 3; i++) {
+        int k = 0, t = 0;
+        if (rd_i(h + (uint64_t)c[i].coste, &k) && rd_i(u + (uint64_t)c[i].tiene, &t) && k > 0 && k < 1000 && t < k) f |= 1 << i;
+    }
+    return f;
+}
+/* Listas de componentes del juego: de un componente, +0x18 → entidad, +8 → mundo, +0x20 → tabla con una lista por tipo
+ * (16 bytes cada una; el tipo es el número del RTTI «DeriveComponentWithBoilerplate<X, …, N>»). La lista: +0xc cuántos,
+ * +0x10 → punteros. Es lo que recorre el propio juego (p. ej. 0x140361020); si el mundo no tiene el tipo, mira el de
+ * arriba, *(*mundo)+0x18 (0x140049b40). */
+#define T_CHARACTER 0x1f9
+#define T_COMBATMENU 0x222
+#define T_LEVEL 0x4be
+#define T_TURNCONTROL 0x855
+#define T_HOUSE 0x446
+#define T_FURNITUREGRID 0x3ed
+static uint64_t mundo_de(uint64_t comp) { uint64_t e = rd_q(comp + 0x18); return e ? rd_q(e + 8) : 0; }
+static uint64_t lista_de(uint64_t mundo, int tipo, int *n)
+{
+    *n = 0;
+    uint64_t tabla = mundo ? rd_q(mundo + 0x20) : 0, l = tabla ? rd_q(tabla + 16 * (uint64_t)tipo) : 0, d = l ? rd_q(l + 0x10) : 0;
+    if (!d || !rd_i(l + 0xc, n) || *n < 0 || *n > 4096) { *n = 0; return 0; }
+    return d;
+}
+static uint64_t unico(uint64_t comp, int tipo, uint64_t clase_vt)
+{
+    uint64_t w = mundo_de(comp);
+    for (int k = 0; k < 2 && w; k++) {
+        int n; uint64_t d = lista_de(w, tipo, &n), x = n ? rd_q(d) : 0;
+        if (x && rd_q(x) == clase_vt) return x;
+        w = rd_q(w); w = w ? rd_q(w + 0x18) : 0;
+    }
+    return 0;
+}
+/* ¿Sigue existiendo un objeto del juego? Cada componente lleva en −8 un número de serie y el juego guarda puntero +
+ * serie: si no coinciden, ya no es el mismo (lo comprueba así en todas partes, p. ej. 0x1400d31a4). Igual aquí. */
+typedef struct { volatile uint64_t p, s; } asa;
+static int asa_viva(const asa *a) { uint64_t s = 0; return a->p && vol_read(a->p - 8, &s, 8) && s == a->s; }
+static void asa_pon(asa *a, uint64_t p) { uint64_t s = 0; a->p = 0; if (p && vol_read(p - 8, &s, 8)) { a->s = s; a->p = p; } }
+static asa g_uni, g_nivel, g_casa, g_evento;   /* quien empezó turno, el combate, la casa y el evento de aventura */
+/* Botones del menú de combate (glaiel::CombatMenu): +0xf0/+0xf8 vector de botones; el botón lleva en +0x218 su casilla
+ * (si +0x230 == 1) de la tabla +0x128 (0x58 bytes: tipo 1 = habilidad, en +8). El juego decide en 0x1402b1f23 si se
+ * puede usar y deja el botón en +0x2f0 == 4 (apagado) si no: es el gris de arriba, con todas sus reglas. */
+static struct { uint64_t h; int off; } g_bot[48]; static int g_nbot;
+static void leer_botones(uint64_t u)
+{
+    g_nbot = 0;
+    uint64_t m = unico(u, T_COMBATMENU, 0x141120d40ull), a = m ? rd_q(m + 0xf0) : 0, z = m ? rd_q(m + 0xf8) : 0, tab = m ? rd_q(m + 0x128) : 0;
+    for (; a && tab && a < z && g_nbot < 48; a += 8) {
+        uint64_t bt = rd_q(a); int es = 0, k = -1, tipo = 0, st = 0;
+        if (!bt || !rd_i(bt + 0x230, &es) || es != 1 || !rd_i(bt + 0x218, &k) || k < 0 || k > 255) continue;
+        uint64_t c = tab + 0x58 * (uint64_t)k, h;
+        if (!rd_i(c, &tipo) || tipo != 1 || !(h = rd_q(c + 8)) || !rd_i(bt + 0x2f0, &st)) continue;
+        g_bot[g_nbot].h = h; g_bot[g_nbot++].off = st == 4;
+    }
+}
+static int apagada(uint64_t h) { for (int i = 0; i < g_nbot; i++) if (g_bot[i].h == h) return g_bot[i].off; return -1; }
+/* Nombre de un personaje, el que el juego enseña: Character+0x290, std::wstring (UTF-16) → UTF-8 modificado de JNI */
+static void rd_nombre(uint64_t u, char *dst, size_t cap)
+{
+    uint64_t s = u + 0x290, n = 0, cp = 0; uint16_t w[96]; size_t o = 0;
+    dst[0] = 0;
+    if (!vol_read(s + 0x10, &n, 8) || !vol_read(s + 0x18, &cp, 8) || !n || n > 95 || cp < n) return;
+    uint64_t p = cp > 7 ? rd_q(s) : s;
+    if (!p || !vol_read(p, w, n * 2)) return;
+    for (size_t i = 0; i < n && o + 4 < cap; i++) {
+        unsigned c = w[i]; if (c < 32 || c == '"' || c == '\\') c = '_';
+        if (c < 0x80) dst[o++] = (char)c;
+        else if (c < 0x800) { dst[o++] = (char)(0xC0 | c >> 6); dst[o++] = (char)(0x80 | (c & 63)); }
+        else { dst[o++] = (char)(0xE0 | c >> 12); dst[o++] = (char)(0x80 | (c >> 6 & 63)); dst[o++] = (char)(0x80 | (c & 63)); }
+    }
+    dst[o] = 0;
+}
+/* ¿Es de un bando enemigo? Como en 0x1403610a5: bando en Character+0x350 (i16) y tabla de amigos del jugador 0x1413c455e */
+static int hostil(uint64_t u)
+{
+    int16_t f = 0; uint8_t amigo = 0;
+    if (!vol_read(u + 0x350, &f, 2)) return 0;
+    if ((uint16_t)f > 0xd) return f != 1;
+    vol_read(0x1413c455eull + (uint64_t)f, &amigo, 1);
+    return !amigo;
+}
+static int le_toca(uint64_t c)
+{
+    uint8_t ab = 0, x = 0; int n = 0;
+    vol_read(c + 0x4c2, &ab, 1); if (!ab) return 1;
+    vol_read(c + 0xcd8, &x, 1); if (x) return 1;
+    uint64_t arr = rd_q(c + 0xf0); rd_i(c + 0xec, &n);
+    for (int i = -2; i < n && i < 32; i++) {
+        uint64_t h = i == -2 ? rd_q(c + 0xd0) : i == -1 ? rd_q(c + 0xd8) : arr ? rd_q(arr + 8 * (uint64_t)i) : 0;
+        if (h && vol_read(h + 0x79, &x, 1) && x) return 1;
+    }
+    return 0;
+}
+static void hab_json(jbuf *b, uint64_t u, uint64_t h)
 {
     char id[128]; int m = 0, us = -1;
     uint64_t d = h ? rd_q(h + 0x28) : 0;
     if (!d || !rd_str(d + 0x88, id, sizeof id)) { jb(b, "null"); return; }
     if (!rd_i(h + 0x4c, &m)) m = -1;
     if (!rd_i(h + 0x38, &us) || us < -1 || us > 999) us = -1;
-    jb(b, "{\"id\":\"%s\",\"m\":%d,\"us\":%d}", id, m, us);
+    jb(b, "{\"id\":\"%s\",\"m\":%d,\"us\":%d,\"f\":%d", id, m, us, hab_falta(u, h));
+    int ap = apagada(h); if (ap >= 0) jb(b, ",\"g\":%d", ap);
+    jb(b, "}");
 }
 
 /* Estados (veneno, moratón, metálico…): Character+0xe70 hueco reservado, +0xe74 cuántos hay, +0xe78 → punteros a ellos.
@@ -272,13 +376,17 @@ static void est_json(jbuf *b, uint64_t u)
 /* Ficha completa de una unidad; full=0 solo lo que hace falta para el equipo y el orden de turnos. */
 static void unit_json(jbuf *b, uint64_t u, int full)
 {
-    char clave[96], clase[64];
+    char clave[96], clase[64], nombre[300], per[96] = ""; uint8_t tab = 0;
     int v[3] = { 0 }, mx = 0, mana[2] = { 0 };
     rd_str(u + 0x248, clave, sizeof clave);
     rd_str(u + 0x2b0, clase, sizeof clase);
+    rd_str(rd_q(u + 0x240) + 0x88, per, sizeof per);       /* su ficha (GonObject) y cómo se llama: «MaggotLord»; con él elige el juego el retrato (0x1400f1efa) */
     vol_read(u + 0x4b0, v, 8); rd_i(u + 0x4bc, &mx); vol_read(u + 0xd18, mana, 8);
-    jb(b, "{\"u\":\"%llx\",\"clave\":\"%s\",\"clase\":\"%s\",\"vida\":[%d,%d],\"escudo\":%d,\"mana\":[%d,%d]",
-       (unsigned long long)u, clave, clase, v[0], mx, v[1], mana[0], mana[1]);
+    rd_nombre(u, nombre, sizeof nombre); vol_read(u + 0x365, &tab, 1);   /* +0x365: está en el tablero y cuenta */
+    int cat = 0; uint8_t ce[2] = { 0 };
+    rd_i(u + 0xcf4, &cat); vol_read(u + 0xcde, ce, 2);   /* categoría (0x1400f7e46): 1 pequeño, 2 jefe, 3 gato, 4 objeto; campeón y élite */
+    jb(b, "{\"u\":\"%llx\",\"per\":\"%s\",\"cp\":%d,\"cat\":%d,\"ce\":%d,\"n\":\"%s\",\"h\":%d,\"tab\":%d,\"clave\":\"%s\",\"clase\":\"%s\",\"vida\":[%d,%d],\"escudo\":%d,\"mana\":[%d,%d]",
+       (unsigned long long)u, per, ce[0] != 0, cat, ce[1] ? 2 : ce[0] ? 1 : 0, nombre, hostil(u), tab != 0, clave, clase, v[0], mx, v[1], mana[0], mana[1]);
     /* Abatido y cuerpo: un gato a 0 de vida queda abatido (Character+0x4c2 = 1) y su cuerpo aguanta golpes antes de
      * morir de verdad. Lo que aguanta en total es +0xcc8 (corpse_health de su .gon: 3 en los gatos; 999999 = sin
      * límite). Al caer, el juego le pone un estado (vtable 0x140f787a0, lo crea 0x14070a17c) en su lista de estados
@@ -302,13 +410,13 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         vol_read(u + 0x5a0, st, sizeof st);
         jb(b, ",\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
            st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
-        hab_json(b, rd_q(u + 0xd8));
+        hab_json(b, u, rd_q(u + 0xd8));
         int n = 0; rd_i(u + 0xe8, &n);
         if (n < 0 || n > 8) n = 0;
         uint64_t arr = rd_q(u + 0xf0);
         jb(b, ",\"huecos\":[");
-        for (int i = 0; i < n; i++) { if (i) jb(b, ","); hab_json(b, arr ? rd_q(arr + 8 * (uint64_t)i) : 0); }
-        jb(b, "]");
+        for (int i = 0; i < n; i++) { if (i) jb(b, ","); hab_json(b, u, arr ? rd_q(arr + 8 * (uint64_t)i) : 0); }
+        { uint64_t mv = rd_q(u + 0xd0); int ap = apagada(mv); jb(b, "],\"mf\":%d", ap >= 0 ? ap : hab_falta(u, mv)); }   /* ¿puede moverse aún? */
         /* Habilidad elegida ahora en el juego (la que se está apuntando): Character+0x68 → PlayerBrain
          * (vtable 0x140f8aac8, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
          * (la pone a 0 la función 0x14077b2b0). El panel la sigue: así se entera de B, Esc o de elegir arriba.
@@ -337,27 +445,59 @@ static void unit_json(jbuf *b, uint64_t u, int full)
 /* {"turnos":N,"ahora":{ficha},"todos":[{ficha corta}…]} o null si no hay combate a la vista. */
 /* se ha pulsado «salir al menú» y el título aún no se ha abierto: lo que quede de la casa o del combate ya no cuenta */
 static volatile int g_saliendo;
+/* Anota en el registro cuándo empieza y deja de haber datos de combate, y por qué (1 salida, 2 sin nivel, 3 sin personaje). */
+static jstring sin_combate(int por)
+{
+    static int antes = -1;
+    if (por != antes) w64_log("[panel] combate: %s (turno %d)", por == 0 ? "con datos" : por == 1 ? "el juego se cierra" : por == 2 ? "no hay nivel" : "no hay personaje", g_turns);
+    antes = por;
+    return NULL;
+}
+
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, jclass c)
 {
     (void)c;
-    uint64_t u = g_cur_unit;
-    if (g_saliendo || !is_char(u)) return NULL;
-    static char out[65536];
+    uint64_t u = asa_viva(&g_uni) && is_char(g_uni.p) ? g_uni.p : 0;
+    if (g_saliendo) return sin_combate(1);
+    if (!asa_viva(&g_nivel)) asa_pon(&g_nivel, u ? unico(u, T_LEVEL, 0x141120f10ull) : 0);
+    uint64_t nv = g_nivel.p, tc = nv ? unico(nv, T_TURNCONTROL, 0x1411212b0ull) : 0;
+    if (!nv) return sin_combate(2);                                   /* el nivel ya no existe: no hay combate */
+    if (!u) u = tc ? rd_q(tc + 0x68) : 0;                   /* quien empezó el turno ya no existe: el personaje actual del gestor */
+    if (!is_char(u)) return sin_combate(3);
+    sin_combate(0);
+    static char out[131072];
+    leer_botones(u);
     jbuf b = { out, 0, sizeof out };
     jb(&b, "{\"turnos\":%d,\"ahora\":", g_turns);
     unit_json(&b, u, 1);
-    /* buscar a los demás: hacia atrás y hacia delante mientras haya personajes (se toleran 2 huecos) */
-    uint64_t lo = u, hi = u;
-    for (int miss = 0, k = 0; miss < 3 && k < 64; k++) { uint64_t a = lo - CH_STRIDE * (uint64_t)(miss + 1); if (is_char(a)) { lo = a; miss = 0; } else miss++; }
-    for (int miss = 0, k = 0; miss < 3 && k < 64; k++) { uint64_t a = hi + CH_STRIDE * (uint64_t)(miss + 1); if (is_char(a)) { hi = a; miss = 0; } else miss++; }
-    jb(&b, ",\"todos\":[");
-    int first = 1;
-    for (uint64_t a = lo; a <= hi && b.n < sizeof out - 2400; a += CH_STRIDE) {
-        if (!is_char(a)) continue;
-        if (!first) jb(&b, ",");
-        first = 0;
-        unit_json(&b, a, 0);
+    /* Fin del combate: las marcas de glaiel::Level (0x140361267). +0x1a8 victoria (no queda nadie hostil en pie ni faltan
+     * oleadas) y +0x1aa derrota; el juego las quita si al final sale otro enemigo. Sin nivel a la vista, no se manda. */
+    uint8_t fin[3] = { 0 };
+    if (vol_read(nv + 0x1a8, fin, 3)) jb(&b, ",\"fin\":%d", fin[0] ? 1 : fin[2] ? 2 : 0);
+    /* Orden de turnos: la cola del gestor de turnos (glaiel::TurnControl), +0x118 → lista enlazada; nodo: +0x18 personaje,
+     * +0x20 su número de serie (el de personaje−8), +0x28 número de turno. +0x128 = el nodo de ahora. Quién se salta:
+     * como el juego en 0x1408ec340, un abatido no juega salvo +0xcd8 o que tenga una habilidad con +0x79. */
+    uint64_t cab = tc ? rd_q(tc + 0x118) : 0, yo = tc ? rd_q(tc + 0x128) : 0;
+    if (cab) {
+        int oi = -1, no = 0;
+        jb(&b, ",\"orden\":[");
+        for (uint64_t x = rd_q(cab), v = 0; x && x != cab && v < 128; x = rd_q(x), v++) {
+            uint64_t c = rd_q(x + 0x18), s1 = 0, s2 = 1;
+            if (!is_char(c) || !vol_read(x + 0x20, &s1, 8) || !vol_read(c - 8, &s2, 8) || s1 != s2 || !le_toca(c)) continue;
+            if (x == yo) oi = no;
+            jb(&b, "%s\"%llx\"", no++ ? "," : "", (unsigned long long)c);
+        }
+        jb(&b, "],\"oi\":%d", oi);
     }
+    /* todos los personajes: la lista del propio juego, ordenada por dirección para que no bailen */
+    static uint64_t ch[512]; int nc = 0, n; uint64_t d = lista_de(mundo_de(u), T_CHARACTER, &n);
+    for (int i = 0; i < n && nc < 512; i++) {
+        uint64_t x = rd_q(d + 8 * (uint64_t)i); if (!is_char(x)) continue;
+        int k = nc++; while (k && ch[k - 1] > x) { ch[k] = ch[k - 1]; k--; }
+        ch[k] = x;
+    }
+    jb(&b, ",\"todos\":[");
+    for (int i = 0; i < nc && b.n < sizeof out - 2400; i++) { if (i) jb(&b, ","); unit_json(&b, ch[i], 0); }
     jb(&b, "]}");
     return (*e)->NewStringUTF(e, out);
 }
@@ -365,6 +505,7 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
 void mew_turn_hook(uint64_t unit)
 {
     g_cur_unit = unit & 0x00FFFFFFFFFFFFFFull;
+    asa_pon(&g_uni, g_cur_unit);
     g_turns++;
     if (g_vol_on < 0) {
         char v[PROP_VALUE_MAX] = "";
@@ -419,6 +560,7 @@ void mew_housecat_hook(uint64_t hc)
     if (!hc) return;
     g_hc_tick++;
     uint64_t a = hc & 0x00FFFFFFFFFFFFFFull;
+    if (!asa_viva(&g_casa)) { asa_pon(&g_casa, unico(a, T_HOUSE, 0x140f10158ull)); w64_log("[casa] %s", g_casa.p ? "cargada" : "sin objeto House"); }
     uint64_t id = *(uint64_t *)(uintptr_t)(a + 0x80), cont = *(uint64_t *)(uintptr_t)(a + 0xe8);
     if ((cont & 0x00FFFFFFFFFFFFFFull) == g_box_ptr) cont = 0;
     if (cont && cont != g_sala) {
@@ -522,6 +664,7 @@ static volatile uint64_t g_ev_obj, g_ev_n;
 void mew_event_hook(uint64_t ev)
 {
     g_ev_obj = ev & 0x00FFFFFFFFFFFFFFull; g_ev_n++;
+    asa_pon(&g_evento, g_ev_obj);
     w64_log("[evento] empieza (%s)", rtti(g_ev_obj));
 }
 static int ev_nombre(char *out, int max)
@@ -535,6 +678,118 @@ static int ev_nombre(char *out, int max)
     return (int)len;
 }
 
+/* ---- Números que calcula el propio juego, fuera de combate ----------------------------------------
+ * mew_frame_hook lo llama SDL_GL_SwapWindow (final de cada fotograma, en el hilo del juego) y desde ahí se llaman sus
+ * funciones, con una copia de la CPU y la pila más abajo (como en la caja):
+ *   0x1400c1820(gato, salida[7], sustitutos[7] a −1, 1, 0)  características, con clase, pasivas, objetos, lesiones…
+ *   0x1400c2360(gato, sustitutos)                           vida máxima (es la que usan la ficha y los eventos)
+ *   0x1400d3130(gato)                                       ¿aún es un gatito? (no puede ir de aventura)
+ *   habitación (glaiel::FurnitureGrid): método 35 → vector de efectos {std::string, double} (0x28 cada uno);
+ *   0x1402ea8c0 recalcula la comodidad en +0x120 (el cartel enseña redondeo(x*10 − 10)); +0x6c gatos que hay y +0x40 su nombre.
+ * El gato (glaiel::CatData) sale de la base de gatos: [0x1413dac30]+0x598, lista en +0xf0 (nodo: +0x10 número,
+ * +0x18 CatData). En él, +0x7a8 vida y +0x7ac «ha caído». Día actual: [0x1413dac30]+0x580. */
+#define DIRECTOR 0x1413dac30ull
+typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino; } gato_real;
+typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; struct { char k[24]; double v; } e[16]; } sala_real;
+static pthread_mutex_t g_gr_mx = PTHREAD_MUTEX_INITIALIZER;
+static gato_real g_gr[2][512]; static sala_real g_sr[2][16];
+static int g_ngr, g_nsr, g_dia = -1; static uint64_t g_gr_ver;
+static volatile uint64_t g_gr_pide;                 /* cuándo los pidió el panel por última vez */
+
+static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, uint64_t e)
+{
+    CPU c2 = *c;
+    c2.rcx = a; c2.rdx = b; c2.r8 = d; c2.r9 = e;
+    c2.rsp = ((c->rsp - 0x2000ull) & ~0xFull) - 8ull;       /* como tras una llamada: rsp % 16 == 8 */
+    memset((void *)(uintptr_t)c2.rsp, 0, 0x60);             /* quinto argumento (+0x28) = 0 */
+    *(uint64_t *)(uintptr_t)c2.rsp = 0x1400AE7C0ull;
+    dispatch(&c2, fn);
+    return c2.rax;
+}
+void mew_frame_hook(CPU *c)
+{
+    static int cur, n, ns; static uint64_t espera;
+    uint64_t ya = vol_now_ms();
+    if (g_saliendo || ya - g_gr_pide > 1500) { cur = n = 0; espera = 0; return; }
+    if (ya < espera || w64_image_size != 22495232u) return;
+    asa dir; dir.p = rd_q(DIRECTOR); dir.s = 0; vol_read(DIRECTOR + 8, (void *)&dir.s, 8);
+    uint64_t db = asa_viva(&dir) ? rd_q(dir.p + 0x598) : 0, fin = db ? rd_q(db + 0xf0) : 0;
+    if (!fin) { cur = n = 0; return; }
+    uint64_t pila = (c->rsp - 0x1000ull) & ~0xFull, menos1 = pila, sal = pila + 0x40;
+    /* tres gatos por fotograma; la lista se recorre entera cada vez porque puede haber cambiado */
+    int i = 0, hechos = 0; uint64_t x = rd_q(fin);
+    for (; x && x != fin && i < 20000 && n < 512; x = *(uint64_t *)(uintptr_t)x, i++) {
+        if (i < cur) continue;
+        if (hechos == 3) break;
+        uint64_t g = *(uint64_t *)(uintptr_t)(x + 0x18);
+        cur = i + 1;
+        if (!g) continue;
+        gato_real *r = &g_gr[1][n++]; hechos++;
+        r->id = *(int64_t *)(uintptr_t)(x + 0x10);
+        memset((void *)(uintptr_t)menos1, 0xff, 28); memset((void *)(uintptr_t)sal, 0, 28);
+        llamar(c, 0x1400c1820ull, g, sal, menos1, 1);
+        memcpy(r->st, (void *)(uintptr_t)sal, 28);
+        memset((void *)(uintptr_t)menos1, 0xff, 28);
+        r->mx = (int)llamar(c, 0x1400c2360ull, g, menos1, 0, 0);
+        r->nino = (uint8_t)llamar(c, 0x1400d3130ull, g, 0, 0, 0) != 0;
+        r->hp = *(int *)(uintptr_t)(g + 0x7a8); r->ab = *(uint8_t *)(uintptr_t)(g + 0x7ac) != 0;
+    }
+    if (x && x != fin && n < 512) return;                   /* quedan gatos para el siguiente fotograma */
+    ns = 0;
+    if (asa_viva(&g_casa)) {
+        int k; uint64_t d = lista_de(mundo_de(g_casa.p), T_FURNITUREGRID, &k);
+        for (int q = 0; q < k && ns < 16; q++) {
+            uint64_t h = rd_q(d + 8 * (uint64_t)q);
+            if (!h || rd_q(h) != 0x140efcde8ull) continue;
+            sala_real *s = &g_sr[1][ns++]; memset(s, 0, sizeof *s); s->p = h;
+            uint64_t v = llamar(c, 0x1402eabe0ull, h, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull;
+            for (uint64_t e = v ? rd_q(v) : 0, z = v ? rd_q(v + 8) : 0; e && e < z && s->n < 16; e += 0x28)
+                if (rd_str(e, s->e[s->n].k, sizeof s->e[0].k) && vol_read(e + 0x20, &s->e[s->n].v, 8)) s->n++;
+            llamar(c, 0x1402ea8c0ull, h, 0, 0, 0);
+            rd_str(h + 0x40, s->hab, sizeof s->hab);           /* «Attic», «Floor1_Large»… */
+            double co = 0; vol_read(h + 0x120, &co, 8); rd_i(h + 0x6c, &s->gatos);
+            co = co * 10 - 10; s->comodidad = (int)(co < 0 ? co - .5 : co + .5);
+        }
+    }
+    int dia = -1; rd_i(dir.p + 0x580, &dia);
+    pthread_mutex_lock(&g_gr_mx);
+    if (n != g_ngr || ns != g_nsr || dia != g_dia || memcmp(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n) || memcmp(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns)) {
+        memcpy(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n); memcpy(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns);
+        g_ngr = n; g_nsr = ns; g_dia = dia; g_gr_ver++;
+        w64_log("[panel] números del juego: %d gatos, %d habitaciones, día %d", n, ns, dia);
+    }
+    pthread_mutex_unlock(&g_gr_mx);
+    memset(g_gr[1], 0, sizeof g_gr[1]); cur = n = 0; espera = ya + 1000;
+}
+/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito]},"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
+ * null si no ha cambiado desde la versión que ya tiene el panel */
+JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e, jclass c, jboolean todo)
+{
+    (void)c;
+    static uint64_t dicha; static char out[65536];
+    g_gr_pide = vol_now_ms();
+    jbuf b = { out, 0, sizeof out };
+    pthread_mutex_lock(&g_gr_mx);
+    int hay = g_gr_ver && (todo || dicha != g_gr_ver); dicha = g_gr_ver;
+    if (hay) {
+        jb(&b, "{\"dia\":%d,\"g\":{", g_dia);
+        for (int i = 0; i < g_ngr; i++) {
+            const gato_real *r = &g_gr[0][i];
+            jb(&b, "%s\"%lld\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", (long long)r->id, r->st[0], r->st[1], r->st[2], r->st[3], r->st[4], r->st[5], r->st[6], r->mx, r->hp, r->ab, r->nino);
+        }
+        jb(&b, "},\"s\":[");
+        for (int i = 0; i < g_nsr; i++) {
+            const sala_real *s = &g_sr[0][i];
+            jb(&b, "%s{\"hab\":\"%s\",\"n\":%d,\"c\":%d,\"e\":{", i ? "," : "", s->hab, s->gatos, s->comodidad);
+            for (int q = 0; q < s->n; q++) jb(&b, "%s\"%s\":%g", q ? "," : "", s->e[q].k, s->e[q].v);
+            jb(&b, "}}");
+        }
+        jb(&b, "]}");
+    }
+    pthread_mutex_unlock(&g_gr_mx);
+    return hay ? (*e)->NewStringUTF(e, out) : NULL;
+}
+
 /* pantalla de título: cuántas veces se ha abierto. Pausa: sube en cada fotograma con el menú de pausa abierto. */
 static volatile uint64_t g_titulo_n, g_pausa_tick;
 void mew_salir_hook(void) { g_saliendo = 1; g_titulo_n++; g_ev_obj = 0; w64_log("[título] saliendo al menú"); }
@@ -545,15 +800,10 @@ void mew_pausa_hook(void) { g_pausa_tick++; }
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEnv *e, jclass c)
 {
     (void)c;
-    static uint64_t tick_ant;
-    int casa = g_hc_tick != tick_ant; tick_ant = g_hc_tick;   /* se llama cada 250 ms: si ha subido, estás en casa */
-    /* en pausa los gatos no se mueven: se sigue donde se estaba, salvo que se haya abierto el título */
-    static uint64_t pausa_ant, titulo_ant; static int casa_ant;
-    if (g_titulo_n != titulo_ant) { titulo_ant = g_titulo_n; casa_ant = 0; }
-    int pausa = g_pausa_tick != pausa_ant;
-    if (!casa && pausa) casa = casa_ant;
-    pausa_ant = g_pausa_tick; casa_ant = casa;
-    if (g_saliendo) casa = casa_ant = 0;
+    /* En casa = el objeto House del juego sigue existiendo. El evento, lo mismo con su WorldEvent. */
+    int casa = !g_saliendo && asa_viva(&g_casa);
+    static uint64_t pausa_ant; int pausa = g_pausa_tick != pausa_ant; pausa_ant = g_pausa_tick;
+    if (g_ev_obj && !asa_viva(&g_evento)) { g_ev_obj = 0; w64_log("[evento] su objeto ya no existe"); }
     if (g_caja_id >= 0 && caja_caducada()) { g_caja_res_id = g_caja_id; g_caja_id = -1; g_caja_res = 5; }   /* nadie la ha atendido */
     if (casa) g_ev_obj = 0;   /* el último evento de la aventura anterior ya no cuenta */
     char out[384], ev[96] = "";

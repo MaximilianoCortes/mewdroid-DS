@@ -31,7 +31,7 @@ function habilidad(h, tecla) {
   if (!h || !h.id) return null;
   const d = HAB[h.id] || [bonito(h.id), "", null, null];
   return { id: h.id, nombre: d[0] || bonito(h.id), desc: d[1] || "", ic: d[2] ? `img/ab/${d[2]}.png` : null, emb: d[4], el: d[5] || [],
-           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla, cl: CLASES[d[6]] ? d[6] : "", lim: d[7] || "" };
+           mana: d[3] === "X" ? "X" : Math.max(0, h.m | 0), tecla, cl: CLASES[d[6]] ? d[6] : "", falta: h.f | 0, gris: h.g };
 }
 // g: el gato que lo lleva. Varios objetos pueden usar la misma habilidad (las hierbas gateras): se busca el suyo
 function objeto(h, tecla, g) {
@@ -47,7 +47,7 @@ function objeto(h, tecla, g) {
   // La tecla va con el tipo de objeto, no con el hueco: el primer objeto de la lista puede ser un arma (tecla de arma, 2)
   // o comida/abalorio (tecla de abalorio, 3). Con «2» la comida no se usaba (comprobado en la Thor el 18-dic).
   const suTecla = o.t === "weapon" ? "2" : o.t === "trinket" ? "3" : tecla;
-  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla: suTecla, usos };
+  return { id: h.id, nombre: o.n, desc: o.d, ic: o.ic ? `img/obj/${o.k}.png` : null, mana: 0, esObj: true, tipo, rareza, tecla: suTecla, usos, falta: h.f | 0, gris: h.g };
 }
 // «Sin collar» lleva el gris del juego; una clase de un mod, el color que diga su carpeta
 function claseDe(c) { const x = CLASES[c]; return x ? { id: c, nombre: x[0], color: x[1], fila: x[2], ic: `img/clase/${c}.png` } : { id: "", nombre: c || "", color: COLOR_NEUTRO, ic: null }; }
@@ -69,8 +69,10 @@ function gatoHtml(g, cl, w, h, esc, mas = "") {
   return k ? `<canvas class="gato" data-k="${k}" width="${w}" height="${h}" data-esc="${esc}" ${mas}></canvas>` : cl ? chapa(cl) : "";
 }
 // la cara de un enemigo: su retrato, el gato montado con sus piezas o, si no hay nada, su collar
-function caraEnemigo(clave, jefe, w, h, esc, mas = "data-busto") {
-  const e = ENE[clave];
+// el retrato que le pone el juego: por personaje, con uno aparte si es campeón (RET, ver panelkit)
+function caraEnemigo(t, jefe, w, h, esc, mas = "data-busto") {
+  const clave = t.clave, e = ENE[clave], r = typeof RET !== "undefined" && RET[t.per], cara = r && r[t.cp ? 1 : 0];
+  if (cara) return `<img src="img/ret/${cara}.png" alt="">`;
   if (e && e.ret) return `<img src="img/ret/${e.ret}.png" alt="">`;
   if (e && e.dib) return gatoHtml({ k: clave, dib: e.dib }, null, w, h, esc, mas);
   return `<span class="collar-m">${dibujo(jefe ? "collar-Boss" : "collar-Enemy")}</span>`;
@@ -90,37 +92,12 @@ const limpiar = s => s.replace(/\[img:[^\]]*\]/g, "").replace(/\s*\([A-Za-z]+\)\
 const inicial = n => (n.trim()[0] || "?").toUpperCase();
 
 // ----- estado -----
-let vivo = null, turnos = -1, nombres = {}, ultimoNombre = null, ultimaClase = "", nombreHora = 0, uPendiente = null;
-let ronda = [], prevista = null, elegida = -1, armada = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
-let resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set() }, quienJuega = null, manaAntes = -1;
-// Habilidades de «una vez por combate» (c) o «una vez por turno» (t) ya usadas, por gato. Las cuenta el registro del
-// juego («Trigger Ability <id>» mientras juega ese gato): en la memoria la habilidad no cambia al usarla (comprobado
-// comparando volcados de Bisso antes y después de la Barrera creciente y la Compra de hierba gatera, 19-dic).
-let usoLimitado = { c: {}, t: {} };
-const gastada = (n, c) => !!(c && c.lim && usoLimitado[c.lim] && usoLimitado[c.lim][n] && usoLimitado[c.lim][n].has(c.id));
-
-function emparejar() {
-  if (uPendiente && ultimoNombre && Math.abs(Date.now() - nombreHora) < 4000) {
-    // un gato abatido no juega, pero el juego escribe igual «BEGIN TURN: Bisso (Tank)»: sin esta comprobación ese
-    // nombre se quedaba en la unidad anterior (Coriasso salía como «Bisso 0/36» en el resumen, 19-dic)
-    const u = vivo && [vivo.ahora, ...(vivo.todos || [])].find(t => t && t.u === uPendiente);
-    // y solo con su misma clase: los enemigos no la llevan en la línea («BEGIN TURN: Medio perro»)
-    if (!u || u.clave !== "PLAYER_CAT_NAME" || !ultimaClase || u.clase !== ultimaClase) { ultimoNombre = null; return; }
-    nombres[uPendiente] = ultimoNombre; uPendiente = null; ultimoNombre = null; pintar();
-  }
-}
-
-// Los gatos que aún no han jugado todavía no tienen nombre: se sacan del equipo de aventura por su clase,
-// solo si no hay duda (un único gato de esa clase en la partida y en el combate).
-function reconocer() {
-  if (!partida || !vivo || !partida.p.on_adventure) return;
-  const mios = vivo.todos.filter(t => t.clave === "PLAYER_CAT_NAME"), ya = new Set(mios.map(t => nombres[t.u]).filter(Boolean));
-  const equipo = (partida.equipo || []).map(k => [...(partida.fuera || []), ...(partida.casa || [])].find(g => g.k === k)).filter(Boolean);
-  for (const t of mios) {
-    if (nombres[t.u]) continue;
-    const g = equipo.filter(g => g.cl === t.clase);
-    if (g.length === 1 && !ya.has(g[0].n) && mios.filter(x => x.clase === t.clase).length === 1) { nombres[t.u] = g[0].n; propios.add(g[0].n); }
-  }
+let reales = null, vivo = null, turnos = -1, nombres = {};
+let elegida = -1, armada = -1, enCombate = false, ultimaLinea = 0, propios = new Set();
+let resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set(), enemigos: new Set() }, quienJuega = null, manaAntes = -1;
+// Nombres: los que lleva cada personaje en el juego (Character+0x290)
+function ponerNombres(v) {
+  for (const t of [v.ahora, ...(v.todos || [])]) if (t && t.n) { nombres[t.u] = limpiar(t.n); if (t.clave === "PLAYER_CAT_NAME") propios.add(nombres[t.u]); else if (t.h && t.cat !== 4) resumen.enemigos.add(nombres[t.u]); }
 }
 
 // ----- lo que llega del juego -----
@@ -129,82 +106,78 @@ window.mew = {
   // el panel es nuevo (se volvió de otra aplicación) y el combate ya había empezado: lo ocurrido, sin avisos
   repasar(lineas) { repasando = true; try { lineas.split("\n").forEach(linea); } finally { repasando = false; } },
   recibir(lineas, v) {
+    if (v) ponerNombres(v);
     if (lineas) lineas.split("\n").forEach(linea);
     if (v) {
+      ponerNombres(v);
       const nuevoTurno = v.turnos !== turnos;
       if (casaViva && !nuevoTurno) return;   // lo que queda en la memoria del combate que acaba de terminar
-      vivo = v; reconocer();
+      vivo = v;
       if (!nuevoTurno) seguirJuego(v.ahora);
       if (nuevoTurno) { turnos = v.turnos; nuevoTurnoDe(v.ahora.u); }
       else refrescar();
+      vigilarFin();
+    } else if (vivo) {   // el nivel del combate ya no existe en el juego
+      vivo = null; clearTimeout(finT); finT = null;
+      if (enCombate && turnosCombate) { enCombate = false; elegida = armada = -1; cerrar(); fuera(); }
+      else if (panel.classList.contains("resumiendo")) fuera();   // ya estás en el mapa: el resumen no se queda puesto
     }
   },
+  // lo que calcula el propio juego fuera de combate: características, vida, gatitos y habitaciones (ver nativeGatos)
+  reales(r) { reales = r; if (panel.classList.contains("equipando")) pintarFuera(); },
   toggles(ex, tac) { $("#uExaminar").classList.toggle("on", ex); $("#uExaminar").setAttribute("aria-pressed", ex); $("#uTactica").classList.toggle("on", tac); $("#uTactica").setAttribute("aria-pressed", tac); },
 };
 
-// Fin del combate: el juego no lo escribe. Cada muerte va seguida de su «character popped», menos la última,
-// tras la que ya no pasa nada. Así que: muere alguien, 3,5 s sin más actividad y ningún enemigo vivo = fin.
-// Sin datos de memoria solo vale la pista del registro (última muerte sin «popped»).
-let finPendiente = null, turnosCombate = 0, ultimaPopped = false;
-const hostil = clave => { const e = ENE[clave]; return !!e && e.b !== "none" && e.b !== "allies"; };
-const quedanEnemigos = () => !!vivo && (vivo.todos || []).some(t => t.clave !== "PLAYER_CAT_NAME" && t.vida[0] > 0 && hostil(t.clave));
-function comprobarFin() {
-  finPendiente = null;
-  if (!enCombate) return;
-  if (vivo ? quedanEnemigos() && equipoActual().some(g => g.vida[0] > 0) : ultimaPopped) return;
-  enCombate = false; finCombate();
+// Fin del combate: lo marca el propio juego en su nivel (vivo.fin: 1 victoria, 2 derrota, 0 sigue; ver nativeLive).
+// La quita si en el último momento sale otro enemigo: por eso se espera un pelo. Antes se deducía de las muertes del
+// registro y romper una piedra podía «acabar» el combate con enemigos vivos (19-dic).
+let finT = null, turnosCombate = 0, combateDesde = 0;
+const quedanEnemigos = () => !!vivo && (vivo.todos || []).some(t => t.h && t.tab && !t.ab);
+function vigilarFin() {
+  if (!vivo || !vivo.fin) { clearTimeout(finT); finT = null; return; }
+  if (enCombate && turnosCombate && !finT) finT = setTimeout(() => { finT = null; if (enCombate && vivo && vivo.fin) { enCombate = false; finCombate(); } }, 700);
 }
 
 function linea(l) {
   l = l.trim(); if (!l) return;
   ultimaLinea = Date.now();
-  if (finPendiente && /^(BEGIN TURN|END TURN|Trigger Ability)/.test(l)) { clearTimeout(finPendiente); finPendiente = null; }
-  if (l.startsWith("character popped") && turnosCombate && enCombate) { ultimaPopped = true; clearTimeout(finPendiente); finPendiente = setTimeout(comprobarFin, 3500); return; }
   if (l.startsWith("LOAD LEVEL")) { nuevoCombate(); return; }
   // mapa de aventura generado: hay partida cargada aunque no haya casa ni combate que lo diga
   // («Starting Game» no sirve: sale ya al abrir el menú)
   if (l.startsWith("Map group gen")) { if (!cargada || !enMapa) { cargada = enMapa = true; despertar(); if (!enCombate) fuera(); } return; }
-  if (l.startsWith("BEGIN TURN:")) { enCombate = true; turnosCombate++; ultimoNombre = limpiar(l.slice(11)); ultimaClase = (l.match(/\(([A-Za-z]+)\)\s*$/) || ["", ""])[1]; nombreHora = Date.now(); quienJuega = ultimoNombre;
-    delete usoLimitado.t[quienJuega]; emparejar(); return; }
+  if (l.startsWith("BEGIN TURN:")) { enCombate = true; turnosCombate++; quienJuega = limpiar(l.slice(11)); return; }
   if (l.startsWith("Trigger Ability")) {
     const id = l.split(" ")[2] || "";
     if (id !== "DefaultMove" && quienJuega) resumen.usadas[quienJuega] = (resumen.usadas[quienJuega] || 0) + 1;
-    const lim = HAB[id] && HAB[id][7];
-    if (lim && quienJuega) (usoLimitado[lim][quienJuega] = usoLimitado[lim][quienJuega] || new Set()).add(id);
     if (elegida >= 0) elegida = armada = -1;
     pintarMano();
     return;
   }
   if (l.startsWith("character died:")) {
-    const n = limpiar(l.slice(16));
+    const n = ultimoMuerto = limpiar(l.slice(16));
     if (!turnosCombate) return;                       // cadáveres que el nivel ya trae puestos
     if (esPropio(n)) {
       aviso(T`${n} ha caído`, "", "caida");
       // su cuerpo puede desaparecer del tablero y entonces no sale en el recuento del final
-      const r = EQ.gatos[n]; if (r && r.vida) { r.vida = [0, r.vida[1]]; guardarEq(); }
+      const r = EQ.gatos[n]; if (r && r.vida) { r.vida = [0, r.vida[1]]; r.t = Date.now(); guardarEq(); }
     }
-    ultimaPopped = false; clearTimeout(finPendiente); finPendiente = setTimeout(comprobarFin, 3500);
     return;
   }
-  if (l.startsWith("killed by:")) { const n = limpiar(l.slice(10)); if (esPropio(n)) resumen.remates[n] = (resumen.remates[n] || 0) + 1; return; }
+  if (l.startsWith("killed by:")) { const n = limpiar(l.slice(10)); if (esPropio(n) && resumen.enemigos.has(ultimoMuerto)) resumen.remates[n] = (resumen.remates[n] || 0) + 1; return; }
 }
+let ultimoMuerto = "";   // remate = matar a un enemigo (bando y categoría del juego); romper una roca no cuenta
 const esPropio = n => propios.has(n);
 
 function nuevoCombate() {
   cargada = enMapa = true;
-  nombres = {}; ronda = []; prevista = null; elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set() }; enCombate = true;
-  usoLimitado = { c: {}, t: {} };
-  turnosCombate = 0; clearTimeout(finPendiente); finPendiente = null; evento = null;
+  nombres = {}; combateDesde = Date.now(); elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set(), enemigos: new Set() }; enCombate = true;
+  turnosCombate = 0; clearTimeout(finT); finT = null; evento = null;
   if (panel.classList.contains("resumiendo")) fuera();   // mientras carga, sigue el equipo a la vista: las cartas salen con el primer turno
 }
 
 function nuevoTurnoDe(u) {
-  uPendiente = u; emparejar();
   enCombate = true;
   panel.classList.remove("resumiendo", "equipando");
-  // orden de turnos: cuando alguien repite, empieza otra ronda y la anterior sirve de previsión
-  if (ronda.includes(u)) { prevista = ronda; ronda = []; }
-  ronda.push(u);
   elegida = armada = -1; manaAntes = -1;
   const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME";
   pintar();
@@ -224,7 +197,7 @@ function refrescar() {
 let ficha = null; // gato o enemigo que se enseña
 function pintar() {
   if (!vivo) { sinDatos(); return; }
-  const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME", nombre = nombres[a.u] || ultimoNombre || "";
+  const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME", nombre = nombres[a.u] || "";
   aplicarAjustes();
   panel.classList.toggle("enemigo", !mio);
   if (mio) {
@@ -239,6 +212,7 @@ function pintar() {
     ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, es: a.es, stats: st, cartas, objs };
     tema(panel, cl.color, cl.fila); silueta(cl.id);
     cabecera(ficha);
+    $("#mover").classList.toggle("gastado", !!a.mf);
     pintarMano();
   } else {
     const e = enemigoDe(a.clave) || { n: nombre || T`Enemigo`, d: "", ret: null, ab: [] };
@@ -304,10 +278,9 @@ function base(w, h, semilla, forma) {
 let ordenVisto = "", ahoraVisto = "";
 function pintarOrden() {
   const todos = Object.fromEntries((vivo.todos || []).map(t => [t.u, t]));
-  const vivoU = u => !todos[u] || todos[u].vida[0] > 0;
-  let lista = (prevista || ronda).filter(vivoU);
-  ronda.forEach(u => { if (!lista.includes(u) && vivoU(u)) lista.push(u); });
-  const ahora = vivo.ahora.u, idx = Math.max(0, lista.indexOf(ahora));
+  // la lista es la del juego (su cola de turnos); oi = por dónde va
+  let lista = (vivo.orden || []).filter(u => todos[u]);
+  const ahora = vivo.ahora.u, idx = vivo.oi >= 0 && lista[vivo.oi] === ahora ? vivo.oi : Math.max(0, lista.indexOf(ahora));
   // empezar por quien juega para que se vea qué viene después
   lista = [...lista.slice(idx), ...lista.slice(0, idx)].slice(0, 7);
   const visto = lista.map(u => u + (nombres[u] || "") + (todos[u] ? todos[u].vida : "")).join() + (partida ? partida.t : "");
@@ -316,14 +289,14 @@ function pintarOrden() {
   const o = $("#orden"); o.innerHTML = "";
   lista.forEach((u, i) => {
     const t = todos[u] || (u === ahora ? vivo.ahora : null); if (!t) return;
-    const mio = t.clave === "PLAYER_CAT_NAME", en = enemigoDe(t.clave), amigo = mio || (en && en.b === "allies"), cl = claseDe(t.clase);
-    const n = nombres[u] || (mio ? cl.nombre : (en || { n: "?" }).n), jefe = !mio && t.vida[1] >= 80;
+    const mio = t.clave === "PLAYER_CAT_NAME", en = enemigoDe(t.clave), amigo = !t.h, cl = claseDe(t.clase);
+    const n = nombres[u] || (mio ? cl.nombre : (en || { n: "?" }).n), jefe = t.cat === 2;   // categoría del juego: 2 = jefe
     const b = document.createElement("button");
     b.className = "colgado" + (amigo ? " aliado" : "") + (i === 0 ? " ahora" : "");
     if (i === 0 && ahoraVisto === u) b.style.animation = "none";
     b.innerHTML = dibujo(`turno-${amigo ? "aliado" : jefe ? "jefe" : "enemigo"}-${i ? 2 : 1}`)
       + (mio ? gatoHtml(gatoLlamado(n), cl, i ? 78 : 122, i ? 72 : 112, i ? .47 : .72, "data-busto")
-         : caraEnemigo(t.clave, jefe, i ? 78 : 122, i ? 72 : 112, i ? .47 : .72))
+         : caraEnemigo(t, jefe, i ? 78 : 122, i ? 72 : 112, i ? .47 : .72))
       + `<span class="vidita"><i style="transform:scaleX(${Math.max(0, Math.min(1, t.vida[0] / Math.max(1, t.vida[1])))})"></i></span>` + (i ? "" : `<span class="flechita">${dibujo("indicador")}</span>`);
     b.setAttribute("aria-label", T`${n} · vida ${t.vida[0]}/${t.vida[1]}`);
     b.onclick = () => leer({ nombre: n, ic: null, sub: T`Vida ${t.vida[0]}/${t.vida[1]}` + (t.escudo ? T` · escudo ${t.escudo}` : ""), desc: mio ? cl.nombre : (en || {}).d || "" }, false);
@@ -416,9 +389,12 @@ const MARCO = c => `<span class="marco${c.esObj ? " cosa" : ""}">${c.ic ? `<img 
 const EMBLEMA = c => `<span class="emblema gris">${dibujo("tipo-" + (c.emb || "misc")) || dibujo("tipo-misc")}</span>`;
 // cuántos usos le quedan a un objeto: la etiqueta con el número que el juego pone en la esquina de la carta
 const USOS = c => c.esObj && c.usos != null ? `<span class="usos" aria-label="${T`Usos que le quedan: ${c.usos}`}">${c.usos}</span>` : "";
-// apagada: sin maná suficiente o ya usada (las de una vez por combate o por turno)
-const caroPara = (c, mana) => (!c.esObj && c.mana !== "X" && c.mana > mana) || (ficha && gastada(ficha.nombre, c));
-const GASTADA = c => `<span class="coste gastada">${c.lim === "c" ? T`Ya usada en este combate` : T`Ya usada en este turno`}</span>`;
+// Apagada = lo está su botón en el menú del juego (gris). Si el menú no la tiene, se comparan sus costes como él.
+const sinMana = (c, mana) => !c.esObj && c.mana !== "X" && c.mana > mana;
+const caroPara = (c, mana) => c.gris === undefined ? sinMana(c, mana) || !!c.falta : c.gris === 1;
+// Mientras el juego resuelve algo (empieza el turno, un golpe a medias) apaga el menú entero: se atenúa, sin rótulo.
+const ocupado = () => { const a = vivo && vivo.ahora; return !!a && a.mf === 1 && [a.basico, ...(a.huecos || [])].every(h => !h || h.g === undefined || h.g === 1); };
+const GASTADA = `<span class="coste gastada">${T`No disponible`}</span>`;
 const manoDe = g => [...g.cartas, ...g.objs];
 
 // tocar = elegir (arriba se apunta) · mantener = leerlo entero
@@ -450,7 +426,7 @@ let manoVista = "";
 function pintarMano() {
   const g = ficha; if (!g || !g.cartas) return;
   // se llama varias veces por segundo: si nada ha cambiado no se toca, o se perderían las pulsaciones a medias
-  const visto = [g.nombre, g.mana, elegida, armada, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos + (gastada(g.nombre, c) ? "g" : ""))].join("|") + (document.fonts.status === "loaded");
+  const visto = [g.nombre, g.mana, elegida, armada, AJ.letra, AJ.color, AJ.lado, manoDe(g).map(c => c.id + c.mana + "/" + c.usos + "/" + (c.falta | 0) + c.gris)].join("|") + (document.fonts.status === "loaded");
   if (visto === manoVista) return;
   manoVista = visto;
   const mana = g.mana[0], lista = manoDe(g), sel = lista[elegida];
@@ -464,11 +440,11 @@ function pintarMano() {
   if (!ataques.length && basico) { ataques = [basico]; basico = null; }
   ataques.forEach((c, i) => {
     const [x, y, w, h] = SITIOS[ataques.length][i], caro = caroPara(c, mana), b = document.createElement("button");
-    const usada = gastada(g.nombre, c);
+    const usada = caro && !sinMana(c, mana) && !(ocupado() && !c.falta);   // tiene maná y aun así el juego no deja: ya usada, silenciado…
     b.className = "ataque" + (w > 1000 ? h > 400 ? " enorme" : " ancho" : h > 400 ? " alto" : "") + (caro ? " sin-mana" : "") + (usada ? " usada" : "");
     b.style.cssText = `${colorCarta(c)}left:${x}px;top:${y}px;width:${w}px;height:${h}px;--i:${i}` + (caro ? ";--c:#342d2d;--c-sombra:#171314" : "");
     b.innerHTML = `${base(w, h, i + 3)}${MARCO(c)}${EMBLEMA(c)}<span class="txt"><b class="nom">${c.nombre}</b><span class="desc">${textoJuego(c.desc)}</span></span>
-      ${c.el.length ? `<span class="elems gris">${c.el.map(e => dibujo("elem-" + e)).join("")}</span>` : ""}${usada ? GASTADA(c) : COSTE(c)}`;
+      ${c.el.length ? `<span class="elems gris">${c.el.map(e => dibujo("elem-" + e)).join("")}</span>` : ""}${usada ? GASTADA : COSTE(c)}`;
     tocable(b, c, lista.indexOf(c), caro); m.append(b);
   });
   // medir todo y luego escribir: el nombre en 2 líneas como mucho y la descripción, lo que quepa debajo
@@ -479,18 +455,18 @@ function pintarMano() {
   });
   if (basico) {
     // sin objetos, el básico no se estira: su hueco se queda vacío a la derecha, como en el juego
-    const b = document.createElement("button"), largo = false, ancho = g.objs.length > 1 ? 222 : 244;
-    b.className = "basico" + (largo ? " largo" : "");
-    b.style.cssText = colorCarta(basico); b.style.flexBasis = ancho + "px";
+    const b = document.createElement("button"), largo = false, ancho = g.objs.length > 1 ? 222 : 244, caro = caroPara(basico, mana);
+    b.className = "basico" + (largo ? " largo" : "") + (caro ? " sin-mana" : "");
+    b.style.cssText = colorCarta(basico) + (caro ? "--c:#342d2d;--c-sombra:#171314;" : ""); b.style.flexBasis = ancho + "px";
     b.innerHTML = `${base(ancho, 280, 11, largo ? "" : "corona")}${MARCO(basico)}${EMBLEMA(basico)}<b class="nom">${basico.nombre.replace(/\//g, "/<wbr>")}</b><span class="desc">${textoJuego(basico.desc)}</span>`;
-    tocable(b, basico, lista.indexOf(basico), false); bolsa.append(b);
+    tocable(b, basico, lista.indexOf(basico), caro); bolsa.append(b);
     const n = b.querySelector(".nom"); encajar(n, largo ? 42 : 30, 15, largo ? 2 : 0);
     if (largo) { const d = b.querySelector(".desc"); d.style.top = 48 + n.offsetHeight + "px"; recortar(d, 196 - n.offsetHeight); }
   }
   g.objs.forEach(o => {
-    const b = document.createElement("button"); b.className = "trasto";
+    const b = document.createElement("button"); b.className = "trasto" + (caroPara(o, mana) ? " sin-mana" : "");
     b.innerHTML = `<span class="ficha">${o.ic ? `<img src="${o.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(o.nombre)}</span>`}${USOS(o)}</span><b class="rot">${o.nombre}</b>`;
-    tocable(b, o, lista.indexOf(o), false); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
+    tocable(b, o, lista.indexOf(o), caroPara(o, mana)); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
   });
   if (!g.objs.length) bolsa.insertAdjacentHTML("beforeend", `<div class="trasto vacio" role="img" aria-label="${T`Sin objeto`}"><span class="ficha"></span></div>`);
 }
@@ -591,7 +567,7 @@ function pintarEnemigo(e) {
   const eq = equipoActual();
   $("#enemigoF").innerHTML = `<div class="retrato"><div class="cuadro"><svg viewBox="0 0 430 620"><path d="M215-60V206" stroke="#000" stroke-width="9"/>
       <path d="M78 214 372 196 414 590 18 604Z" transform="translate(-8 14)" fill="#5c2a2b"/><path d="M78 214 372 196 414 590 18 604Z" fill="#b96a68" stroke="#000" stroke-width="13" stroke-linejoin="round"/><path d="M96 232 356 215" stroke="#fff" stroke-width="7" opacity=".85"/></svg>
-      ${caraEnemigo(e.clave, e.vida[1] >= 80, 350, 330, 1.9, 'data-pose="angryIdle"')}</div></div>
+      ${caraEnemigo(vivo.ahora, vivo.ahora.cat === 2, 350, 330, 1.9, 'data-pose="angryIdle"')}</div></div>
     <div class="datos-r"><div class="nombre">${esc(e.nombre)}</div><div class="medidor v"><span class="ic">${dibujo("vida")}</span><div class="barra" id="vidaR"><s></s><i></i><span></span></div></div><button class="estados" id="estadosR" hidden></button>
       <p class="que${e.ataques.length ? "" : " sola"}">${textoJuego(e.desc) || (e.ataques.length ? "" : T`Es su turno. Espera a que acabe.`)}</p>${e.ataques.length ? `<h3 class="sus">${T`Sus ataques`}</h3>
       ${e.ataques.slice(0, 3).map(a => `<div class="golpe">${MARCO(a)}<div><b>${a.nombre}</b><span>${textoJuego(a.desc)}</span></div></div>`).join("")}` : ""}</div>
@@ -721,19 +697,14 @@ const suma = a => a.reduce((x, y) => x + y, 0);
 // petición (res: 1 hecho · 2 el juego no deja · 3 no está en casa · 4 pendiente · 5 no hay caja; hay: ¿está puesta?; op: 1 meter · 2 sacar) y, de
 // aventura, el evento que acaba de empezar (ev = su nombre en data/events, evn = cuántos van).
 // menu: cuántas veces se ha abierto la pantalla de título; si sube, ya no hay partida cargada y vuelve el logo.
-let cajaCola = [], evento = null, titulos = 0, salida = null, enPausa = false, pausaT = 0;
+let cajaCola = [], evento = null, titulos = 0, enPausa = false;
 let preparando = [];   // los que iban en la caja al salir de casa: se eligen sus collares y aún no consta la aventura en la partida
 mew.caja = e => {
   if (!e) return;
-  if (enPausa && !e.pausa) pausaT = Date.now();
   enPausa = !!e.pausa;
-  clearTimeout(salida); salida = null;
   if (e.menu && e.menu !== titulos) {
     titulos = e.menu; casaViva = cargada = enMapa = enCombate = false; preparando = []; evento = null; cajaCola = []; cajaPedida = null;
-    clearTimeout(finPendiente); finPendiente = null; cerrar(); cerrarAjustes(); despertar(); fuera();
-  } else if (casaViva && !e.casa && !e.ev) {
-    // los gatos han dejado de moverse: puede ser un tirón o una carga; si en 1,5 s siguen quietos, es que has salido
-    salida = setTimeout(() => { salida = null; cajaAhora(e); }, 1500); return;
+    clearTimeout(finT); finT = null; cerrar(); cerrarAjustes(); despertar(); fuera();
   }
   cajaAhora(e);
 };
@@ -742,7 +713,7 @@ const cajaAhora = e => {
   if (!!e.casa !== casaViva) { despertar(); cerrar(); }   // la casa acaba de cargarse (o de cerrarse): que se vea, sin fichas de la escena anterior
   if (e.casa && !casaViva) {
     enMapa = false;
-    if (enCombate) { enCombate = false; elegida = armada = -1; clearTimeout(finPendiente); finPendiente = null; cerrar(); fuera(); }   // derrota o huida: de vuelta en casa
+    if (enCombate) { enCombate = false; elegida = armada = -1; clearTimeout(finT); finT = null; cerrar(); fuera(); }   // derrota o huida: de vuelta en casa
   }
   if (e.casa) preparando = []; else if (casaViva && enCaja.size) preparando = [...enCaja];
   casaViva = !!e.casa; if (casaViva) { cargada = true; evento = null; }
@@ -757,6 +728,10 @@ const cajaAhora = e => {
     else if (e.res === 2) aviso(op === 2 ? T`No ha salido` : T`No ha entrado`, op === 2 ? T`El juego no deja sacar a ${n}` : T`El juego no deja meter a ${n}`, "caida");
     else if (e.res === 5) aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida");
     else aviso(T`No lo encuentro`, T`${n} no está ahora en casa`, "caida");
+  }
+  if (evento && !e.ev) {   // el evento ya no existe en el juego
+    evento = null;
+    if ($("#equipo").classList.contains("evento")) pintarFuera();
   }
   if (e.ev && (!evento || evento.n !== e.evn) && !casaViva) {
     cargada = enMapa = true;
@@ -783,23 +758,13 @@ function siguienteCaja() {
 }
 mew.partida = p => {
   if (!p || !p.p) return;
-  const antes = partida;
   partida = p; kinMemo.clear();
   // al salir de casa empieza otra aventura: el equipo de la anterior ya no vale
   if (p.p.on_adventure) { if (EQ.casa) { EQ.gatos = {}; EQ.casa = false; guardarEq(); } }
   else if (!EQ.casa) { EQ.casa = true; guardarEq(); }
-  // el juego guarda al acabar cada combate: si se estaba en combate y ya no llega nada del registro, se ha acabado
-  // (el aviso de la memoria no siempre llega: tras el último golpe los datos del combate se quedan como estaban)
-  // … salvo que guarde desde el menú de pausa («Guardar y salir»), que también vale a mitad de combate
-  const desdePausa = enPausa || Date.now() - pausaT < 8000;
-  if (enCombate && turnosCombate && antes && antes.t !== p.t && p.p.on_adventure && !desdePausa && Date.now() - ultimaLinea > 2500) {
-    enCombate = false; clearTimeout(finPendiente); finPendiente = null; finCombate(); return;
-  }
-  // el juego guarda al acabar el evento: pasado un rato, el evento ya no es el de ahora
-  if (evento && antes && antes.t !== p.t && Date.now() - evento.t > 6000) evento = null;
   if (panel.classList.contains("equipando")) pintarFuera();
   // la partida puede llegar después del turno: entonces se sabe quién es cada gato y cómo es
-  else if (enCombate && vivo) { reconocer(); ordenVisto = ""; refrescar(); if (!panel.classList.contains("leyendo")) pintar(); }
+  else if (enCombate && vivo) { ordenVisto = ""; refrescar(); if (!panel.classList.contains("leyendo")) pintar(); }
 };
 // lo que se ve de cada gato propio en combate se recuerda (cartas, características, vida)
 function recordar(nombre, a) {
@@ -819,8 +784,10 @@ function objetoDe(id) { const d = OBJK[id]; return d && { nombre: d[0], desc: d[
 // las lesiones de caer en combate (−1 a una al azar), + clase + pasivas y trastornos (según su nivel) + objetos;
 // luego «+n a todas por cada trastorno» y «ninguna por debajo de n». Tabla STMOD sacada de los .gon del juego.
 const modDe = (id, nivel) => (nivel >= 2 && STMOD[id + "@2"]) || STMOD[id];
+const realDe = g => g && reales && reales.g[g.k] || null;   // [7 características, vida máxima, vida, ha caído, gatito]
 function statsReales(g) {
-  if (!g || !g.st) return g ? g.st : null;
+  const q = realDe(g); if (q) return q.slice(0, 7);          // las calcula el juego (0x1400c1820)
+  if (!g || !g.st) return g ? g.st : null;                    // aún sin cargar en el juego: de la partida guardada
   const v = g.st.slice(); let td = 0, mn = 0, trast = 0;
   const suma = m => { if (!m) return; const f = Array.isArray(m) ? m : m.v;
     f.forEach((x, i) => v[i] += x); if (!Array.isArray(m)) { td += m.td || 0; mn = Math.max(mn, m.min || 0); } };
@@ -856,10 +823,12 @@ function modelo(g, r) {
   // fuera de combate el máximo es 4 × CON (Shak CON 10 → 40, Halowee 6 → 24, como en el juego) y la vida guardada
   // se recorta a él (Shak acabó el combate con 44 por una subida de CON que ya no tiene)
   let vida = r && r.vida ? r.vida.slice() : null;
-  if (g && g.hp != null && partida && partida.p.on_adventure && !(r && enCombate)) {
-    const max = st && st[2] > 0 ? 4 * st[2] : vida ? vida[1] : null;
+  if (g && g.hp != null && partida && partida.p.on_adventure && !(r && enCombate && r.t >= combateDesde)) {
+    const q = realDe(g);
+    if (q) vida = [q[9] ? 0 : q[8] >= 0 ? Math.min(q[8], q[7]) : q[7], q[7]];   // vida máxima: 0x1400c2360
+    const max = q ? 0 : st && st[2] > 0 ? 4 * st[2] : vida ? vida[1] : null;
     if (max) vida = [g.hp >= 0 ? Math.min(g.hp, max) : max, max];
-    else if (g.hp >= 0) vida = [g.hp, g.hp];
+    else if (!q && g.hp >= 0) vida = [g.hp, g.hp];
   }
   return { ...m, nombre: g ? g.n : r.nombre, cl: claseDe(r && r.clase ? r.clase : g.cl), st, base, g,
     vida, sala: !r && g && g.hab ? SALA[g.hab] || bonito(g.hab) : "", caido: !!(vida && vida[0] <= 0),   // con la vida de ahora: la del combate anterior (en el que cayó) ya no vale
@@ -867,7 +836,7 @@ function modelo(g, r) {
     les: lesiones(g),
     nv: g && g.nv ? g.nv : null,
     jub: !!(g && g.jub > 0), ultra: !!(g && g.def > 0), k: g ? g.k : null, sx: g ? g.sx : null, nac: g ? g.nac : null, muerto: !!(g && g.mue > 0),
-    gatito: !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
+    gatito: realDe(g) ? !!realDe(g)[10] : !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
 }
 // Lesiones: un gato puede llevar varias (cada vez que cae, una). La partida guarda la suma de lo que restan en el
 // tercer bloque de sus características (lesv) y el nombre de la última; las que se curan (Supervendaje, Atrapasueños,
@@ -953,7 +922,13 @@ function htmlFamilia(m) {
 // comodidad baja 1 por cada gato a partir del 5.º; el atractivo es de toda la casa (la suma de todos los muebles).
 const CASA_IC = k => `<img class="ci" src="img/casa/${k}.png" alt="">`;
 const POR_SALA = [0, 1, 4, 3];   // índices de CASA en el orden del cartel del juego
+const EFECTO = ["Comfort", "Stimulation", "Appeal", "Evolution", "Health"];   // como los llama el juego, en el orden de CASA
+function salasReales() {
+  if (!casaViva || !reales || !reales.s.length) return null;
+  return reales.s.map(s => ({ hab: s.hab, v: EFECTO.map((k, i) => i ? Math.trunc(s.e[k] || 0) : s.c), muebles: Math.trunc(s.e.Comfort || 0), gatos: s.n })).sort((a, b) => b.gatos - a.gatos);
+}
 function salas() {
+  const deVerdad = salasReales(); if (deVerdad) return deVerdad;
   if (!partida || !partida.mue) return [];
   const por = {};
   for (const [mu, hab] of partida.mue) {
@@ -971,7 +946,7 @@ function leerSalas() {
   const ss = salas(), nom = s => esc(SALA[s.hab] || bonito(s.hab));
   const fila = i => i === 2 ? `<em>${T`Toda la casa`} <b>${atractivo(ss)}</b></em>`
     : ss.map(s => `<em>${nom(s)} <b>${s.v[i]}</b>${i === 0 && s.gatos > 4 ? ` <small>${T`(${s.muebles} de muebles − ${s.gatos - 4} por gatos de más)`}</small>` : ""}</em>`).join("");
-  abrirHoja({ nombre: T`Tu casa`, completa: true, sub: T`Lo mismo que los carteles del juego, sacado de tus muebles · toca para cerrar`,
+  abrirHoja({ nombre: T`Tu casa`, completa: true, sub: T`Los números de los carteles del juego · toca para cerrar`,
     html: `<div class="casa-ex">${[0, 1, 2, 4, 3].map(i => `<div class="cx"><span class="cxi">${CASA_IC(CASA[i][0])}</span><div><b>${esc(CASA[i][1])}</b><span>${esc(CASA[i][2])}</span>
       <div class="cxs">${fila(i)}</div></div></div>`).join("")}</div>
       <div class="nota-c">${T`Cada habitación cuenta por separado, salvo el atractivo, que es de toda la casa. La comodidad baja 1 por cada gato a partir del quinto en la misma habitación: repartirlos ayuda. La caca resta comodidad y salud.`}</div>` });
@@ -1280,10 +1255,7 @@ function fuera() {
   panel.classList.remove("resumiendo", "leyendo", "enemigo", "apuntando"); panel.classList.add("equipando");
 }
 $("#resumen").onclick = fuera;
-// sin nada del combate en 2,5 min: fuera de combate
-setInterval(() => { if (!enCombate && !panel.classList.contains("equipando") && !panel.classList.contains("resumiendo")) fuera();
-  // mucho rato sin registro: se ha acabado, salvo que queden enemigos vivos (estás pensando la jugada)
-  if (enCombate && Date.now() - ultimaLinea > 150000 && !quedanEnemigos()) { enCombate = false; fuera(); } }, 5000);
+setInterval(() => { if (!enCombate && !panel.classList.contains("equipando") && !panel.classList.contains("resumiendo")) fuera(); }, 5000);
 
 // ----- cuidar el OLED: se atenúa a los X s (ajustes) y fuera de combate, a los 5 min, casi se apaga -----
 let quieto = null, dormir = null;
@@ -1304,6 +1276,13 @@ function ajustarTitulo() { const h = document.querySelector("#equipo .cinta h2")
 function ajustarNombres() {
   [...document.querySelectorAll("#equipo .balda .nm b, #equipo .balda .nm small, #equipo .cajon b, #equipo .tira-gato .lin > b")].map(b => [b, b.clientWidth / b.scrollWidth, parseFloat(getComputedStyle(b).fontSize)])
     .forEach(([b, k, f]) => { if (k < 1) b.style.fontSize = Math.max(18, Math.floor(f * k) - 1) + "px"; });
+  // el nombre manda: si no caben los dos, primero encoge lo de al lado («Tanque • Nv. 2 • lesionado»)
+  document.querySelectorAll("#equipo .tira-gato .lin").forEach(l => {
+    const b = l.querySelector("b"), s = l.querySelector("small"); if (!b || !s) return;
+    b.style.fontSize = s.style.fontSize = "";
+    const f = parseFloat(getComputedStyle(s).fontSize), libre = b.clientWidth + s.offsetWidth - b.scrollWidth;
+    if (b.scrollWidth > b.clientWidth) s.style.fontSize = Math.max(f * .62, Math.floor(f * libre / s.offsetWidth) - 1) + "px";
+  });
   document.querySelectorAll("#equipo .tira-gato .lin > b").forEach(b => encajar(b, parseFloat(getComputedStyle(b).fontSize), 26, 1));
 }
 function abrirAjustes() { aplicarAjustes(); panel.classList.add("ajustando"); vibrar(15); }

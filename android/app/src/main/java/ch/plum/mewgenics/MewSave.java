@@ -236,13 +236,13 @@ final class MewSave {
         if (dm < 1) return null;
         // De aventura puede haber cadenas de más justo antes (p. ej. «str», «Poison 2»): se prueba hacia atrás hasta
         // que las 21 cifras tengan sentido (base 1..30, bonus −30..30).
-        int s = -1;
+        int s = -1, hpEn = 0;
         for (int j = dm - 1; j >= 1 && j >= dm - 6 && s < 0; j--) {
             int c = pos.get(j)[0] - 84;
             if (c < 0) break;
             boolean ok = true;
             for (int i = 0; i < 21 && ok; i++) { int v = b.getInt(c + 4 * i); ok = i < 7 ? v >= 1 && v <= 30 : v >= -30 && v <= 30; }
-            if (ok) s = c;
+            if (ok) { s = c; hpEn = pos.get(j)[0] + 8 + pos.get(j)[1]; }
         }
         if (s < 0) return null;
         // 3 × 7: base, mejoras y lesiones. El tercer bloque es la suma de todas sus lesiones (cada una resta 1 a una o dos
@@ -253,9 +253,10 @@ final class MewSave {
             int v0 = b.getInt(s + 4 * i), v1 = b.getInt(s + 28 + 4 * i), v2 = b.getInt(s + 56 + 4 * i);
             base.put(v0); tot.put(v0 + v1 + v2); lesv.put(v2); if (v2 < 0) lesionado = true;
         }
-        // vida actual (de aventura): 96 bytes tras el comienzo de las características; 0x3FFFFFFF = sin daño
+        // vida actual (de aventura): justo tras la cadena de la lesión, que no siempre mide lo mismo («none», «lck»,
+        // «burned»…): contando bytes fijos, un gato lesionado salía con 0 («Ha caído», Bisso 44, 19-dic). 0x3FFFFFFF = sin daño
         // (visto en la partida antes y después de un combate: Shak 44, Halowee 24, Opera O 24)
-        int hp = s + 100 <= x.length ? b.getInt(s + 96) : -1;
+        int hp = hpEn + 4 <= x.length ? b.getInt(hpEn) : -1;
         JSONArray rest = new JSONArray();
         for (int i = dm + 1; i < strs.size(); i++) { String t = strs.get(i); if (!t.equals("None") && !t.equals("none")) rest.put(t); }
         // Tras la clase (última cadena): u32 nivel, …, en +28 un u64 n y n bytes (uno por cada vez que ha defendido
