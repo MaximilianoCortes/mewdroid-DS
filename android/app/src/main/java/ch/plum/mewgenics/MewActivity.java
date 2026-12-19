@@ -313,7 +313,14 @@ public class MewActivity extends SDLActivity {
         panel = null;
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        // Asleep it stays, ready for waking up; if you go somewhere else, the other display goes back to what it had.
+        if (getSystemService(android.os.PowerManager.class).isInteractive()) PanelBack.close();
+    }
+
     @Override protected void onDestroy() {
+        PanelBack.close();
         hidePanel();
         super.onDestroy();
     }

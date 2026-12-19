@@ -247,16 +247,16 @@ const char *w64_hostfn_name(uint64_t va)
     return i < g_nslots ? g_slots[i].name : NULL;
 }
 
-static __thread uint64_t t_cur_slot;
+static __thread struct w64_hot t_hot;
 /* thread registry for the watchdog (W64_WATCH=<seconds>) */
 typedef struct { CPU *c; uint8_t *teb; volatile int64_t slot; uint64_t tid; } treg_t;
 static treg_t g_threads[256];
 static int g_nthreads, g_live_threads;
 static __thread treg_t *t_reg;
-const char *w64_current_hostfn(void) { return g_slots[t_cur_slot].name ? g_slots[t_cur_slot].name : "?"; }
+const char *w64_current_hostfn(void) { return g_slots[t_hot.cur_slot].name ? g_slots[t_hot.cur_slot].name : "?"; }
 static void unimpl_import(CPU *c)
 {
-    slot_t *s = &g_slots[t_cur_slot];
+    slot_t *s = &g_slots[t_hot.cur_slot];
     w64_fatal(c, "unimplemented import %s!%s", s->dll ? s->dll : "?", s->name ? s->name : "?");
 }
 
@@ -366,9 +366,11 @@ void dispatch(CPU *c, uint64_t target)
 #else
         if (w64_trace && i < HLE_COUNT) w64_log("[imp] %s", s->name);
 #endif
-        t_cur_slot = i;
+        struct w64_hot *hot = c->hot ? c->hot : &t_hot;
+        hot->cur_slot = i;
         if (!s->fn) unimpl_import(c);
-        if (t_reg) { int64_t sv = t_reg->slot; t_reg->slot = (int64_t)i; s->fn(c); t_reg->slot = sv; }
+        volatile int64_t *rs = hot->reg_slot;
+        if (rs) { int64_t sv = *rs; *rs = (int64_t)i; s->fn(c); *rs = sv; }
         else s->fn(c);
         return;
     }
@@ -496,6 +498,9 @@ void w64_thread_attach(CPU *c)
     for (int i = 0; i < g_nthreads && !t_reg; i++) if (!g_threads[i].c) t_reg = &g_threads[i];   /* entry of an exited thread */
     if (!t_reg && g_nthreads < 256) t_reg = &g_threads[g_nthreads++];
     if (t_reg) { t_reg->c = c; t_reg->teb = teb; t_reg->slot = -1; t_reg->tid = tid; }
+    t_hot.reg_slot = t_reg ? &t_reg->slot : NULL;
+    t_hot.eh_top = es3_eh_top();
+    c->hot = &t_hot;
     g_live_threads++;
     pthread_mutex_unlock(&g_slot_mu);
 }

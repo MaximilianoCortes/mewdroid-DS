@@ -744,6 +744,7 @@ public class Launcher extends Activity {
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
         gameLaunched = true;
+        PanelBack.open(this);
         startActivity(i);
     }
 

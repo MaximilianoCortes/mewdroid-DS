@@ -117,7 +117,6 @@ static inline void sync_w64_to_se(SeCpu *sc, const CPU *c)
     sc->defined_flags = 0x8D5;
     memcpy(sc->xmm, c->xmm, 16 * 16);
     sc->mxcsr = c->mxcsr ? c->mxcsr : 0x1F80u;
-    sc->gs_base = (uint64_t)(uintptr_t)w64_teb;
 }
 
 static inline void sync_se_to_w64(CPU *c, const SeCpu *sc)
@@ -205,7 +204,10 @@ static int32_t w64_jit_eh_call(SeCpu *sc, uint64_t func_va, SeNtFn64 func)
     jmp_buf jb;
     uint32_t saved_depth = sc->call_depth;
     uint64_t resume_pc = 0;
-    es3_eh_push(&ef, func_va, &jb);
+    CPU *cpu = (CPU *)sc->execution_context;
+    es3_ehframe_t **top = cpu && cpu->hot ? cpu->hot->eh_top : es3_eh_top();
+    ef = (es3_ehframe_t){ .prev = *top, .jb = &jb, .func = func_va };       /* es3_eh_push */
+    *top = &ef;
     for (;;) {
         if (_setjmp(jb) == 0) {                     /* no signal mask: a system call per guest call otherwise */
             int32_t rc = resume_pc ? w64_jit_step_raw(sc, resume_pc) : func(sc);
@@ -213,7 +215,7 @@ static int32_t w64_jit_eh_call(SeCpu *sc, uint64_t func_va, SeNtFn64 func)
             while (rc == SE_TAIL_PENDING && sc->error == SE_OK && w64_jit_in_same_func(func_va, sc->rip)) {
                 rc = w64_jit_step_raw(sc, sc->rip);
             }
-            es3_eh_pop(&ef);
+            *top = ef.prev;
             return rc;
         }
         CPU *c = (CPU *)sc->execution_context;
@@ -370,6 +372,7 @@ int w64_jit_dispatch(CPU *c, uint64_t target)
     sc->step_limit = UINT64_MAX;
     sc->error = SE_OK;
     sc->execution_context = c;
+    sc->gs_base = (uint64_t)(uintptr_t)w64_teb;     /* the same for the whole life of the thread */
     sync_w64_to_se(sc, c);
 
     int32_t rc = w64_jit_call(sc, target);

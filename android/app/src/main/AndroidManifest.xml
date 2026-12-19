@@ -37,5 +37,15 @@
             android:theme="@style/Game"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true" />
+        <activity
+            android:name=".PanelBack"
+            android:process=":game"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="ch.plum.mewgenics.panel"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:theme="@style/PanelBack"
+            android:configChanges="layoutDirection|locale|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation" />
     </application>
 </manifest>
