@@ -33,7 +33,7 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `Prepare.java` | Before the first start: translates the game's code and makes the panel's files, with a progress bar |
 | `PanelBack.java` | A black screen under the panel. Without it, whatever was on that display kept drawing unseen: on the Thor, a front end with an animated wallpaper took more than half a core |
 | `MewPanel.java` | `Presentation` with a WebView; four times a second passes combat log lines and live data to the page, and sends key presses back |
-| `MewSave.java` | Reads a **copy** of the save, read-only, whenever it changes (cats, rooms, family, adventure team) |
+| `MewSave.java` | Reads a **copy** of the save the game has open, read-only, whenever it changes (cats, rooms, family, adventure team) |
 | `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `ingles.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
 | `panelkit/` | Rust crate, also a command-line tool: reads `resources.gpak`, its SWF drawings and its data files, and writes icons, portraits, cat parts and poses, paper and signs, the font and the tables in both languages. It does the same as the Python and JPEXS FFDec tools it replaces; the texts and the cat art came out identical |
 
@@ -61,6 +61,8 @@ A status has its character in `+0x38` and the number on its icon in `+0x5c`; its
 Everything shown must come from a value or a function of the game, never from guessing:
 - **Is it still there?** Every component has a serial number in the 8 bytes before it. A pointer is used only while its number
   is the one it had, which is how the game does it. Fight, house and event views open and close with their objects.
+- **Which save is open:** the campaign at `0x1413dac30` keeps its file name at `+0x548`. The newest file is not always it: on the first
+  start the game writes `test00.sav` after the save has been imported.
 - **End of the fight:** `glaiel::Level` `+0x1a8` (won) and `+0x1aa` (lost).
 - **Turn order:** the queue of `glaiel::TurnControl` (`+0x118`, current node `+0x128`), skipping who the game skips.
 - **Outside fights**, `mew_frame_hook` calls the game's own functions on its own thread, three cats per frame: stats `1400c1820`, maximum

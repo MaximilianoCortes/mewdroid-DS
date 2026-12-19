@@ -54,7 +54,7 @@ canvas.gato.ya { opacity: 1; }
 .medidor.m .barra i { background: var(--azul); }
 .barra u { position: absolute; top: 6px; bottom: 6px; background: repeating-linear-gradient(115deg, #fff 0 9px, #cfd8ee 9px 18px); opacity: .85; }
 .barra span { position: absolute; inset: 0 0 4px 22px; display: grid; place-items: center; font-size: 40px; line-height: 1; color: #fff; text-shadow: 3.5px 0px 0 #000, 3px 1.7px 0 #000, 1.8px 3px 0 #000, 0px 3.5px 0 #000, -1.7px 3px 0 #000, -3px 1.7px 0 #000, -3.5px 0px 0 #000, -3px -1.7px 0 #000, -1.8px -3px 0 #000, -0px -3.5px 0 #000, 1.8px -3px 0 #000, 3px -1.8px 0 #000; }
-.barra.critica i { animation: critica .8s steps(2) infinite; }
+.barra.critica i { animation: critica .8s steps(2) infinite var(--anda, running); }
 @keyframes critica { 50% { opacity: .55; } }
 .chips { position: absolute; left: 30px; top: 142px; }
 .chip { position: absolute; left: -22px; top: 8px; width: 72px; height: 72px; }
@@ -150,7 +150,7 @@ canvas.gato.ya { opacity: 1; }
 .mover .loseta { position: absolute; left: 0; top: 84px; width: 256px; height: 146px; overflow: visible; }
 .loseta .canto { fill: #000; } .loseta .hierba { fill: var(--noche2); stroke: #000; stroke-width: 7; stroke-linejoin: round; }
 .loseta .esq { fill: none; stroke: #fff; stroke-width: 11; stroke-linecap: square; }
-.mover .huella { position: absolute; left: 74px; top: 8px; width: 108px; height: 104px; animation: huella 1.5s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.mover .huella { position: absolute; left: 74px; top: 8px; width: 108px; height: 104px; animation: huella 1.5s cubic-bezier(.45, 0, .55, 1) infinite alternate var(--anda, running); }
 .mover .huella path { fill: #fff; stroke: #000; stroke-width: 44; paint-order: stroke; stroke-linejoin: round; }
 @keyframes huella { from { transform: translateY(0); } to { transform: translateY(16px); } }
 .mover b { position: absolute; left: 24px; right: 24px; bottom: 6px; text-align: center; font-size: 42px; line-height: 1; color: #fff; text-shadow: 5px 0px 0 #000, 4.3px 2.5px 0 #000, 2.5px 4.3px 0 #000, 0px 5px 0 #000, -2.5px 4.3px 0 #000, -4.3px 2.5px 0 #000, -5px 0px 0 #000, -4.3px -2.5px 0 #000, -2.5px -4.3px 0 #000, -0px -5px 0 #000, 2.5px -4.3px 0 #000, 4.3px -2.5px 0 #000; }
@@ -191,7 +191,7 @@ canvas.gato.ya { opacity: 1; }
 .carton .coste { position: absolute; left: 44px; width: 384px; bottom: 34px; height: 84px; justify-content: center; background: #000; color: #fff; font-size: 50px; line-height: 1; padding-bottom: 4px; clip-path: polygon(2% 4%, 100% 0, 98% 96%, 0 100%); }
 .carton .coste .pz { width: 64px; height: 56px; }
 .arriba-flecha { position: absolute; left: 468px; right: 40px; bottom: 36px; height: 84px; display: flex; align-items: center; gap: 18px; font-size: 36px; line-height: 1.05; }
-.arriba-flecha .pz { width: 60px; height: 64px; flex: none; animation: huella .7s cubic-bezier(.45, 0, .55, 1) infinite alternate-reverse; }
+.arriba-flecha .pz { width: 60px; height: 64px; flex: none; animation: huella .7s cubic-bezier(.45, 0, .55, 1) infinite alternate-reverse var(--anda, running); }
 .cancelar { position: absolute; left: 12px; right: 12px; bottom: 22px; height: 122px; color: #000; font-size: 60px; transition: transform .08s; }
 .cancelar .base { position: absolute; inset: 0; overflow: visible; --c: #cfcac7; --c-sombra: #6b6362; }
 .cancelar span { position: relative; } .cancelar:active { transform: scale(.975) translateY(5px); }
@@ -210,9 +210,9 @@ canvas.gato.ya { opacity: 1; }
 .retrato { position: absolute; left: 20px; top: 0; width: 430px; height: 620px; transform-origin: 50% 0; }
 .entra .retrato { animation: colgar .6s cubic-bezier(.3, 1.5, .5, 1); }
 .retrato svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.retrato .cuadro { position: absolute; inset: 0; animation: vaiven 4.5s ease-in-out infinite alternate; transform-origin: 215px 0; }
+.retrato .cuadro { position: absolute; inset: 0; animation: vaiven 4.5s ease-in-out infinite alternate var(--anda, running); transform-origin: 215px 0; }
 @keyframes vaiven { from { transform: rotate(-.8deg); } to { transform: rotate(.8deg); } }
-.retrato img { position: absolute; left: 70px; top: 250px; width: 290px; height: 290px; object-fit: contain; animation: respira 1.1s steps(2) infinite alternate; transform-origin: 50% 100%; }
+.retrato img { position: absolute; left: 70px; top: 250px; width: 290px; height: 290px; object-fit: contain; animation: respira 1.1s steps(2) infinite alternate var(--anda, running); transform-origin: 50% 100%; }
 .retrato canvas { position: absolute; left: 40px; top: 236px; }
 .retrato .collar-m { position: absolute; left: 95px; top: 250px; width: 240px; height: 300px; }
 @keyframes respira { to { transform: scaleY(1.025); } }
@@ -235,7 +235,7 @@ canvas.gato.ya { opacity: 1; }
 /* abatido: la barra es la del cuerpo, en color hueso · muerto: gris y sin barra que llenar */
 .tropa .barra.de-cuerpo i { background: #d9cfb8; }
 .tropa .barra.de-cuerpo.peligro i { background: #e0413c; } .tropa .barra.peligro span { color: #ffd9d6; }
-.tropa .barra.peligro { animation: peligro 1.1s ease-in-out infinite; }
+.tropa .barra.peligro { animation: peligro 1.1s ease-in-out infinite var(--anda, running); }
 @keyframes peligro { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .tropa .barra.peligro { animation: none; } }
 /* habilidad ya usada (una vez por combate o por turno): apagada y con su motivo donde iba el coste */
@@ -337,7 +337,7 @@ canvas.gato.ya { opacity: 1; }
 .cajon b { position: absolute; left: 0; right: 0; bottom: -36px; text-align: center; font-size: 27px; line-height: 1.2; white-space: nowrap; overflow: hidden; color: #fff; }
 .cajon .hueco { position: absolute; left: 0; right: 0; bottom: -33px; text-align: center; font-size: 27px; line-height: 1; color: #a8a19f; }
 .cajones.cerradas .cajon { opacity: .38; }
-.cajon.diana .carton-c { animation: saltito .3s steps(2) infinite alternate; } @keyframes saltito { to { transform: translateY(-8px); } }
+.cajon.diana .carton-c { animation: saltito .3s steps(2) infinite alternate var(--anda, running); } @keyframes saltito { to { transform: translateY(-8px); } }
 .mandos { position: absolute; right: 18px; top: 12px; width: 420px; display: grid; gap: 14px; }
 .cartel { height: 98px; padding: 0 18px 6px; font-size: 42px; line-height: .95; color: #000; background: url(img/papel/tira.webp) center / 100% 100%; transition: transform .08s; } .cartel:active { transform: scale(.96); }
 .cartel:nth-child(1) { transform: rotate(-1.2deg); } .cartel.salas { font-size: 31px; display: flex; align-items: center; justify-content: center; gap: 22px; } .cartel.salas span { display: flex; align-items: center; gap: 5px; } .cartel.salas img { width: 40px; height: 40px; object-fit: contain; filter: brightness(0); }
@@ -400,15 +400,15 @@ canvas.gato.ya { opacity: 1; }
 /* ---------- sin partida: la tierra de debajo de la colina del título, con el logo ---------- */
 .equipo.titulo { background: #1d1718 url(terreno.svg) center / 100% 100% no-repeat; }
 .titulo > * { position: absolute; }
-.titulo .logo { left: 90px; top: 290px; width: 1060px; height: 276px; animation: t-tiembla 1.6s steps(1) infinite; }
+.titulo .logo { left: 90px; top: 290px; width: 1060px; height: 276px; animation: t-tiembla 1.6s steps(1) infinite var(--anda, running); }
 .titulo .ent { width: var(--w); left: calc(var(--x) - var(--w) / 2); top: calc(var(--y) - var(--w) / 2); rotate: var(--r); filter: brightness(.68) saturate(.85); }
 .titulo .ent.toca { animation: t-toca .5s steps(1); filter: none; }
-.titulo .arana { left: 884px; top: 0; width: 84px; height: 250px; transform-origin: 50% 0; animation: t-cuelga 4.8s steps(8) infinite alternate; }
+.titulo .arana { left: 884px; top: 0; width: 84px; height: 250px; transform-origin: 50% 0; animation: t-cuelga 4.8s steps(8) infinite alternate var(--anda, running); }
 .titulo .arana::before { content: ""; position: absolute; left: 40px; top: 60px; width: 4px; height: 112px; background: #b9aea6; opacity: .55; }
 .titulo .arana img { position: absolute; left: 0; top: 158px; width: 84px; filter: brightness(1.5); }
 .titulo .boca { width: 330px; height: 170px; }
 .titulo .ojos { position: absolute; left: 50%; top: 50%; width: 170px; height: 74px; margin: -37px 0 0 -85px; opacity: 0; transform: scaleY(.04); transition: opacity .12s, transform .3s cubic-bezier(.3, 1.5, .5, 1); }
-.titulo .boca.esta .ojos { opacity: 1; transform: none; animation: t-parpadea 6.4s steps(1) infinite; }
+.titulo .boca.esta .ojos { opacity: 1; transform: none; animation: t-parpadea 6.4s steps(1) infinite var(--anda, running); }
 .titulo .ojos path.iris { fill: #d9c65a; } .titulo .ojos .pupila { transform: translate(var(--ox, 0px), var(--oy, 0px)); transition: transform .15s; }
 .panel .equipo.titulo.adios { opacity: 0; pointer-events: none; animation: t-adios .6s cubic-bezier(.5, 0, .75, 0) both; visibility: visible; z-index: 4; }
 .panel .equipo.dormidos.adios { opacity: 0; pointer-events: none; animation: n-adios .45s ease-in both; visibility: visible; z-index: 4; } @keyframes n-adios { from { opacity: 1; } to { opacity: 0; } }
@@ -422,7 +422,7 @@ canvas.gato.ya { opacity: 1; }
 /* ---------- cuidar el OLED ---------- */
 .atenua { inset: -10px; background: #000; opacity: 0; pointer-events: none; transition: opacity 2s; z-index: 10; }
 .panel.atenuado .atenua { opacity: .6; } .panel.dormido .atenua { opacity: .93; }
-.panel.atenuado * { animation-play-state: paused; }
+.panel.atenuado { --anda: paused; }   /* solo lo que se repite sin fin: lo que entra en escena tiene que acabar de entrar */
 
 /* letra grande */
 .grande .ataque .desc { font-size: 31px; } .grande .ataque .nom { font-size: 52px; } .grande .carton .desc { font-size: 40px; } .grande .hoja .texto { font-size: 43px; } .grande .hoja.completa .texto { font-size: 34px; } .grande .golpe span { font-size: 30px; } .grande .rama { font-size: 32px; }
@@ -437,8 +437,8 @@ canvas.gato.ya { opacity: 1; }
 /* ---------- la noche en casa ---------- */
 .dormidos { background: #14121f; overflow: hidden; }
 .dormidos .cielo { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dormidos .estrella { animation: parpadeo 3.4s steps(3) calc(var(--i) * -.7s) infinite alternate; } @keyframes parpadeo { to { opacity: .25; } }
+.dormidos .estrella { animation: parpadeo 3.4s steps(3) calc(var(--i) * -.7s) infinite alternate var(--anda, running); } @keyframes parpadeo { to { opacity: .25; } }
 .cama { position: absolute; background: none; border: 0; padding: 0; display: block; filter: brightness(.82); } .cama canvas { display: block; }
-.zeta { position: absolute; left: 62%; top: 4%; font-size: 58px; line-height: 1; color: #cfc6e6; animation: zeta 4.2s linear calc(var(--i) * -1.1s) infinite; } .zeta i, .zeta u { position: absolute; font-style: normal; text-decoration: none; } .zeta i { left: 36px; top: -34px; font-size: 44px; } .zeta u { left: 66px; top: -60px; font-size: 32px; }
+.zeta { position: absolute; left: 62%; top: 4%; font-size: 58px; line-height: 1; color: #cfc6e6; animation: zeta 4.2s linear calc(var(--i) * -1.1s) infinite var(--anda, running); } .zeta i, .zeta u { position: absolute; font-style: normal; text-decoration: none; } .zeta i { left: 36px; top: -34px; font-size: 44px; } .zeta u { left: 66px; top: -60px; font-size: 32px; }
 @keyframes zeta { 0% { transform: translate(0, 26px); opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(22px, -44px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dormidos .estrella, .zeta { animation: none; } }

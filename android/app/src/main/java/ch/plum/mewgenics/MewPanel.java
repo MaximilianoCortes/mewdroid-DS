@@ -40,6 +40,7 @@ final class MewPanel extends Presentation {
     static native void nativeCaja(long id);
     static native String nativeCajaEstado();
     static native String nativeGatos(boolean todo);
+    static native String nativePartida();
 
     private static final Charset CP1252 = Charset.forName("windows-1252");
     private static final long TICK_MS = 250;
@@ -57,6 +58,7 @@ final class MewPanel extends Presentation {
     // partida guardada (fuera de combate): se relee en otro hilo cuando cambia el archivo
     private final java.util.concurrent.ExecutorService saveThread = java.util.concurrent.Executors.newSingleThreadExecutor();
     private long saveSeen = -1, saveCheckedAt;
+    private String saveName;             // la partida que el juego tiene abierta
     private volatile boolean saveBusy;
 
     private final Runnable tick = new Runnable() {
@@ -167,8 +169,8 @@ final class MewPanel extends Presentation {
                 lastToggles = tg;
                 web.evaluateJavascript("mew.toggles(" + ((tg & 1) != 0) + "," + ((tg & 2) != 0) + ")", null);
             }
-            checkSave();
             if (!nativeOk) return;
+            checkSave();
             String caja = nativeCajaEstado();   // ¿casa cargada?, gatos en la caja de aventura y respuesta a «a la caja»
             if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
             String gatos = nativeGatos(!told);   // características, vida y habitaciones, calculadas por el juego
@@ -197,12 +199,15 @@ final class MewPanel extends Presentation {
         if (story.length() + lines.length() < 400_000) story.append(lines);
     }
 
-    /** Cada 3 s: si la partida guardada ha cambiado, la lee (en otro hilo) y se la pasa a la página. */
+    /** Al cargar una partida y luego cada 3 s: si ha cambiado, la lee (en otro hilo) y se la pasa a la página. Cuál es lo dice el juego. */
     private void checkSave() {
         long now = android.os.SystemClock.uptimeMillis();
+        String name = nativePartida();
+        if (name == null) return;
+        if (!name.equals(saveName)) { saveName = name; saveSeen = -1; saveCheckedAt = 0; }
         if (saveBusy || now - saveCheckedAt < 3000) return;
         saveCheckedAt = now;
-        File sav = MewSave.find(Launcher.userDir(act));
+        File sav = MewSave.find(Launcher.userDir(act), name);
         if (sav == null || sav.lastModified() == saveSeen) return;
         final long mt = sav.lastModified();
         saveBusy = true;
@@ -211,7 +216,7 @@ final class MewPanel extends Presentation {
             String json = MewSave.read(sav, cache);
             ui.post(() -> {
                 saveBusy = false;
-                if (json == null || web == null || !ready) return;
+                if (json == null || web == null || !ready || !name.equals(saveName)) return;
                 saveSeen = mt;
                 web.evaluateJavascript("mew.partida(" + json + ")", null);
             });

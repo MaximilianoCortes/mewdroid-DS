@@ -15,6 +15,8 @@
 - Fix: the panel could end a fight with enemies still standing, and show an injured cat as fallen.
 - Fix: health and mutation were swapped in the room sheet.
 - Every enemy with a portrait in the game has it in the panel, including bosses and champions.
+- Fix: on a new installation, or with several saves, the panel could read a save other than the one being played.
+- Fix: the end-of-fight summary came out without cats if the panel had dimmed.
 - The end-of-fight summary closes by itself, and breaking a rock no longer counts as a kill.
 - Optional companion panel on a second display, in English or Spanish (`docs/second-screen.md`).
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).

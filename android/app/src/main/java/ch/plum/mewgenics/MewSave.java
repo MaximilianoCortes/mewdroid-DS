@@ -38,17 +38,15 @@ import java.util.Map;
 final class MewSave {
     private MewSave() { }
 
-    /** La partida más reciente bajo pref/Glaiel Games/Mewgenics/<id>/saves, o null. */
-    static File find(File userDir) {
+    /** El archivo con ese nombre bajo pref/Glaiel Games/Mewgenics/<id>/saves, o null. Con varios <id>, el más reciente. */
+    static File find(File userDir, String name) {
         File base = new File(userDir, "pref/Glaiel Games/Mewgenics");
         File best = null;
         File[] ids = base.listFiles();
         if (ids == null) return null;
         for (File id : ids) {
-            File[] fs = new File(id, "saves").listFiles();
-            if (fs == null) continue;
-            for (File f : fs)
-                if (f.isFile() && f.getName().endsWith(".sav") && (best == null || f.lastModified() > best.lastModified())) best = f;
+            File f = new File(new File(id, "saves"), name);
+            if (f.isFile() && (best == null || f.lastModified() > best.lastModified())) best = f;
         }
         return best;
     }

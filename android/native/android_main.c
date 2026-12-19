@@ -790,6 +790,16 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e,
     return hay ? (*e)->NewStringUTF(e, out) : NULL;
 }
 
+/* archivo de la partida que el juego tiene abierta («steamcampaign01.sav»), o null si no hay ninguna. Lo guarda la campaña al
+ * cargarla (0x1403a6b90 → 0x140229cd0: MewSaveFile en +0x38, nombre en +0x510). «test00.sav» es la de mentira del menú. */
+JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativePartida(JNIEnv *e, jclass c)
+{
+    (void)c;
+    char n[64]; asa dir; dir.p = rd_q(DIRECTOR); dir.s = 0; vol_read(DIRECTOR + 8, (void *)&dir.s, 8);
+    if (w64_image_size != 22495232u || !asa_viva(&dir) || !rd_str(dir.p + 0x548, n, sizeof n) || !n[0] || !strcmp(n, "test00.sav")) return NULL;
+    return (*e)->NewStringUTF(e, n);
+}
+
 /* pantalla de título: cuántas veces se ha abierto. Pausa: sube en cada fotograma con el menú de pausa abierto. */
 static volatile uint64_t g_titulo_n, g_pausa_tick;
 void mew_salir_hook(void) { g_saliendo = 1; g_titulo_n++; g_ev_obj = 0; w64_log("[título] saliendo al menú"); }
