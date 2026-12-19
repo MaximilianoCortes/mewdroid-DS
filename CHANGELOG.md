@@ -5,6 +5,7 @@
 - **End turn from the panel works on a new installation**: the app gives the game's End turn action a key (F5) on the first start if it has none. The button greys out while the game would not take it.
 - Fix: retired cats were worked out from the wrong byte of the save. The panel now reads what the game uses (the flag behind the crown before the name), live; in a long save this moved dozens of cats between "Ready for adventure" and "Retired". "Ultra retired" follows the game's rule for defending the house too.
 - Strays still outside are marked as such ("Stray, outside the house") and can still go on an adventure.
+- Fix: after coming back from another app on the adventure map, the panel could stay in the last fight and show its numbers (a stat raised for that fight, the abilities from before levelling up) instead of the real ones.
 - Fix: items defined as a variant of another (the tutorial's stick, cursed and irradiated items, 29 in all) were missing from the panel.
 - Fix: the abilities a cat was born with (what its kittens inherit) were listed as if it could use them; a newly learnt ability shows on the map.
 - **The second screen works in the Lazy JIT build**, the one that carries nothing from the game. The app makes its drawings and texts on the device from your `resources.gpak` (`panelkit/`, Rust); no PC step.

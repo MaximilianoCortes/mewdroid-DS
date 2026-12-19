@@ -101,14 +101,18 @@ function ponerNombres(v) {
 }
 
 // ----- lo que llega del juego -----
-let repasando = false;
+// deRepaso: el combate que el panel cree en curso solo lo ha sacado del repaso del registro, sin verlo aún en el juego.
+// Si el juego dice que no hay nivel, ese combate ya acabó (19-dic: tras volver de otra app, el mapa enseñaba las
+// características y cartas del último combate, con sus subidas de un turno, en vez de las de verdad).
+let repasando = false, deRepaso = false;
 window.mew = {
   // el panel es nuevo (se volvió de otra aplicación) y el combate ya había empezado: lo ocurrido, sin avisos
-  repasar(lineas) { repasando = true; try { lineas.split("\n").forEach(linea); } finally { repasando = false; } },
+  repasar(lineas) { repasando = true; try { lineas.split("\n").forEach(linea); } finally { repasando = false; } deRepaso = enCombate; },
   recibir(lineas, v) {
     if (v) ponerNombres(v);
     if (lineas) lineas.split("\n").forEach(linea);
     if (v) {
+      deRepaso = false;
       ponerNombres(v);
       const nuevoTurno = v.turnos !== turnos;
       if (casaViva && !nuevoTurno) return;   // lo que queda en la memoria del combate que acaba de terminar
@@ -117,10 +121,11 @@ window.mew = {
       if (nuevoTurno) { turnos = v.turnos; nuevoTurnoDe(v.ahora.u); }
       else refrescar();
       vigilarFin();
-    } else if (vivo) {   // el nivel del combate ya no existe en el juego
+    } else if (vivo || deRepaso) {   // el nivel del combate ya no existe en el juego
       vivo = null; clearTimeout(finT); finT = null;
-      if (enCombate && turnosCombate) { enCombate = false; elegida = armada = -1; cerrar(); fuera(); }
+      if (enCombate && (turnosCombate || deRepaso)) { enCombate = false; elegida = armada = -1; cerrar(); fuera(); }
       else if (panel.classList.contains("resumiendo")) fuera();   // ya estás en el mapa: el resumen no se queda puesto
+      deRepaso = false;
     }
   },
   // lo que calcula el propio juego fuera de combate: características, vida, gatitos y habitaciones (ver nativeGatos)
@@ -169,6 +174,7 @@ let ultimoMuerto = "";   // remate = matar a un enemigo (bando y categoría del 
 const esPropio = n => propios.has(n);
 
 function nuevoCombate() {
+  if (!repasando) deRepaso = false;   // uno nuevo de verdad: su nivel aún no se ve en el juego
   cargada = enMapa = true;
   nombres = {}; combateDesde = Date.now(); elegida = armada = -1; resumen = { remates: {}, usadas: {}, muertos: new Set(), visto: {}, peligro: new Set(), enemigos: new Set() }; enCombate = true;
   turnosCombate = 0; clearTimeout(finT); finT = null; evento = null;
