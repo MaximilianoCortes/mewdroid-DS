@@ -17,6 +17,8 @@
 - Empty item slot when a cat carries no usable item.
 - The dimmed panel no longer shows a text.
 - Fix: a downed cat's skipped turn could give its name to another unit (end-of-fight summary showed "Bisso 0/36"), and the summary could leave out cats the memory scan missed.
+- Faster start-up: the small-block free quarantine is per thread now; one shared lock made HeapFree a quarter of the CPU while ~24 loader threads ran. The title screen comes up about 3 s sooner on the Thor (19.8 s vs 23 s, three runs each) and one of the two frozen stretches is gone.
+- The panel no longer shows a warning on top of the end-of-fight summary.
 - `tools/save_lab.py`: `--objeto` and `--lesiones` for test saves. `setprop debug.mew.registro 1` copies the game lines the panel receives to runtime.log.
 - Panel requests for the adventure box expire when there is no box; a late one could close the game in the morning.
 - Guard against a null pointer read when the adventure box picks up a cat at the end of the night (AOT).

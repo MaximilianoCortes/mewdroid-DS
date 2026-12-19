@@ -609,6 +609,7 @@ function refrescarTropa() {
 
 // ----- avisos -----
 function aviso(titulo, sub, tipo, quien) {
+  if (panel.classList.contains("resumiendo")) return;   // con el resumen final a la vista, nada encima (19-dic)
   const t = $("#tetoca"), k = quien && registrar(gatoLlamado(quien)), c = $("#tetocaG"); t.className = "capa tetoca " + (tipo || "");
   const tb = t.querySelector("b"); tb.textContent = titulo; $("#tetocaN").textContent = sub;
   // que el título quepa en la mancha («¡Le queda 1 golpe!» se salía): se baja la letra lo justo
@@ -667,6 +668,7 @@ function finCombate() {
   encajar($("#resumen .cinta h2"), 92, 50, 1);
   $("#resumen").querySelectorAll(".tarima b").forEach(b => ajustarLetra(b, 42, 24));
   panel.classList.remove("leyendo", "enemigo", "apuntando"); panel.classList.add("resumiendo");
+  $("#tetoca").classList.remove("ya", "fijo");
 }
 // ----- fuera de combate -----
 // En casa: todos los gatos de casa con sus características, cartas y objetos, para elegir el equipo arriba.
