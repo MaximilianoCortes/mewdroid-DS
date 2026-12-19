@@ -233,13 +233,12 @@ def idioma(assets, out, lang, col):
     # --- características y estados
     ST = [[k, loc.get(f'HOUSE_CAT_INFO_{n}_NAME', k), loc.get(f'HOUSE_CAT_INFO_{n}_DESC', '')]
           for k, n in (('str', 'STR'), ('dex', 'DEX'), ('con', 'CON'), ('int', 'INT'), ('spd', 'SPD'), ('cha', 'CHA'), ('lck', 'LCK'))]
-    EST = {}
-    for k, v in pal.items():
-        if v.get('nombre') and v.get('icono'):
-            EST[k] = [v['nombre'], v.get('desc') or '', v['icono']]
-            f = os.path.join(o, 'estados-por-fotograma', f"{v['icono']}.png")
-            if os.path.isfile(f):
-                shutil.copy(f, os.path.join(out, 'img', 'est', f"{v['icono']}.png"))
+    # los que enseña el juego sobre cada gato: el icono lo dice el propio juego en marcha (lo lee el port), así que van todos
+    EST = {k: [v['nombre'], v.get('desc') or ''] for k, v in pal.items() if v.get('nombre')}
+    from PIL import Image
+    for f in glob.glob(os.path.join(o, 'estados-por-fotograma', '*.png')):
+        if Image.open(f).convert('RGBA').getbbox():
+            shutil.copy(f, os.path.join(out, 'img', 'est', os.path.basename(f)))
     for n in ('10', '27'):  # escudo y la «Z» del sueño (la siesta del reposo)
         f = os.path.join(o, 'estados-por-fotograma', f'{n}.png')
         if os.path.isfile(f):

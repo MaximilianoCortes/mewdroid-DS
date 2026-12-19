@@ -59,10 +59,19 @@ canvas.gato.ya { opacity: 1; }
 .chips { position: absolute; left: 30px; top: 142px; }
 .chip { position: absolute; left: -22px; top: 8px; width: 72px; height: 72px; }
 .chip b { position: absolute; inset: 0 0 4px; display: grid; place-items: center; font-size: 34px; color: #fff; text-shadow: 3.5px 0px 0 #000, 3px 1.7px 0 #000, 1.8px 3px 0 #000, 0px 3.5px 0 #000, -1.7px 3px 0 #000, -3px 1.7px 0 #000, -3.5px 0px 0 #000, -3px -1.7px 0 #000, -1.8px -3px 0 #000, -0px -3.5px 0 #000, 1.8px -3px 0 #000, 3px -1.8px 0 #000; }
+/* estados: los iconos del juego con su número; toda la fila es un solo botón */
+.estados { position: absolute; left: 598px; top: 163px; height: 54px; padding: 0 14px 0 6px; display: flex; align-items: center; gap: 4px; }
+.estados[hidden] { display: none; } .estados:active { transform: scale(.97); }
+.es { position: relative; display: block; width: 60px; height: 50px; flex: none; } .es img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.es b { position: absolute; right: -3px; bottom: -6px; font-size: 32px; line-height: 1; color: #fff; text-shadow: 3.5px 0px 0 #000, 3px 1.7px 0 #000, 1.8px 3px 0 #000, 0px 3.5px 0 #000, -1.7px 3px 0 #000, -3px 1.7px 0 #000, -3.5px 0px 0 #000, -3px -1.7px 0 #000, -1.8px -3px 0 #000, -0px -3.5px 0 #000, 1.8px -3px 0 #000, 3px -1.8px 0 #000; }
+.es.mas b { inset: 0; display: grid; place-items: center; }
+.rival .estados { position: relative; left: -6px; top: 0; margin: -6px 0 12px; }
+.es-tropa { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 6px; z-index: 1; } .es-tropa .es { width: 52px; height: 48px; } .es-tropa .es b { font-size: 28px; }
+.hoja .lista-es { display: grid; gap: 16px; } .hoja .lista-es .st img { filter: none; width: 64px; height: 60px; flex: none; }
 
 /* ---------- orden de turnos: los retratos colgados de una cuerda ---------- */
-.orden { left: 596px; right: 10px; top: 0; height: 214px; display: flex; justify-content: flex-end; align-items: flex-start; }
-.colgado { position: relative; flex: none; width: 82px; height: 152px; margin-left: 3px; transform-origin: 50% 0; transition: transform .1s; }
+.orden { left: 596px; right: 10px; top: 0; height: 214px; display: flex; justify-content: flex-end; align-items: flex-start; pointer-events: none; }
+.colgado { pointer-events: auto; position: relative; flex: none; width: 82px; height: 152px; margin-left: 3px; transform-origin: 50% 0; transition: transform .1s; }
 .colgado .pz { position: absolute; inset: 0; }
 .colgado:active { transform: rotate(4deg); }
 .colgado.ahora { width: 126px; height: 208px; margin-left: 0; margin-right: 4px; animation: colgar .5s cubic-bezier(.3, 1.6, .5, 1); }

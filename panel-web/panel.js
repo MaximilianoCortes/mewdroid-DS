@@ -214,7 +214,7 @@ function nuevoTurnoDe(u) {
 function refrescar() {
   const a = vivo.ahora;
   if (a.clave === "PLAYER_CAT_NAME" && manaAntes !== a.mana[0]) { if (manaAntes >= 0 && a.mana[0] < manaAntes) elegida = armada = -1; manaAntes = a.mana[0]; pintar(); return; }
-  if (panel.classList.contains("enemigo")) { barra("#vidaR", a.vida); pintarOrden(); refrescarTropa(); } else if (!panel.classList.contains("leyendo")) pintar();
+  if (panel.classList.contains("enemigo")) { barra("#vidaR", a.vida); if (ficha) ponerEstados($("#estadosR"), { ...ficha, es: a.es }); pintarOrden(); refrescarTropa(); } else if (!panel.classList.contains("leyendo")) pintar();
 }
 
 // ----- pintar -----
@@ -233,13 +233,13 @@ function pintar() {
     // src: de dónde sale cada carta, para reconocer la que el juego dice que está elegida (vivo.ahora.sel)
     const cartas = [basico, ...huecos.slice(0, 4).map((h, i) => { const c = habilidad(h, TECLAS_HUECO[i]); if (c) c.src = "h" + i; return c; })].filter(Boolean);
     const objs = huecos.slice(4, 6).map((h, i) => { const o = objeto(h, TECLAS_HUECO[4 + i], gatoLlamado(nombre)); if (o) o.src = "h" + (4 + i); return o; }).filter(Boolean);
-    ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, stats: st, cartas, objs };
+    ficha = { nombre: nombre || cl.nombre, clase: cl.nombre, cl, g: gatoLlamado(nombre), vida: a.vida, mana: a.mana, escudo: a.escudo, es: a.es, stats: st, cartas, objs };
     tema(panel, cl.color, cl.fila); silueta(cl.id);
     cabecera(ficha);
     pintarMano();
   } else {
     const e = enemigoDe(a.clave) || { n: nombre || T`Enemigo`, d: "", ret: null, ab: [] };
-    ficha = { clave: a.clave, nombre: nombre || e.n, vida: a.vida, escudo: a.escudo, ret: e.ret ? `img/ret/${e.ret}.png` : null, desc: e.d,
+    ficha = { clave: a.clave, nombre: nombre || e.n, vida: a.vida, escudo: a.escudo, es: a.es, ret: e.ret ? `img/ret/${e.ret}.png` : null, desc: e.d,
               ataques: e.ab.map(id => habilidad({ id, m: 0 })).filter(x => x && (x.desc || x.ic)) };
     tema(panel, COLOR_ENEMIGO);
     pintarEnemigo(ficha);
@@ -249,7 +249,7 @@ function pintar() {
 
 function sinDatos() {
   aplicarAjustes(); tema(panel, COLOR_NEUTRO); silueta(""); panel.classList.remove("enemigo", "apuntando");
-  $("#nombre").textContent = quienJuega || T`Esperando turno…`; $("#chips").innerHTML = ""; $("#bolsa").innerHTML = ""; $("#orden").innerHTML = ""; ordenVisto = manoVista = "";
+  $("#nombre").textContent = quienJuega || T`Esperando turno…`; $("#chips").innerHTML = ""; $("#estadosYo").hidden = true; $("#estadosYo").dataset.v = ""; $("#bolsa").innerHTML = ""; $("#orden").innerHTML = ""; ordenVisto = manoVista = "";
   $("#mano").innerHTML = `<div class="sin-cartas">${T`No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.`}</div>`;
 }
 
@@ -328,6 +328,7 @@ function pintarOrden() {
   });
   ahoraVisto = ahora;
   vestirGatos(o);
+  if (ficha && ficha.cl) ponerEstados($("#estadosYo"), ficha);
 }
 
 // baja la letra hasta que el texto quepa en su hueco, de ancho (sin partir palabras) y de alto
@@ -365,6 +366,28 @@ function ajustarLetra(el, f, min) {   // se mide sin el margen derecho: el naveg
   while (el.scrollWidth > el.clientWidth + 1 && f > min) el.style.fontSize = (f -= 2) + "px";
   el.style.width = "";
 }
+// ----- estados (veneno, moratón…): los mismos iconos y números que el juego pone sobre cada uno -----
+// es = [[clase en el juego, número, fotograma del icono], …]; solo los que tienen nombre en el juego
+const conNombre = es => (es || []).filter(([k]) => EST[k] && EST[k][0]);
+const iconosEst = (es, max) => { const l = conNombre(es), ve = l.length > max ? l.slice(0, max - 1) : l;
+  return ve.map(([, n, f]) => `<span class="es"><img src="img/est/${f}.png" alt="" draggable="false">${n > 1 ? `<b>${n}</b>` : ""}</span>`).join("") + (l.length > ve.length ? `<span class="es mas"><b>+${l.length - ve.length}</b></span>` : ""); };
+const dichosEst = es => conNombre(es).map(([k, n]) => limpiar(EST[k][0]) + (n > 1 ? " " + n : "")).join(", ");
+function ponerEstados(el, q) {
+  // en tu turno van junto al retrato grande del orden de turnos, en el lado con más hueco
+  let max = 9;
+  if (el.id === "estadosYo") {
+    const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), izq = der - 130 - 598, aDer = 85 * (n - 1) > izq;
+    max = Math.max(2, Math.floor((aDer ? 1236 - der : izq) / 64)); el.style.left = (aDer ? der - 2 : 598) + "px";
+  }
+  const l = conNombre(q.es), v = max + JSON.stringify(l); if (el.dataset.v === v && el.dataset.de === q.nombre) return;
+  el.dataset.v = v; el.dataset.de = q.nombre; el.hidden = !l.length; el.innerHTML = iconosEst(q.es, max);
+  el.setAttribute("aria-label", T`Estados: ${dichosEst(q.es)}`);
+  el.onclick = () => leerEstados(q);
+}
+function leerEstados(q) {
+  abrirHoja({ nombre: T`Estados de ${q.nombre}`, completa: conNombre(q.es).length > 4, html: `<span class="lista-es">${conNombre(q.es).map(([k, n, f]) =>
+    `<span class="st"><img src="img/est/${f}.png" alt=""><span><b>${esc(limpiar(EST[k][0]))}${n > 1 ? ` <em>${n}</em>` : ""}</b><small>${textoJuego((EST[k][1] || "").replace(/\{stacks\}/g, n))}</small></span></span>`).join("")}</span>` });
+}
 function cabecera(q) {
   const n = $("#nombre");
   if (n.textContent !== q.nombre) { n.textContent = q.nombre; n.classList.remove("entra"); void n.offsetWidth; n.classList.add("entra"); ajustarLetra(n, 50, 28); }
@@ -372,7 +395,7 @@ function cabecera(q) {
   c.hidden = !k; if (k) ponGato(c, k);
   if ($("#collarYo").dataset.c !== q.cl.id) { $("#collarYo").dataset.c = q.cl.id; $("#collarYo").innerHTML = chapa(q.cl, "pz"); }
   $("#sello").setAttribute("aria-label", T`Ficha de ${q.nombre}`);
-  barra("#vida", q.vida);
+  barra("#vida", q.vida); ponerEstados($("#estadosYo"), q);
   const ch = $("#chips"); ch.innerHTML = "";
   if (q.escudo > 0) {
     const b = document.createElement("button"); b.className = "chip gris";
@@ -566,12 +589,12 @@ function pintarEnemigo(e) {
   $("#enemigoF").innerHTML = `<div class="retrato"><div class="cuadro"><svg viewBox="0 0 430 620"><path d="M215-60V206" stroke="#000" stroke-width="9"/>
       <path d="M78 214 372 196 414 590 18 604Z" transform="translate(-8 14)" fill="#5c2a2b"/><path d="M78 214 372 196 414 590 18 604Z" fill="#b96a68" stroke="#000" stroke-width="13" stroke-linejoin="round"/><path d="M96 232 356 215" stroke="#fff" stroke-width="7" opacity=".85"/></svg>
       ${caraEnemigo(e.clave, e.vida[1] >= 80, 350, 330, 1.9, 'data-pose="angryIdle"')}</div></div>
-    <div class="datos-r"><div class="nombre">${esc(e.nombre)}</div><div class="medidor v"><span class="ic">${dibujo("vida")}</span><div class="barra" id="vidaR"><s></s><i></i><span></span></div></div>
+    <div class="datos-r"><div class="nombre">${esc(e.nombre)}</div><div class="medidor v"><span class="ic">${dibujo("vida")}</span><div class="barra" id="vidaR"><s></s><i></i><span></span></div></div><button class="estados" id="estadosR" hidden></button>
       <p class="que${e.ataques.length ? "" : " sola"}">${textoJuego(e.desc) || (e.ataques.length ? "" : T`Es su turno. Espera a que acabe.`)}</p>${e.ataques.length ? `<h3 class="sus">${T`Sus ataques`}</h3>
       ${e.ataques.slice(0, 3).map(a => `<div class="golpe">${MARCO(a)}<div><b>${a.nombre}</b><span>${textoJuego(a.desc)}</span></div></div>`).join("")}` : ""}</div>
     <div class="tropa">${eq.slice(0, 4).map(miembro).join("")}</div>`;
   ajustarLetra($("#enemigoF .nombre"), 60, 34);
-  barra("#vidaR", e.vida); vestirGatos($("#enemigoF"));
+  barra("#vidaR", e.vida); ponerEstados($("#estadosR"), e); vestirGatos($("#enemigoF"));
   $("#enemigoF").querySelectorAll(".golpe span").forEach(s => recortar(s, 62));
 }
 
@@ -588,12 +611,15 @@ const barraTropa = g => { const c = cuerpo(g), [a, b] = c || g.vida;
 function miembro(g) {
   const br = barraTropa(g);
   return `<div class="miembro${g.vida[0] <= 0 ? " caido" : ""}${g.muerto ? " muerto" : ""}" data-u="${g.u}" data-vida="${g.vida[0]}/${g.cu ? g.cu[0] : ""}" data-animo="${animo(g)}">${gatoHtml(gatoLlamado(g.nombre), g.cl, 284, 262, 1.35, `data-pose="${g.vida[0] <= 0 ? "dead" : animo(g)}"`)}
+    <div class="es-tropa">${g.vida[0] > 0 ? iconosEst(g.es, 4) : ""}</div>
     <div class="rotulo"><b>${esc(g.nombre)}</b><div class="barra${br.c ? " de-cuerpo" : ""}${br.peligro ? " peligro" : ""}"><i style="transform:scaleX(${br.k})"></i><span>${br.txt}</span></div></div></div>`;
 }
 // la vida baja en directo: quien recibe un golpe da un respingo y, si cambia de ánimo, cambia de postura
 function refrescarTropa() {
   for (const g of equipoActual()) {
-    let m = $(`#enemigoF .miembro[data-u="${g.u}"]`); const clave = `${g.vida[0]}/${g.cu ? g.cu[0] : ""}`;
+    let m = $(`#enemigoF .miembro[data-u="${g.u}"]`);
+    if (m) { const e = m.querySelector(".es-tropa"), h = g.vida[0] > 0 ? iconosEst(g.es, 4) : ""; if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }
+    const clave = `${g.vida[0]}/${g.cu ? g.cu[0] : ""}`;
     if (!m || m.dataset.vida === clave) continue;
     const [v0, c0] = m.dataset.vida.split("/"), golpe = g.vida[0] < +v0 || (c0 !== "" && g.cu && g.cu[0] < +c0);
     const cambia = m.dataset.animo !== animo(g) || m.classList.contains("caido") !== g.vida[0] <= 0;

@@ -52,6 +52,11 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `+0x4b0` / `+0x4b4` / `+0x4bc` | health / shield / max health |
 | `+0x5a0` / `+0x5bc` | seven base / current stats (str dex con int spd cha lck) |
 | `+0xd18` / `+0xd1c` | mana / max mana |
+| `+0x4c2` / `+0xcc8` / `+0xe50` | downed / hits its body can take in total / dead for good |
+| `+0xe74` / `+0xe78` | how many statuses / pointer to the list of pointers to them |
+
+A status has its character in `+0x38` and the number on its icon in `+0x5c`; its class name (RTTI) says which one it is
+(`Bruise`, `Poison`, `CorpseCounter`…). The icon's frame comes from the game's own map at `0x1413c48b0` (name → icon).
 
 Functions hooked: `140952760` (game log line), `14010A9B0` (turn begins), `1401FACC0` (house cat update), `1400AE7C0`
 (adventure box update), `140913A90` (event begins), `1401B8A90` (title screen), `140289D90` (pause menu), `14029F2C0` (save and quit).

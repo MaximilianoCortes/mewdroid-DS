@@ -13,7 +13,7 @@ const EN = {
   "¡Te toca!": "Your turn!", "Esperando turno…": "Waiting for a turn…",
   "No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.": "I can't read the cards in this game.<br>The buttons below still work.",
   "{0} · vida {1}/{2}": "{0} · health {1}/{2}", "Vida {0}/{1}": "Health {0}/{1}", "vida {0}/{1}": "health {0}/{1}", "{0} · vida {1} · maná {2}": "{0} · health {1} · mana {2}",
-  "Ficha de {0}": "{0}'s details", "Escudo: {0}": "Shield: {0}", "{0} de escudo": "{0} shield",
+  "Ficha de {0}": "{0}'s details", "Escudo: {0}": "Shield: {0}", "Estados: {0}": "Statuses: {0}", "Estados de {0}": "{0}'s statuses", "{0} de escudo": "{0} shield",
   "Bloquea el daño que recibe hasta que se gasta.": "Blocks incoming damage until it runs out.",
   "todo": "all", "gratis": "free", "Gratis": "Free", "Todo el maná": "All mana", "{0} de maná": "{0} mana", "Cancelar": "Cancel",
   "Suelta para cerrar sin usarla": "Release to close without using it", "Toca para cerrar": "Tap to close",

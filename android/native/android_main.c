@@ -209,6 +209,63 @@ static void hab_json(jbuf *b, uint64_t h)
     jb(b, "{\"id\":\"%s\",\"m\":%d,\"us\":%d}", id, m, us);
 }
 
+/* Estados (veneno, moratón, metálico…): Character+0xe70 hueco reservado, +0xe74 cuántos hay, +0xe78 → punteros a ellos.
+ * De cada uno: +0x38 su personaje, +0x5c el número que el juego pinta en su icono, y qué es por su clase (vtable−8 →
+ * RTTI: «.?AVBruise@glaiel@@»). El icono sale de una tabla del juego (unordered_map en 0x1413c48b0: lista en +8, tamaño
+ * en +0x10; nodo: clave std::string en +0x10, fotograma de StatusIcon en +0x30, −1 = no se enseña), que se lee una vez.
+ * Sacado del ejecutable: todos comparten el método 28 («mi icono»), que busca su nombre ahí (0x1404933e0). */
+#define EST_TABLA 0x1413c48b0ull
+typedef struct { uint64_t vt; int ic; char id[48]; } est_clase;
+static int est_icono(const char *id)
+{
+    static struct { char id[48]; int ic; } *tab; static int n = -1;
+    if (n < 0) {
+        uint64_t cab = rd_q(EST_TABLA + 8), tam = rd_q(EST_TABLA + 0x10);
+        if (!cab || !tam || tam > 4096) return -2;   /* aún sin rellenar: se vuelve a mirar */
+        tab = calloc((size_t)tam, sizeof *tab); n = 0;
+        for (uint64_t x = rd_q(cab); tab && x && x != cab && n < (int)tam; x = rd_q(x)) {
+            char k[96]; int ic = -1;
+            if (!rd_str(x + 0x10, k, sizeof k) || strlen(k) >= sizeof tab[0].id || !rd_i(x + 0x30, &ic)) continue;
+            strcpy(tab[n].id, k); tab[n++].ic = ic;
+        }
+        w64_log("[panel] iconos de estado: %d", n);
+    }
+    for (int i = 0; i < n; i++) if (!strcmp(tab[i].id, id)) return tab[i].ic;
+    return -1;
+}
+static const est_clase *est_de(uint64_t vt)
+{
+    static est_clase cl[512]; static int n;
+    for (int i = 0; i < n; i++) if (cl[i].vt == vt) return &cl[i];
+    if (n == 512 || vt < 0x140000000ull || vt >= 0x142000000ull) return NULL;
+    int td = 0; char nom[80] = "";
+    uint64_t col = rd_q(vt - 8);
+    if (!col || !rd_i(col + 0xc, &td) || !vol_read(0x140000000ull + (uint64_t)(uint32_t)td + 0x10, nom, sizeof nom - 1)) return NULL;
+    char *fin = strchr(nom, '@');
+    if (strncmp(nom, ".?AV", 4) || !fin || fin - nom - 4 >= (long)sizeof cl[0].id) return NULL;
+    *fin = 0; cl[n].vt = vt; strcpy(cl[n].id, nom + 4);
+    return (cl[n].ic = est_icono(cl[n].id)) == -2 ? NULL : &cl[n++];
+}
+/* ,"es":[["Bruise",2,58],…] → clase, número y fotograma; los repetidos se suman, como en el juego */
+static void est_json(jbuf *b, uint64_t u)
+{
+    struct { const est_clase *c; int k; } v[24]; int n = 0, hay = 0;
+    uint64_t est = rd_q(u + 0xe78);
+    if (!rd_i(u + 0xe74, &hay) || !est) return;
+    for (int i = 0; i < hay && i < 64; i++) {
+        uint64_t x = rd_q(est + 8 * (uint64_t)i); int k = 0, j = 0;
+        if (!vol_ptr(x) || rd_q(x + 0x38) != u || !rd_i(x + 0x5c, &k)) continue;
+        const est_clase *c = est_de(rd_q(x));
+        if (!c || c->ic < 1) continue;
+        while (j < n && v[j].c != c) j++;
+        if (j < n) v[j].k += k; else if (n < 24) { v[n].c = c; v[n++].k = k; }
+    }
+    if (!n) return;
+    jb(b, ",\"es\":[");
+    for (int j = 0; j < n; j++) jb(b, "%s[\"%s\",%d,%d]", j ? "," : "", v[j].c->id, v[j].k, v[j].c->ic);
+    jb(b, "]");
+}
+
 /* Ficha completa de una unidad; full=0 solo lo que hace falta para el equipo y el orden de turnos. */
 static void unit_json(jbuf *b, uint64_t u, int full)
 {
@@ -236,6 +293,7 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         }
         jb(b, ",\"ab\":%d,\"fin\":%d,\"cu\":[%d,%d]", ab == 1, fin == 1, cu[0], cu[1]);
     }
+    est_json(b, u);
     if (full) {
         int st[14] = { 0 };
         vol_read(u + 0x5a0, st, sizeof st);
@@ -291,7 +349,7 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
     for (int miss = 0, k = 0; miss < 3 && k < 64; k++) { uint64_t a = hi + CH_STRIDE * (uint64_t)(miss + 1); if (is_char(a)) { hi = a; miss = 0; } else miss++; }
     jb(&b, ",\"todos\":[");
     int first = 1;
-    for (uint64_t a = lo; a <= hi && b.n < sizeof out - 600; a += CH_STRIDE) {
+    for (uint64_t a = lo; a <= hi && b.n < sizeof out - 2400; a += CH_STRIDE) {
         if (!is_char(a)) continue;
         if (!first) jb(&b, ",");
         first = 0;
