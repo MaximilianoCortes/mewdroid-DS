@@ -425,6 +425,14 @@ impl Swf {
         out
     }
 
+    /// The DefineFont3 whose own name starts with `name`.
+    pub fn font_named(&self, name: &str) -> Result<u16, String> {
+        self.kind.iter().filter(|(_, k)| matches!(k, (Kind::Font, ..))).find(|(_, &(_, _, p, _))| {
+            let n = self.d[p + 4] as usize;
+            self.d.get(p + 5..p + 5 + n).is_some_and(|s| s.starts_with(name.as_bytes()))
+        }).map(|(id, _)| *id).ok_or_else(|| format!("font {name} not found"))
+    }
+
     /// Glyphs of a DefineFont3: (character, advance, outline), in 1/20 of its 1024 units.
     pub fn font(&self, id: u16) -> Result<Vec<(u16, i32, Vec<Vec<Seg>>)>, String> {
         let Some(&(Kind::Font, _, p, _)) = self.kind.get(&id) else { return Err(format!("font {id} not found")) };

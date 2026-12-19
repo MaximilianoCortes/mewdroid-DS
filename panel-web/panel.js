@@ -4,9 +4,9 @@
 //   vivo:   lo que android_main.c lee de la memoria del juego (ficha de quien juega + todas las unidades) o null
 // y el panel manda las acciones al juego por window.Mew (teclas que el propio juego tiene asignadas).
 "use strict";
-// Textos: se escriben en español con T`…`; en inglés se buscan en ingles.js (los huecos son {0}, {1}…).
+// Textos: se escriben en español con T`…`; en los demás idiomas se buscan en textos-<idioma>.js (los huecos son {0}, {1}…).
 const T = (s, ...v) => { const k = s.reduce((a, x, i) => `${a}{${i - 1}}${x}`);
-  return (IDIOMA === "es" ? k : EN[k] || k).replace(/\{(\d)\}/g, (_, i) => v[i]); };
+  return (IDIOMA === "es" ? k : TX[k] || k).replace(/\{(\d)\}/g, (_, i) => v[i]); };
 const $ = s => document.querySelector(s);
 const panel = $("#panel"), escala = $("#escala");
 const ajustar = () => { const k = Math.min(innerWidth / 1240, innerHeight / 1080); escala.style.transformOrigin = "0 0";
@@ -85,7 +85,7 @@ function enemigoDe(clave) { return ENE[clave] || null; }
 
 function textoJuego(s) {
   const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-  return esc(s || "").replace(/\[s:[^\]]*\]\((.*?)\)\.?\[\/s\]/g, "<small>($1).</small>").replace(/\[\/?[a-z]:?[^\]]*\]/g, m => m.startsWith("[img:") ? m : "")
+  return esc(s || "").replace(/\[image:/g, "[img:").replace(/\[s:[^\]]*\]\((.*?)\)\.?\[\/s\]/g, "<small>($1).</small>").replace(/\[\/?[a-z]:?[^\]]*\]/g, m => m.startsWith("[img:") ? m : "")
     .replace(/\[img:(\w+)\]/g, (_, k) => `<span class="pill">${STATS[k] || k}</span>`).replace(/\n/g, " ").replace(/\{v\d+\}/g, "X");
 }
 const limpiar = s => s.replace(/\[img:[^\]]*\]/g, "").replace(/\s*\([A-Za-z]+\)\s*$/, "").trim();
@@ -413,7 +413,7 @@ function cabecera(q) {
 $("#sello").onclick = () => ficha && ficha.cl && leerFicha(ficha);
 
 // ----- ataques -----
-const COSTE = c => c.esObj ? "" : c.mana === "X" ? `<span class="coste">${dibujo("mana")}<b>${T`todo`}</b></span>` : c.mana ? `<span class="coste">${dibujo("mana")}<b>${c.mana}</b></span>` : `<span class="coste gratis">${T`gratis`}</span>`;
+const COSTE = c => c.esObj ? "" : c.mana === "X" ? `<span class="coste todo">${dibujo("mana")}<b>${T`todo`}</b></span>` : c.mana ? `<span class="coste">${dibujo("mana")}<b>${c.mana}</b></span>` : `<span class="coste gratis">${T`gratis`}</span>`;
 const MARCO = c => `<span class="marco${c.esObj ? " cosa" : ""}">${c.ic ? `<img src="${c.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(c.nombre)}</span>`}</span>`;
 const EMBLEMA = c => `<span class="emblema gris">${dibujo("tipo-" + (c.emb || "misc")) || dibujo("tipo-misc")}</span>`;
 // cuántos usos le quedan a un objeto: la etiqueta con el número que el juego pone en la esquina de la carta
@@ -1310,7 +1310,13 @@ function aplicarAjustes() {
   document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", AJ[g.dataset.k] === b.dataset.v)));
 }
 // títulos largos (nombre de evento o de zona): bajar la letra hasta que quepan, sin cortar con «…»
-function ajustarTitulo() { const h = document.querySelector("#equipo .cinta h2"); if (h) encajar(h, 58, 28, 1); }
+function ajustarTitulo() {
+  const h = document.querySelector("#equipo .cinta h2"); if (h) encajar(h, 58, 28, 1);
+  document.querySelectorAll("#equipo .dado small").forEach(s => { const a = s.offsetWidth; if (a > 144) s.style.fontSize = Math.floor(21 * 144 / a) + "px"; });
+  const b = $("#bSugerir"); if (b) ajustarLetra(b, 42, 26);
+}
+// los textos fijos que en algún idioma son más largos que su hueco
+function ajustarFijos() { encajar($("#mover b"), 42, 26, 1); document.querySelectorAll(".ajustes .op > span").forEach(s => encajar(s, 36, 24, 1)); }
 // nombres largos de gato: se mide todo primero y se cambia después, para que el navegador calcule una sola vez
 function ajustarNombres() {
   [...document.querySelectorAll("#equipo .balda .nm b, #equipo .balda .nm small, #equipo .cajon b, #equipo .tira-gato .lin > b")].map(b => [b, b.clientWidth / b.scrollWidth, parseFloat(getComputedStyle(b).fontSize)])
@@ -1344,11 +1350,12 @@ document.querySelectorAll("[data-pz]").forEach(e => e.innerHTML = dibujo(e.datas
 // textos fijos de index.html
 if (IDIOMA !== "es") {
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) { const n = w.currentNode, k = n.data.trim(); if (EN[k] && n.parentNode.tagName !== "SCRIPT") n.data = n.data.replace(k, EN[k]); }
-  document.querySelectorAll("[aria-label],[alt]").forEach(e => ["aria-label", "alt"].forEach(a => { const k = e.getAttribute(a); if (k && EN[k]) e.setAttribute(a, EN[k]); }));
+  while (w.nextNode()) { const n = w.currentNode, k = n.data.trim(); if (TX[k] && n.parentNode.tagName !== "SCRIPT") n.data = n.data.replace(k, TX[k]); }
+  document.querySelectorAll("[aria-label],[alt]").forEach(e => ["aria-label", "alt"].forEach(a => { const k = e.getAttribute(a); if (k && TX[k]) e.setAttribute(a, TX[k]); }));
   document.title = "Mewgenics panel";
 }
 
 // arranque: hasta que llegue el primer turno, el panel descansa
 aplicarAjustes(); despertar(); fuera();
-document.fonts.ready.then(() => { if (vivo) pintar(); });
+// la letra cirílica es otro archivo y el navegador no la pide hasta que hace falta: se pide ya, o se mediría con otra
+Promise.all([document.fonts.ready, document.fonts.load("20px TikaFont", IDIOMA === "ru" ? "aЖ" : "a")]).then(() => { ajustarFijos(); if (vivo) pintar(); });

@@ -10,6 +10,7 @@
 - Fix: the abilities a cat was born with (what its kittens inherit) were listed as if it could use them; a newly learnt ability shows on the map.
 - **The second screen works in the Lazy JIT build**, the one that carries nothing from the game. The app makes its drawings and texts on the device from your `resources.gpak` (`panelkit/`, Rust); no PC step.
 - **The whole game is translated before the first start**, once, with a progress bar (~55,500 functions). The translated code is faster too: XMM registers live in variables, calls, switches and division are inline, and calls out of the game look up no thread-local storage. At the 30 fps cap on an AYN Thor it takes about the same CPU as the AOT build.
+- **No more drop to 8 fps on your turn.** On an AYN Thor with the lowest CPU profile, version 0.3.7 fell to 8 fps whenever it was the player's turn. It now holds the 30 fps cap, on your turn and on the enemies'. The first minute after loading a fight still runs at 24-27 fps.
 - Translator fixes: the overflow flag of shifts by one; a test against the real instructions (400,000 snippets of the game, 392 kinds) finds no difference.
 - Loading screen with the logo instead of a black screen.
 - A black screen under the panel stops what was on that display (a front end with an animated wallpaper kept drawing unseen and heated the device).
@@ -25,7 +26,7 @@
 - Fix: on a new installation, or with several saves, the panel could read a save other than the one being played.
 - Fix: the end-of-fight summary came out without cats if the panel had dimmed.
 - The end-of-fight summary closes by itself, and breaking a rock no longer counts as a kill.
-- Optional companion panel on a second display, in English or Spanish (`docs/second-screen.md`).
+- Optional companion panel on a second display, in the game's language: English, Spanish, French, German, Italian, Portuguese or Russian (`docs/second-screen.md`). It uses the game's own translation, and its Cyrillic font for Russian.
 - The panel is drawn with the game's own art: attack plates, collar tags, paper signs and animated cats (`panel-web/DESIGN.md`).
 - The panel follows the ability the game has selected (read from `PlayerBrain`), so cancelling with B or Esc, or picking an ability on the top screen, shows below too. Cancel no longer sends Esc when nothing is selected (that opened the pause menu). Items use the key of their type (weapon 2, trinket/food 3); self-use items get the second press the game needs.
 - Items show how many uses they have left (ability +0x38, read live), with a tag like the game's.

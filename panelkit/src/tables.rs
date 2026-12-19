@@ -22,6 +22,9 @@ const EMBLEMS: [(&str, &str); 7] = [
     ("ranged", "ranged_attack lobbed_attack throw_attack straightshot_attack laser"), ("magic", "spell"), ("debuff", "targeted_status"),
 ];
 
+/// The panel's languages and their columns in combined.csv: the game's European ones (the others get English).
+pub const LANGUAGES: [(&str, &str); 7] = [("es", "sp"), ("en", "en"), ("fr", "fr"), ("de", "de"), ("it", "it"), ("pt", "pt-br"), ("ru", "ru")];
+
 /// What the game's data says, whatever the language.
 pub struct Data {
     csv: String,
@@ -150,6 +153,9 @@ impl Data {
         let mut loc: HashMap<String, String> = HashMap::new();
         translations(&self.csv, col, &mut loc);
         let t = |g: Option<&Gon>| g.and_then(Gon::str).and_then(|k| loc.get(k)).cloned().unwrap_or_default();
+        let mut english: HashMap<String, String> = HashMap::new();     // the limit of uses is read from the English text
+        translations(&self.csv, "en", &mut english);
+        let en = |g: Option<&Gon>| g.and_then(Gon::str).and_then(|k| english.get(k)).cloned().unwrap_or_default();
 
         // ability -> [name, text, icon, mana, emblem, elements, class, limit]
         let mut hab = Map::new();
@@ -169,7 +175,7 @@ impl Data {
             let mut el = Vec::new();
             elements(a, &mut el);
             let mana = raw(a.get("cost").and_then(|c| c.get("mana")));
-            hab.insert(n.clone(), json!([name, desc, icon, mana, kind, el, s(meta.get("class")), limit(&desc)]));
+            hab.insert(n.clone(), json!([name, desc, icon, mana, kind, el, s(meta.get("class")), limit(&en(meta.get("desc")))]));
         }
 
         // ability wp_X -> item (if several use the same one, the one called X) and item -> its sheet
@@ -295,7 +301,7 @@ impl Data {
         zones.sort();
         let zones: Map<String, Value> = zones.into_iter().map(|(k, v)| (k, json!(v))).collect();
         let status = |k: &str| est.get(k).and_then(|v| v[0].as_str()).unwrap_or(k).to_string();
-        let events = Words { loc: &all, english: lang == "en", status: &status, item: &item_name }.events(&self.events);
+        let events = Words { loc: &all, lang, status: &status, item: &item_name }.events(&self.events);
         // injuries: name and what they take away (already taken in the save)
         let les: Map<String, Value> = self.injuries.pairs().iter().filter(|p| p.1.is_obj()).map(|(k, v)| {
             (k.clone(), json!([all.get(s(v.get("text"))).unwrap_or(k), stats::row(v.get("stats"))]))
@@ -354,10 +360,10 @@ fn elements(g: &Gon, out: &mut Vec<String>) {
     }
 }
 
-/// Limit of uses, as its text counts it: «c» once per battle, «t» once per turn. If it says both, none.
+/// Limit of uses, as its English text counts it: «c» once per battle, «t» once per turn. If it says both, none.
 fn limit(d: &str) -> &'static str {
     let d = d.to_lowercase();
-    let (c, t) = (d.contains("una vez por combate") || d.contains("once per battle"), d.contains("una vez por turno") || d.contains("once per turn"));
+    let (c, t) = (d.contains("once per battle"), d.contains("once per turn"));
     match (c, t) { (true, false) => "c", (false, true) => "t", _ => "" }
 }
 

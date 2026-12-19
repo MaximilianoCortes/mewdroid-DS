@@ -95,7 +95,17 @@ final class MewPanel extends Presentation {
         return null;
     }
 
-    /** Idioma del panel, el del juego (current_language en settings.txt): «es» o, para cualquier otro, «en». */
+    /** Idioma del panel, el del juego (current_language en settings.txt): los europeos que tiene el juego; los demás, «en». */
+    static String panelLanguage(String game) {
+        switch (game) {
+            case "sp": case "es": return "es";
+            case "fr": case "de": case "it": case "ru": return game;
+            case "pt-br": case "pt": return "pt";
+            default: return "en";
+        }
+    }
+
+    /** Idioma del panel, el del juego (current_language en settings.txt). */
     private static String language(android.app.Activity ctx) {
         File[] ids = new File(Launcher.userDir(ctx), "pref/Glaiel Games/Mewgenics").listFiles();
         File last = null;
@@ -106,10 +116,10 @@ final class MewPanel extends Presentation {
         if (last != null) try (java.util.Scanner s = new java.util.Scanner(last, "UTF-8")) {
             while (s.hasNextLine()) {
                 String l = s.nextLine().trim();
-                if (l.startsWith("current_language ")) return l.substring(17).trim().equals("sp") ? "es" : "en";
+                if (l.startsWith("current_language ")) return panelLanguage(l.substring(17).trim());
             }
         } catch (java.io.IOException e) { Log.w("Mewgenics", "panel language: " + e); }
-        return java.util.Locale.getDefault().getLanguage().equals("es") ? "es" : "en";   // primer arranque
+        return panelLanguage(java.util.Locale.getDefault().getLanguage());   // primer arranque
     }
 
     MewPanel(MewActivity act, Display display) {

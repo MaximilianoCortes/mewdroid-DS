@@ -9,6 +9,8 @@ use std::collections::{HashMap, HashSet};
 type Effects = Vec<(char, String)>;
 
 const STATS: [(&str, &str); 7] = [("str", "FUE"), ("dex", "DES"), ("con", "CON"), ("int", "INT"), ("spd", "VEL"), ("cha", "CAR"), ("lck", "SUE")];
+/// The status that raises each of STATS
+const STAT_UPS: [&str; 7] = ["StrengthUp", "DexterityUp", "ConstitutionUp", "IntelligenceUp", "SpeedUp", "CharismaUp", "LuckUp"];
 const GOOD: [&str; 9] = ["DivineShield", "HealthRegenUp", "AddStartingMana", "MaxStartingMana", "DoubleCast", "AlphaTurns", "AddInitiative", "AllStatsUp", "RandomStatUp"];
 /// statuses without a text of their own in the game
 const NO_TEXT: [(&str, &str, &str); 6] = [
@@ -22,7 +24,8 @@ const NO_TEXT: [(&str, &str, &str); 6] = [
 
 pub struct Words<'a> {
     pub loc: &'a HashMap<String, String>,
-    pub english: bool,
+    /// the panel's language: es, en or one of words::LANGS
+    pub lang: &'a str,
     pub status: &'a dyn Fn(&str) -> String,
     pub item: &'a dyn Fn(&str) -> Option<String>,
 }
@@ -38,11 +41,25 @@ fn range(v: &Gon) -> String {
 }
 
 impl Words<'_> {
-    fn t(&self, es: &str, en: &str) -> String { if self.english { en.into() } else { es.into() } }
+    /// The text in the panel's language: Spanish and English here, the others in words.rs (by the English text).
+    fn t(&self, es: &str, en: &str) -> String {
+        match self.lang { "es" => es.into(), "en" => en.into(), l => crate::words::word(l, en).unwrap_or(en).into() }
+    }
 
     fn stat(&self, s: &str) -> String {
         if s == "random" { return self.t("al azar", "random stat") }
-        match STATS.iter().find(|x| x.0 == s) { Some(x) if !self.english => x.1.into(), _ => s.to_uppercase() }
+        let Some(i) = STATS.iter().position(|x| x.0 == s) else { return s.to_uppercase() };
+        match self.lang {
+            "es" => STATS[i].1.into(),
+            "en" => s.to_uppercase(),
+            _ => self.stat_name(s),
+        }
+    }
+
+    /// The game's own full name of a stat («[img:int] Inteligencia», without the icon)
+    fn stat_name(&self, s: &str) -> String {
+        let n = self.loc.get(&format!("HOUSE_CAT_INFO_{}_NAME", s.to_uppercase())).map_or("", |n| n.rsplit(']').next().unwrap_or("").trim());
+        if n.is_empty() { s.to_uppercase() } else { n.into() }
     }
 
     fn effects(&self, o: Option<&Gon>) -> Effects {
@@ -71,7 +88,7 @@ impl Words<'_> {
                 "party_heal" | "heal" | "self_heal" => {
                     let n = range(v);
                     r.push(('b', if n == "100%" && party { self.t("Cura al equipo", "Heals the team") }
-                        else { self.t(&format!("Cura {n}"), &format!("Heal {n}")) + &all(party) }));
+                        else { self.t("Cura {0}", "Heal {0}").replace("{0}", &n) + &all(party) }));
                 }
                 "full_heal" => r.push(('b', self.t("Curación completa", "Full heal"))),
                 "gain_food" | "gain_coins" => {
@@ -81,7 +98,7 @@ impl Words<'_> {
                 }
                 "damage" | "self_damage" | "party_damage" => {
                     let t = range(v);
-                    let s = if t == "99%" || t == "100%" { self.t("Casi muere", "Nearly dies") } else { self.t(&format!("−{t} vida"), &format!("−{t} health")) };
+                    let s = if t == "99%" || t == "100%" { self.t("Casi muere", "Nearly dies") } else { self.t("−{0} vida", "−{0} health").replace("{0}", &t) };
                     r.push(('m', s + &all(party)));
                 }
                 "injury" | "party_injury" => r.push(('m', self.t("Lesión", "Injury") + &all(party))),
@@ -99,6 +116,12 @@ impl Words<'_> {
                     r.push((if n > 0 { 'b' } else { 'm' }, format!("{n:+} {}", self.stat(s)) + &self.t(" para siempre", " permanently") + &all(party)));
                 },
                 "self_status_next_fight" | "party_status_next_fight" => for (s, n) in v.pairs() {
+                    let num = n.str().and_then(|n| n.trim().parse::<i64>().ok());
+                    // «IntelligenceUp -3» -> «−3 Inteligencia»: every language writes «Intelligence Up» its own way
+                    if let (Some(i), Some(n)) = (STAT_UPS.iter().position(|x| x == s), num) {
+                        r.push((if n < 0 { 'm' } else { 'b' }, format!("{n:+} {}", self.stat_name(STATS[i].0)) + &self.t(" en el próximo combate", " next battle") + &all(party)));
+                        continue;
+                    }
                     let good = s.ends_with("Up") || GOOD.contains(&s.as_str());
                     let mut t = match NO_TEXT.iter().find(|x| x.0 == s) { Some(x) => self.t(x.1, x.2), None => (self.status)(s) };
                     if let Some(n) = n.str().filter(|n| { let d = n.trim_start_matches('-'); !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) }) { t += " "; t += n }
@@ -197,23 +220,9 @@ impl Words<'_> {
     }
 }
 
-/// «Inteligencia aumentada -3» -> «−3 Inteligencia», and the minus signs as such
+/// The minus signs as such
 fn polish(e: &mut (char, String)) {
     let w = |c: char| c.is_alphanumeric() || c == '_';
-    for mark in [" aumentado ", " aumentada ", " Up "] {
-        let mut from = 0;
-        while let Some(i) = e.1[from..].find(mark).map(|i| i + from) {
-            let start = e.1[..i].char_indices().rev().take_while(|c| w(c.1)).last().map(|c| c.0);
-            let after = &e.1[i + mark.len()..];
-            let less = after.starts_with('-');
-            let digits: String = after[less as usize..].chars().take_while(char::is_ascii_digit).collect();
-            let (Some(start), false) = (start, digits.is_empty()) else { from = i + mark.len(); continue };
-            if less { e.0 = 'm' }
-            let new = format!("{}{digits} {}", if less { '−' } else { '+' }, &e.1[start..i]);
-            e.1.replace_range(start..i + mark.len() + less as usize + digits.len(), &new);
-            from = start + new.len();
-        }
-    }
     let c: Vec<char> = e.1.chars().collect();
     e.1 = c.iter().enumerate().map(|(i, &x)| {
         let free = i == 0 || !(w(c[i - 1]) || c[i - 1] == '–' || c[i - 1] == '-');

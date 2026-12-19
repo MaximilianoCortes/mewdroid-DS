@@ -1,7 +1,10 @@
 # MewDroid Duo – inoffizieller Mewgenics-Port für Android, mit optionalem zweitem Bildschirm
 
-Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android); neu sind der zweite
-Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) und das Startmenü.
+Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), von dem der Port selbst
+stammt. Neu sind der zweite Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) in sieben Sprachen, das Startmenü
+und stabile 30 fps im eigenen Zug: Auf einem AYN Thor mit dem niedrigsten CPU-Profil fiel Version 0.3.7 dort auf 8 fps.
+
+<img src="docs/images/duo-battle.jpg" alt="Ein Kampf auf dem AYN Thor: oben das Spiel, unten die Fähigkeiten der Katze" width="720">
 
 Die PC-Version von **Mewgenics** als native Android-App (arm64) auf einer eigenen kleinen
 Win64-Laufzeit mit SDL3 und OpenGL ES – kein Emulator, kein Wine, kein Box64.
@@ -20,22 +23,7 @@ McMillen und Tyler Glaiel; dieses Projekt steht in keiner Verbindung zu ihnen.
 
 *English version: [README.md](README.md)*
 
-## Screenshots
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/battle-fold8.jpg" alt="Kampf mit Bewegungsvorschau auf dem Galaxy Z Fold8, 120 fps"><br><sub>Kampf mit Bewegungsvorschau auf dem Galaxy Z Fold8, 120 fps</sub></td>
-    <td width="50%"><img src="docs/images/battle-alley.jpg" alt="Kampf in der Gasse"><br><sub>Kampf in „The Alley“ (Galaxy Tab S8 Ultra)</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/house.jpg" alt="Das Haus: Zucht, Tag beenden, Abenteuerkiste"><br><sub>Das Haus: Zucht, Tag beenden, die Abenteuerkiste</sub></td>
-    <td width="50%"><img src="docs/images/map-alley.jpg" alt="Abenteuerkarte"><br><sub>Abenteuerkarte</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/collars.jpg" alt="Klassen-Halsbänder per Fingerziehen ausrüsten"><br><sub>Klassen-Halsbänder, per Fingerziehen ausgerüstet</sub></td>
-    <td width="50%"><img src="docs/images/main-menu.jpg" alt="Hauptmenü"><br><sub>Hauptmenü</sub></td>
-  </tr>
-</table>
+Weitere Screenshots: [README.md](README.md#screenshots).
 
 ## Stand
 
@@ -46,8 +34,9 @@ Belege: [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
 
 | Gerät | GPU | Ergebnis |
 |---|---|---|
-| Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps |
-| Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps |
+| AYN Thor (Android 13, zwei Bildschirme) | Adreno 740 | 30 fps (Limit), auch mit dem niedrigsten CPU-Profil |
+| Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps, laut Original-Port |
+| Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps, laut Original-Port |
 
 Voraussetzungen: arm64, Android 10+, OpenGL ES 3.1, etwa 8 GB RAM oder mehr (das Spiel braucht
 mit dem eingebauten Sparprofil rund 3,5 GB), etwa 6 GB freier Speicher für die Spieldaten.

@@ -100,6 +100,9 @@ def main():
     ap.add_argument('--habilidad', action='append', default=[], metavar='GATO:HUECO:ID', help='pone una habilidad en un hueco (0 = básico)')
     ap.add_argument('--objeto', action='append', default=[], metavar='GATO:VIEJO:NUEVO', help='cambia un objeto del equipo por otro')
     ap.add_argument('--lesiones', action='append', default=[], metavar='GATO:F,D,C,I,V,CA,S', help='lo que restan sus lesiones (7 cifras ≤ 0)')
+    ap.add_argument('--subidas', action='append', default=[], metavar='GATO:F,D,C,I,V,CA,S', help='lo que suma a sus características de nacimiento (niveles)')
+    ap.add_argument('--nivel', action='append', default=[], metavar='GATO:N')
+    ap.add_argument('--pasiva', action='append', default=[], metavar='GATO:HUECO:ID', help='pone una pasiva en un hueco (0-3)')
     ap.add_argument('--ver', metavar='GATO')
     a = ap.parse_args()
     if a.ver:
@@ -118,6 +121,10 @@ def main():
     habs = [c.split(':') for c in a.habilidad]
     objs = [c.split(':') for c in a.objeto]
     lesi = [c.split(':') for c in a.lesiones]
+    lesi = [c + [56, 'lesiones'] for c in lesi] + [c.split(':') + [28, 'subidas'] for c in a.subidas]
+    habs += [[g, 9 + int(h), i] for g, h, i in (c.split(':') for c in a.pasiva)]   # van tras las 5 activas y las 4 de nacimiento
+    nivs = [c.split(':') for c in a.nivel]
+    total = len(cambios) + len(habs) + len(objs) + len(lesi) + len(nivs)
     hechos = 0
     for k, x in list(gatos(db)):
         x = bytearray(x); tocado = False
@@ -143,7 +150,7 @@ def main():
             x[o:o + 8 + len(viejo)] = struct.pack('<Q', len(nuevo)) + nuevo.encode('ascii')
             tocado = True; hechos += 1
             print(f'{g}: objeto {viejo} → {nuevo}')
-        for g, cifras in lesi:
+        for g, cifras, fila, que in lesi:
             if nombre(x) != g: continue
             v = [int(n) for n in cifras.split(',')]
             cs = cadenas(bytes(x)); ids = [t for _, t in cs]; dm = ids.index('DefaultMove')
@@ -152,12 +159,17 @@ def main():
                 c = cs[j][0] - 84; w = struct.unpack_from('<21i', x, c)
                 if all(1 <= n <= 30 for n in w[:7]) and all(-30 <= n <= 30 for n in w[7:]): break
             else: sys.exit(f'{g}: no encuentro sus características')
-            print(f'{g}: lesiones {list(w[14:])} → {v}')
-            struct.pack_into('<7i', x, c + 56, *v); tocado = True; hechos += 1
+            print(f'{g}: nacimiento {list(w[:7])} · {que} {list(w[fila // 4:fila // 4 + 7])} → {v}')
+            struct.pack_into('<7i', x, c + fila, *v); tocado = True; hechos += 1
+        for g, n in nivs:
+            if nombre(x) != g: continue
+            o, cl = cadenas(bytes(x))[-1]; p = o + 8 + len(cl)   # u32 justo tras la clase, la última cadena
+            print(f'{g} ({cl}): nivel {struct.unpack_from("<I", x, p)[0]} → {n}')
+            struct.pack_into('<I', x, p, int(n)); tocado = True; hechos += 1
         if tocado:
             db.execute('UPDATE cats SET data = ? WHERE key = ?', (struct.pack('<I', len(x)) + lz4_sin_comprimir(bytes(x)), k))
     db.commit(); db.close()
-    if hechos != len(cambios) + len(habs) + len(objs) + len(lesi): sys.exit(f'solo {hechos} de {len(cambios) + len(habs) + len(objs) + len(lesi)} cambios: revisa nombres de gato y objeto (--ver)')
+    if hechos != total: sys.exit(f'solo {hechos} de {total} cambios: revisa nombres de gato y objeto (--ver)')
 
 
 if __name__ == '__main__':

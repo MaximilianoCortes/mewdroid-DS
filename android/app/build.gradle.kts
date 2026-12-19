@@ -51,7 +51,7 @@ android {
 }
 
 // The second screen's page (our code; its drawings and texts are made on the device from the player's copy).
-val panelWeb = tasks.register<Copy>("panelWeb") {
+val panelWeb = tasks.register<Sync>("panelWeb") {
     from("../../panel-web") { include("index.html", "*.css", "*.js", "terreno.svg") }
     into(layout.buildDirectory.dir("panelWeb/panel"))
 }

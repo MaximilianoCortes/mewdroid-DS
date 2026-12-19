@@ -44,6 +44,6 @@ It is something to play with, not a dashboard next to the game.
   panel leaves it out instead of guessing.
 
 ## Files
-`index.html` (frame), `panel.css` (look), `panel.js` (views and data), `gatos.js` (drawing and poses of the cats), `ingles.js`
-(English), `terreno.svg`. Textures, icons, poses and tables come from `panelkit/`, which reads your own `resources.gpak` on
+`index.html` (frame), `panel.css` (look), `panel.js` (views and data), `gatos.js` (drawing and poses of the cats), `textos-*.js`
+(the panel's own texts, one file per language), `terreno.svg`. Textures, icons, poses and tables come from `panelkit/`, which reads your own `resources.gpak` on
 the device. None of that art is in this repository.

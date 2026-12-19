@@ -6,7 +6,7 @@
 <title>Panel de abajo · Mewgenics</title>
 <!-- Panel de la segunda pantalla (diseñado a 1240 × 1080; panel.js lo escala y lo centra). Lo abre MewPanel.java en un
      WebView desde files/panel/. Aquí solo hay código: los dibujos, la letra y los textos del juego los saca
-     panelkit/ de la copia de cada cual (img/, arte/, TikaFont.ttf, datos-es.js y datos-en.js); nunca van al repo
+     panelkit/ de la copia de cada cual (img/, arte/, TikaFont.ttf, datos-<idioma>.js); nunca van al repo
      ni al APK. Cómo está pensado el diseño: panel-web/DESIGN.md -->
 <link rel="stylesheet" href="panel.css">
 </head>
@@ -80,14 +80,13 @@
   </div>
 </div>
 <script>
-  // MewPanel.java abre index.html#es o #en según el idioma del juego
-  const IDIOMA = location.hash === "#es" ? "es" : "en";
+  // MewPanel.java abre index.html#<idioma> con el del juego: es, en, fr, de, it, pt o ru (los demás, en inglés)
+  const IDIOMA = ["es", "en", "fr", "de", "it", "pt", "ru"].find(l => location.hash === "#" + l) || "en";
   document.documentElement.lang = IDIOMA;
-  document.write(`<script src="datos-${IDIOMA}.js"><\/script>`);
+  document.write(`<script src="datos-${IDIOMA}.js"><\/script>` + (IDIOMA === "es" ? "" : `<script src="textos-${IDIOMA}.js"><\/script>`));
 </script>
 <script src="arte/ani.js"></script>
 <script src="arte/ui.js"></script>
-<script src="ingles.js"></script>
 <script src="gatos.js"></script>
 <script src="panel.js"></script>
 </body>

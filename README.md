@@ -11,9 +11,25 @@ turn order and your cats, and you can play from it ([`docs/second-screen.md`](do
 plays the same as always.
 
 It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
-the runtime, the recompiler setup and the JIT. MewDroid Duo adds the second screen and the start menu.
+the runtime, the recompiler setup and the JIT. Without that work this project would not exist.
 
-<img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="720">
+<img src="docs/images/duo-battle.jpg" alt="A fight on an AYN Thor: the game on the top screen, the cat's ability cards on the bottom one" width="720">
+
+## What MewDroid Duo adds
+
+- **A second screen you play from.** In a fight it shows the cards of the cat whose turn it is, with cost, description and
+  whether it can be used; tap one, pick the target above, or cancel. It also has Move, End Turn, the item, the turn order,
+  passives and statuses.
+- **It is live, and it comes from the game.** Health, mana, stats, turn order and events are read from the running game, not
+  guessed from the picture. If the game does not give a value, the panel leaves it out.
+- **More than fights.** Your team on the adventure map, what each event option can do and which cat takes it, the summary
+  after a fight, and the cats at home, which you can drag into the adventure box.
+- **Seven languages:** English, Spanish, French, German, Italian, Portuguese and Russian. The panel follows the game's
+  language and uses the game's own translation.
+- **No more drop to 8 fps on your turn.** On an AYN Thor with the lowest CPU profile, version 0.3.7 of the original port fell
+  to 8 fps whenever it was the player's turn. Version 0.4.0 holds the 30 fps cap there. The first minute after loading a
+  fight still runs at 24–27 fps.
+- **A start menu** with the language, the frame-rate cap and a switch for the second screen, usable with a gamepad.
 
 Two modes are supported:
 - **Clean-Room Lazy JIT (`--lazy`, default / recommended, the APK in Releases):** A small Rust translator (`iced-x86` +
@@ -31,20 +47,30 @@ Glaiel; this project is not affiliated with or endorsed by them.
 
 ## Screenshots
 
+Taken on an AYN Thor. The save was edited to show four high-level cats.
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/battle-fold8.jpg" alt="Battle with move preview on a Galaxy Z Fold8, 120 fps"><br><sub>Battle with move preview on a Galaxy Z Fold8 (German UI), 120 fps</sub></td>
-    <td width="50%"><img src="docs/images/battle-alley.jpg" alt="Battle in The Alley"><br><sub>Battle in The Alley (Galaxy Tab S8 Ultra)</sub></td>
+    <td width="50%"><img src="docs/images/panel-cards.jpg" alt="Ability cards of a Tank; the ones without enough mana are greyed out"><br><sub>Cards in the colour of the cat's class. What it cannot pay for is greyed out</sub></td>
+    <td width="50%"><img src="docs/images/panel-aim.jpg" alt="Aiming Prayer: cost, mana left and Cancel"><br><sub>Aiming: the mana you will have left, and Cancel</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/house.jpg" alt="The house: breeding, End Day, adventure box"><br><sub>The house: breeding, End Day, the adventure box</sub></td>
-    <td width="50%"><img src="docs/images/map-alley.jpg" alt="Adventure map"><br><sub>Adventure map</sub></td>
+    <td width="50%"><img src="docs/images/panel-enemy.jpg" alt="Enemy turn: what the enemy does and the health of your team"><br><sub>The enemy's turn: what it does, and how your team is</sub></td>
+    <td width="50%"><img src="docs/images/panel-battle-over.jpg" alt="Summary after a fight"><br><sub>After a fight</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/collars.jpg" alt="Equipping class collars by dragging"><br><sub>Class collars, equipped by dragging with a finger</sub></td>
-    <td width="50%"><img src="docs/images/main-menu.jpg" alt="Main menu"><br><sub>Main menu</sub></td>
+    <td width="50%"><img src="docs/images/panel-event.jpg" alt="An event: the cat that takes it and its options"><br><sub>An event: who takes it and each option, with the stat it checks and what can happen if the game has any</sub></td>
+    <td width="50%"><img src="docs/images/panel-home.jpg" alt="The house: the adventure box and all the cats with their stats"><br><sub>At home: the adventure box and every cat with its stats</sub></td>
   </tr>
 </table>
+
+<img src="docs/images/duo-map.jpg" alt="The adventure map above and the team below" width="620">
+
+The same panel with the game in Russian, German and French:
+
+<img src="docs/images/panel-languages.jpg" alt="The ability cards in Russian, German and French" width="900">
+
+<img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="620">
 
 ## Status
 
@@ -54,8 +80,9 @@ collars and equipment, suspend/resume, "Save and Quit". Details and evidence: [`
 
 | Device | GPU | Result |
 |---|---|---|
-| Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps |
-| Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps |
+| AYN Thor (Android 13, two screens) | Adreno 740 | 30 fps cap, also with the lowest CPU profile; tested with MewDroid Duo |
+| Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps, reported by the original port |
+| Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps, reported by the original port |
 
 Requirements: arm64 Android 10+, OpenGL ES 3.1, ~8 GB RAM or more (the game uses ~3.5 GB with the
 built-in low-memory profile), ~6 GB free storage for the game data.
@@ -155,6 +182,7 @@ device workflow are described in [`AGENTS.md`](AGENTS.md).
 
 ## License
 
-The code in this repository is MIT licensed (see [`LICENSE`](LICENSE)). Third-party components and
+The code in this repository is MIT licensed (see [`LICENSE`](LICENSE)): © zwaetschge for the original port, © espi0207 for the
+changes in MewDroid Duo. Third-party components and
 their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The game, its code and its data
 are not covered and remain the property of their owners.

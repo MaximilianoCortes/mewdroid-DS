@@ -6,14 +6,16 @@ health during the enemy's; the cats at home, which you can drag into the adventu
 option can do. The look is described in [`panel-web/DESIGN.md`](../panel-web/DESIGN.md). Devices with a single screen are not affected: nothing is
 shown and no setting changes.
 
-**Experimental.** The panel follows the game's language: Spanish if the game is in Spanish, English for every other language.
+**Experimental.** The panel follows the game's language: English, Spanish, French, German, Italian, Portuguese or Russian. With
+the game in Korean, Japanese or Chinese it is in English. Abilities, items, enemies, zones and events come from the game's own
+translation; the panel's own labels use the same terms. Russian is drawn with the game's Cyrillic font.
 
 ## Requirements
 - `Mewgenics.exe` 1.1.21239 (Steam). The panel reads the game's memory through hooks at fixed addresses, so it stays off with
   any other version; the game itself still runs.
 - A second display that Android reports as such. The layout is drawn at 1240 × 1080 and is scaled and centred on others.
 - Nothing else: the app makes the panel's drawings and texts on the device, from your own `resources.gpak`, the first time you
-  play (about 5 seconds on the Thor, 46 MB). They contain game art and text, so they are not in this repository and not in the APK.
+  play (about 8 seconds on the Thor, 66 MB). They contain game art and text, so they are not in this repository and not in the APK.
 
 ## Set up
 Install, choose your game files and tap Play. The start menu has a **Second screen** switch; turn it off when the second
@@ -34,8 +36,8 @@ The panel gives "End turn" the F5 key in the game's `settings.txt` if it has no 
 | `PanelBack.java` | A black screen under the panel. Without it, whatever was on that display kept drawing unseen: on the Thor, a front end with an animated wallpaper took more than half a core |
 | `MewPanel.java` | `Presentation` with a WebView; four times a second passes combat log lines and live data to the page, and sends key presses back |
 | `MewSave.java` | Reads a **copy** of the save the game has open, read-only, whenever it changes (cats, rooms, family, adventure team) |
-| `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `ingles.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
-| `panelkit/` | Rust crate, also a command-line tool: reads `resources.gpak`, its SWF drawings and its data files, and writes icons, portraits, cat parts and poses, paper and signs, the font and the tables in both languages. It does the same as the Python and JPEXS FFDec tools it replaces; the texts and the cat art came out identical |
+| `panel-web/` | The page itself. Its own texts are written in Spanish in the code and translated in `textos-<language>.js`; `tools/check_panel_texts.py` (needs Node.js) checks that none is missing |
+| `panelkit/` | Rust crate, also a command-line tool: reads `resources.gpak`, its SWF drawings and its data files, and writes icons, portraits, cat parts and poses, paper and signs, the fonts and the tables in seven languages. It does the same as the Python and JPEXS FFDec tools it replaces; the texts and the cat art came out identical |
 
 ### Game structures (build 1.1.21239)
 `glaiel::Character`, vtable `0x140f12b58`, one every `0xEE0` bytes:

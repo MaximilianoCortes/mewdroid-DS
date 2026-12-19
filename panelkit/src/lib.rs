@@ -8,6 +8,7 @@ mod gpak;
 mod stats;
 mod swf;
 mod tables;
+mod words;
 mod text;
 mod ttf;
 
@@ -31,14 +32,14 @@ type Job<'a> = Box<dyn Fn() -> Result<(), String> + Send + Sync + 'a>;
 pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progress: &(dyn Fn(usize, usize) -> bool + Sync)) -> Result<usize, String> {
     let g = gpak::Gpak::open(gpak).map_err(|e| format!("resources.gpak: {e}"))?;
     let swfs: Mutex<HashMap<&str, Swf>> = Default::default();
-    let names = ["ui", "map", "catparts", "portraits", "ability_icons", "2d_catanis", "fonts"];
+    let names = ["ui", "map", "catparts", "portraits", "ability_icons", "2d_catanis", "fonts", "international_fonts"];
     run(&names.map(|n| -> Job { let (g, swfs) = (&g, &swfs); Box::new(move || {
         let s = Swf::new(g.read(&format!("swfs/{n}.swf"))?).map_err(|e| format!("{n}: {e}"))?;
         swfs.lock().unwrap().insert(n, s);
         Ok(())
     }) }), threads, &|_, _| progress(0, 1))?;
     let swfs = swfs.into_inner().unwrap();
-    let [ui, map, cat, por, abi, ani, fonts] = names.map(|n| &swfs[n]);
+    let [ui, map, cat, por, abi, ani, fonts, intl] = names.map(|n| &swfs[n]);
 
     for d in ["img/ab", "img/pas", "img/obj", "img/ret", "img/est", "img/clase", "img/casa", "img/papel", "arte"] {
         std::fs::create_dir_all(out.join(d)).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -65,7 +66,7 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     let known: HashSet<String> = portraits.keys().cloned().collect();
 
     let data = tables::Data::read(&g, icons, by_label(passive), mods)?;
-    for (lang, col) in [("es", "sp"), ("en", "en")] { save(&format!("datos-{lang}.js"), data.js(lang, col, &known, &mut want).as_bytes())?; }
+    for (lang, col) in tables::LANGUAGES { save(&format!("datos-{lang}.js"), data.js(lang, col, &known, &mut want).as_bytes())?; }
     want.forget_marks();
 
     let picture = |swf: &Swf, id: u16, f: usize, zoom: f64| render(swf, id, f, zoom).ok_or_else(|| format!("drawing {id} is empty"));
@@ -87,6 +88,8 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     }
     jobs.push(Box::new(move || save("img/logo.svg", logo(ui)?.as_bytes())));
     jobs.push(Box::new(move || save("TikaFont.ttf", &ttf::build("TikaFont", &fonts.font(1)?))));
+    // Russian: the game draws TikaFont's Cyrillic from TikaFontIntl (font_remap.gon); the page asks for it only for those letters
+    jobs.push(Box::new(move || save("TikaFontCyr.ttf", &ttf::build("TikaFontCyr", &intl.font(intl.font_named("TikaFontIntl")?)?))));
     for (dst, id, zoom) in class_and_stat_icons(ui)? { jobs.push(Box::new(move || save(&dst, &picture(ui, id, 1, zoom)?.png()))) }
     for n in ["evolution", "health", "poop", "heart", "stimulation", "comfort", "appeal", "female", "neutral", "male"] {
         let id = ui.id(&format!("FontIcon_{n}"))?;
