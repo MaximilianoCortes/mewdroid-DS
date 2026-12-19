@@ -56,7 +56,7 @@ Taken on an AYN Thor. The save was edited to show four high-level cats.
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/panel-enemy.jpg" alt="Enemy turn: what the enemy does and the health of your team"><br><sub>The enemy's turn: what it does, and how your team is</sub></td>
-    <td width="50%"><img src="docs/images/panel-cleric.jpg" alt="Ability cards of a Cleric; Revive says Not available"><br><sub>Another cat, another class. What the game refuses right now says so</sub></td>
+    <td width="50%"><img src="docs/images/panel-battle-over.jpg" alt="Summary after a fight: each cat with its health, kills and abilities used"><br><sub>After a fight: how each cat came out of it</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/panel-event.jpg" alt="An event: the cat that takes it and its options"><br><sub>An event: who takes it and each option, with the stat it checks and what can happen if the game has any</sub></td>
