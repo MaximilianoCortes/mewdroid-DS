@@ -13,7 +13,9 @@ plays the same as always.
 It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
 the runtime, the recompiler setup and the JIT. Without that work this project would not exist.
 
-<img src="docs/images/duo-battle.jpg" alt="A fight on an AYN Thor: the game on the top screen, the cat's ability cards on the bottom one" width="720">
+<img src="docs/images/duo-play.webp" alt="A fight on an AYN Thor: a card is picked on the bottom screen and aimed on the top one" width="540">
+
+[Video, 29 seconds](https://github.com/espi0207/mewdroid-duo/releases/download/v0.4.0/mewdroid-duo.mp4)
 
 ## What MewDroid Duo adds
 

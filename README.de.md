@@ -4,7 +4,9 @@ Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgen
 stammt. Neu sind der zweite Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) in sieben Sprachen, das Startmenü
 und stabile 30 fps im eigenen Zug: Auf einem AYN Thor mit dem niedrigsten CPU-Profil fiel Version 0.3.7 dort auf 8 fps.
 
-<img src="docs/images/duo-battle.jpg" alt="Ein Kampf auf dem AYN Thor: oben das Spiel, unten die Fähigkeiten der Katze" width="720">
+<img src="docs/images/duo-play.webp" alt="Ein Kampf auf dem AYN Thor: Karte unten wählen, oben zielen" width="540">
+
+[Video, 29 Sekunden](https://github.com/espi0207/mewdroid-duo/releases/download/v0.4.0/mewdroid-duo.mp4)
 
 Die PC-Version von **Mewgenics** als native Android-App (arm64) auf einer eigenen kleinen
 Win64-Laufzeit mit SDL3 und OpenGL ES – kein Emulator, kein Wine, kein Box64.
