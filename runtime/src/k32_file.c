@@ -9,6 +9,7 @@
  */
 #define _GNU_SOURCE
 #include "w64.h"
+#include "steam_backend.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -139,12 +140,16 @@ static uint32_t errno_to_win(int e)
 }
 
 /* ------------------------------------------------------------------ file objects */
-typedef struct { int fd; int is_dir; int std; char path[1024]; } fobj_t;
+typedef struct { int fd; int is_dir; int std; uint8_t wrote; char path[1024]; } fobj_t;
 #define STD_IN  0x00000000F0000010ull
 #define STD_OUT 0x00000000F0000014ull
 #define STD_ERR 0x00000000F0000018ull
 
-static fobj_t g_std[3] = { { 0, 0, 1, "stdin" }, { 1, 0, 1, "stdout" }, { 2, 0, 1, "stderr" } };
+static fobj_t g_std[3] = {
+    { .fd = 0, .is_dir = 0, .std = 1, .wrote = 0, .path = "stdin" },
+    { .fd = 1, .is_dir = 0, .std = 1, .wrote = 0, .path = "stdout" },
+    { .fd = 2, .is_dir = 0, .std = 1, .wrote = 0, .path = "stderr" },
+};
 
 static fobj_t *fobj(uint64_t h)
 {
@@ -311,6 +316,7 @@ static void WriteFile_(CPU *c)
         n = write(o->fd, AP(1), AU(2));
     }
     if (n < 0) { w64_set_last_error(errno_to_win(errno)); RET(0); }
+    if (!o->std && n > 0) o->wrote = 1;
     if (A(3)) wr32(A(3), (uint32_t)n);
     RET(1);
 }
@@ -622,11 +628,25 @@ static void FindClose_(CPU *c)
 
 /* ------------------------------------------------------------------ CloseHandle */
 int w64_close_waitable(uint64_t h);
+static int ends_with_sav(const char *p)
+{
+    size_t l = strlen(p);
+    return l >= 4 && !strcasecmp(p + l - 4, ".sav");
+}
 static void CloseHandle_(CPU *c)
 {
     uint64_t h = A(0);
     fobj_t *o = w64_handle_get(h, H_FILE);
-    if (o) { close(o->fd); free(o); w64_handle_close(h); RET(1); }
+    if (o) {
+        char saved_path[1024];
+        int notify = (!o->std && !o->is_dir && o->wrote && ends_with_sav(o->path));
+        if (notify) snprintf(saved_path, sizeof saved_path, "%s", o->path);
+        close(o->fd);
+        free(o);
+        w64_handle_close(h);
+        if (notify) steam_notify_save_closed(saved_path);
+        RET(1);
+    }
     mapobj_t *m = w64_handle_get(h, H_MAPPING);
     if (m) { free(m); w64_handle_close(h); RET(1); }
     if (w64_close_waitable(h)) RET(1);

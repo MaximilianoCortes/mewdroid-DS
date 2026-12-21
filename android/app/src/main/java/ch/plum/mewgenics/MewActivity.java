@@ -74,6 +74,7 @@ public class MewActivity extends SDLActivity {
         boolean perf = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).getBoolean(Launcher.PREF_PERF, false);
         perfEnv(perf);   // before SDL starts the game thread, which reads them once
         super.onCreate(b);
+        ch.plum.mewgenics.steam.SteamNativeBridge.attachToNative(this);
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         if (perf) {
             perfThread = new android.os.HandlerThread("mew-perf");
@@ -397,6 +398,7 @@ public class MewActivity extends SDLActivity {
 
     @Override protected void onStop() {
         super.onStop();
+        ch.plum.mewgenics.steam.SteamCloudWorker.enqueue(this);
         // Asleep it stays, ready for waking up; if you go somewhere else, the other display goes back to what it had.
         if (getSystemService(android.os.PowerManager.class).isInteractive()) PanelBack.close();
     }

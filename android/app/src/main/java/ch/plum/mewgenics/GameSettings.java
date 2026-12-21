@@ -24,13 +24,22 @@ final class GameSettings {
 
     /** The newest settings.txt, or where the game would create it. */
     static File file(File userDir) {
+        return file(userDir, FAKE_ID);
+    }
+
+    static File file(File userDir, String preferredSteamId) {
         File base = new File(userDir, "pref/Glaiel Games/Mewgenics"), last = null;
+        if (preferredSteamId != null && !preferredSteamId.isEmpty()) {
+            File pref = new File(base, preferredSteamId + "/settings.txt");
+            if (pref.isFile()) return pref;
+        }
         File[] ids = base.listFiles();
         if (ids != null) for (File id : ids) {
             File f = new File(id, "settings.txt");
             if (f.isFile() && (last == null || f.lastModified() > last.lastModified())) last = f;
         }
-        return last != null ? last : new File(base, FAKE_ID + "/settings.txt");
+        String fallbackId = (preferredSteamId != null && !preferredSteamId.isEmpty()) ? preferredSteamId : FAKE_ID;
+        return last != null ? last : new File(base, fallbackId + "/settings.txt");
     }
 
     static String get(File userDir, String key) {
@@ -45,7 +54,11 @@ final class GameSettings {
 
     /** Sets one value and leaves every other line alone. */
     static boolean put(File userDir, String key, String value) {
-        File f = file(userDir);
+        return put(userDir, FAKE_ID, key, value);
+    }
+
+    static boolean put(File userDir, String steamId, String key, String value) {
+        File f = file(userDir, steamId);
         try {
             String txt = f.isFile() ? read(f) : "";
             String eol = txt.contains("\r\n") ? "\r\n" : "\n";
@@ -86,9 +99,13 @@ final class GameSettings {
     /** Before the first run the game has no settings: it starts with what the menu shows. Without prev_steam_language
      *  it would take Steam's language (always English here, see steam.c) as a change and drop the chosen one. */
     static void prepare(File userDir, String frameCap) {
-        if (get(userDir, LANGUAGE) == null) put(userDir, LANGUAGE, language(userDir));
-        if (get(userDir, FRAME_CAP) == null) put(userDir, FRAME_CAP, frameCap);
-        if (get(userDir, "prev_steam_language") == null) put(userDir, "prev_steam_language", "en");
+        prepare(userDir, frameCap, FAKE_ID);
+    }
+
+    static void prepare(File userDir, String frameCap, String steamId) {
+        if (get(userDir, LANGUAGE) == null) put(userDir, steamId, LANGUAGE, language(userDir));
+        if (get(userDir, FRAME_CAP) == null) put(userDir, steamId, FRAME_CAP, frameCap);
+        if (get(userDir, "prev_steam_language") == null) put(userDir, steamId, "prev_steam_language", "en");
     }
 
     /** "End turn" has no key in the game, and the second screen needs one: F5 (SDL scancode 62). Before the first run

@@ -40,12 +40,21 @@ final class SaveManager {
         Result(boolean ok, String message) { this.ok = ok; this.message = message; }
     }
 
+    static File savesDir(Context ctx, File userDir) {
+        String id = ctx != null ? ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(ctx) : STEAM_ID;
+        return new File(userDir, "pref/Glaiel Games/Mewgenics/" + id + "/saves");
+    }
+
     static File savesDir(File userDir) {
-        return new File(userDir, "pref/Glaiel Games/Mewgenics/" + STEAM_ID + "/saves");
+        return savesDir(null, userDir);
+    }
+
+    static File slotFile(Context ctx, File userDir, int slotIndex) {
+        return new File(savesDir(ctx, userDir), SLOT_FILES[slotIndex]);
     }
 
     static File slotFile(File userDir, int slotIndex) {
-        return new File(savesDir(userDir), SLOT_FILES[slotIndex]);
+        return slotFile(null, userDir, slotIndex);
     }
 
     static String displayName(ContentResolver cr, Uri uri) {
@@ -69,7 +78,7 @@ final class SaveManager {
     }
 
     static String slotSummary(Context ctx, File userDir, int slotIndex) {
-        File f = slotFile(userDir, slotIndex);
+        File f = slotFile(ctx, userDir, slotIndex);
         if (!f.isFile() || f.length() == 0) return ctx.getString(R.string.save_slot_empty, slotIndex + 1);
         SimpleDateFormat fmt = new SimpleDateFormat("dd.MM. HH:mm", Locale.getDefault());
         return ctx.getString(R.string.save_slot_info, slotIndex + 1,
@@ -86,9 +95,9 @@ final class SaveManager {
     }
 
     static Result importSave(Context ctx, ContentResolver cr, Uri srcUri, File userDir, int slotIndex) {
-        File dir = savesDir(userDir);
+        File dir = savesDir(ctx, userDir);
         dir.mkdirs();
-        File target = slotFile(userDir, slotIndex);
+        File target = slotFile(ctx, userDir, slotIndex);
         File tmp = new File(dir, target.getName() + ".import_tmp");
         File work = new File(ctx.getCacheDir(), target.getName() + ".import");
         try {
@@ -156,7 +165,7 @@ final class SaveManager {
     }
 
     static Result exportSave(Context ctx, ContentResolver cr, File userDir, int slotIndex, Uri dstUri) {
-        File src = slotFile(userDir, slotIndex);
+        File src = slotFile(ctx, userDir, slotIndex);
         if (!src.isFile() || src.length() == 0) {
             return new Result(false, ctx.getString(R.string.status_slot_empty, slotIndex + 1));
         }

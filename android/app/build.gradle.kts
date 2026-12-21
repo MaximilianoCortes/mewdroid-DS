@@ -1,4 +1,7 @@
-plugins { id("com.android.application") }
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
 
 android {
     namespace = "ch.plum.mewgenics"
@@ -23,9 +26,6 @@ android {
         buildConfigField("int", "JIT_CACHE", Regex("CACHE_VERSION: u32 = (\\d+)").find(cacheRs)!!.groupValues[1])
     }
     buildFeatures { buildConfig = true; resValues = true }
-    // libmain.so (runtime + lifted game code) and libSDL3.so are prebuilt with the NDK from the
-    // player's own Mewgenics.exe by tools/build.sh (tools/build_android_so.sh).
-    packaging { jniLibs { useLegacyPackaging = true } }
     // Release signing: your own key via MEW_KEYSTORE (+ _PASSWORD, MEW_KEY_ALIAS, MEW_KEY_PASSWORD),
     // otherwise the SDK debug key, which is fine for sideloading.
     val ks = System.getenv("MEW_KEYSTORE")
@@ -48,6 +48,33 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources {
+            excludes += setOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/*.RSA"
+            )
+        }
+    }
+}
+
+dependencies {
+    implementation("in.dragonbra:javasteam:1.8.0")
+    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // The second screen's page (our code; its drawings and texts are made on the device from the player's copy).

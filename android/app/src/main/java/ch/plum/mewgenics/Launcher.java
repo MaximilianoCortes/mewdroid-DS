@@ -66,7 +66,7 @@ public class Launcher extends Activity {
             BRASS_DARK = 0xFFB98A33, SMOKE = 0xFF9CC2B8, PAPER = 0xFFF2EBDD, ALERT = 0xFFF5B08F;
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
 
-    private TextView status, saveStatus, dataInfo, play, importBtn, clearJitBtn;
+    private TextView status, saveStatus, dataInfo, play, importBtn, clearJitBtn, steamStatus;
     private ProgressBar bar;
     private ScrollView pages;
     private int page = PAGE_MAIN;
@@ -74,6 +74,7 @@ public class Launcher extends Activity {
     private GameImporter importer;
     private int pendingExportSlot = 0;
     private boolean gameLaunched = false;
+    private boolean launching = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     /** Where the game data is imported to (Launcher import, USB copy) for the active branch. */
@@ -116,7 +117,7 @@ public class Launcher extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         if (b == null && prefs.getBoolean(PREF_SKIP_MENU, false) && !ACTION_OPTIONS.equals(getIntent().getAction())
                 && GameImporter.installed(gameDir(this)) && !Prepare.running() && !Prepare.needed(this)) {
-            startGame();
+            launchMewActivity();
             finish();
             return;
         }
@@ -230,7 +231,7 @@ public class Launcher extends Activity {
 
     private void show(int which) {
         page = which;
-        saveStatus = dataInfo = clearJitBtn = null;
+        saveStatus = dataInfo = clearJitBtn = steamStatus = null;
         LinearLayout p = which == PAGE_LANGUAGE ? languagePage() : which == PAGE_MORE ? morePage() : mainPage();
         pages.removeAllViews();
         pages.addView(p);
@@ -252,6 +253,15 @@ public class Launcher extends Activity {
         p.addView(row(getString(R.string.row_branch),
                 getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
                 branchPicker(), null));
+        p.addView(line());
+        steamStatus = text(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this), 13, body, SMOKE);
+        LinearLayout steamRow = row(getString(R.string.row_steam), null, arrow(0),
+                v -> ch.plum.mewgenics.steam.SteamUiController.openAccountDialog(this, () -> {
+                    if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
+                    refresh();
+                }));
+        ((LinearLayout) steamRow.getChildAt(0)).addView(steamStatus);
+        p.addView(steamRow);
         p.addView(line());
         TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, BRASS);
         p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
@@ -753,6 +763,7 @@ public class Launcher extends Activity {
 
     /** What "More options" says about saves and game files. */
     private void refreshInfo() {
+        if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
         if (saveStatus != null) saveStatus.setText(SaveManager.allSlotsSummary(this, userDir(this)));
         long cache = BuildConfig.LAZY_JIT ? jitCacheBytes() : 0;
         if (clearJitBtn != null) { clearJitBtn.setEnabled(cache > 0); clearJitBtn.setAlpha(cache > 0 ? 1f : 0.4f); }
@@ -809,8 +820,25 @@ public class Launcher extends Activity {
     }
 
     private void startGame() {
+        if (launching) return;
+        launching = true;
+        if (play != null) { play.setEnabled(false); play.setAlpha(0.5f); }
+        ch.plum.mewgenics.steam.SteamUiController.preLaunchPullIfNeeded(
+                this,
+                msg -> {
+                    if (status != null) say(msg, false);
+                    return kotlin.Unit.INSTANCE;
+                },
+                () -> {
+                    launching = false;
+                    launchMewActivity();
+                });
+    }
+
+    private void launchMewActivity() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        GameSettings.prepare(userDir(this), frameCap());
+        String steamId = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+        GameSettings.prepare(userDir(this), frameCap(), steamId);
         Intent i = new Intent(this, MewActivity.class);
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
@@ -886,7 +914,7 @@ public class Launcher extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.dlg_export_title)
                 .setItems(items, (d, which) -> {
-                    File f = SaveManager.slotFile(userDir(this), which);
+                    File f = SaveManager.slotFile(this, userDir(this), which);
                     if (!f.isFile() || f.length() == 0) {
                         say(getString(R.string.status_slot_empty, which + 1), true);
                         return;
