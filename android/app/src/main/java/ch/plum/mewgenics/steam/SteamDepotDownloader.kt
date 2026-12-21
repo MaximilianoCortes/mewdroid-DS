@@ -476,7 +476,10 @@ object SteamDepotDownloader {
         servers: List<Server>,
         serverIdx: AtomicInteger
     ): ByteArray {
-        val dest = ByteArray(chunk.uncompressedLength)
+        // JavaSteam 1.8.0 checks destination.size >= chunk.compressedLength before decrypting/decompressing,
+        // and incompressible chunks (e.g. inside resources.gpak) can have compressedLength > uncompressedLength
+        // due to AES padding + VZstd framing.
+        val dest = ByteArray(maxOf(chunk.uncompressedLength, chunk.compressedLength))
         var lastErr: Throwable? = null
         for (attempt in 0 until MAX_CHUNK_RETRIES) {
             if (activeCancel.get()) throw CancellationException("Cancelled")
