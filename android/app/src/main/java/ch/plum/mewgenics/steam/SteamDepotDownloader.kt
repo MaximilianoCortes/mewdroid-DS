@@ -305,6 +305,10 @@ object SteamDepotDownloader {
                     )
                 }
 
+                // Mark folder as actively downloading so Launcher never enables Play on a partial sparse file
+                val marker = File(targetDir, ".downloading")
+                marker.writeText(branchName, StandardCharsets.UTF_8)
+
                 // Execute chunk-level delta download across all files
                 val doneBytes = AtomicLong(0L)
                 val downloadedNetBytes = AtomicLong(0L)
@@ -404,7 +408,7 @@ object SteamDepotDownloader {
                     }
                 }
 
-                // Persist installed depot metadata
+                // Persist installed depot metadata and clear .downloading marker only after all files finish
                 val meta = JSONObject().apply {
                     put("appId", SteamSessionStore.APP_ID)
                     put("branch", branchName)
@@ -412,6 +416,7 @@ object SteamDepotDownloader {
                     put("updatedMs", System.currentTimeMillis())
                 }
                 File(targetDir, DEPOT_META_FILE).writeText(meta.toString(2), StandardCharsets.UTF_8)
+                marker.delete()
 
                 val summary = String.format(
                     Locale.US,

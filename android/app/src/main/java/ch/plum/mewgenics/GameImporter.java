@@ -53,7 +53,20 @@ final class GameImporter {
     }
 
     static boolean installed(File dir) {
-        return new File(dir, "Mewgenics.exe").isFile() && new File(dir, "resources.gpak").isFile();
+        if (new File(dir, ".downloading").exists()) return false;
+        File exe = new File(dir, "Mewgenics.exe");
+        File gpak = new File(dir, "resources.gpak");
+        if (!exe.isFile() || !gpak.isFile() || gpak.length() < (1L << 20)) return false;
+        // Reject sparse/unwritten resources.gpak left by an interrupted download (first 8 bytes all zero)
+        try (java.io.RandomAccessFile rf = new java.io.RandomAccessFile(gpak, "r")) {
+            byte[] hdr = new byte[8];
+            if (rf.read(hdr) < 8) return false;
+            boolean nonZero = false;
+            for (byte b : hdr) if (b != 0) { nonZero = true; break; }
+            return nonZero;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     static boolean isPe32Plus(File f) {
