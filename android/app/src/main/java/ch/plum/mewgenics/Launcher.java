@@ -56,7 +56,7 @@ public class Launcher extends Activity {
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
     static final String PREF_SKIP_MENU = "skip_menu";        // the icon opens the game straight away
     static final String PREF_PERF = "performance_report";    // CPU / GPU / memory measurements in runtime.log
-    /** Long-press shortcut "Options" (res/xml/shortcuts.xml): always shows the menu. */
+    /** Long-press shortcut "Options" (publishOptionsShortcut): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
     static final String PREF_PILL_Y = "pill_y";
@@ -107,6 +107,7 @@ public class Launcher extends Activity {
     @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        publishOptionsShortcut();
         if (b != null) pendingExportSlot = b.getInt("exportSlot");
         // Relaunched from the home screen while the game runs further up the same task: show the game.
         if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction())
@@ -739,6 +740,27 @@ public class Launcher extends Activity {
             return getString(R.string.crash_hint_unexpected);
         } catch (Exception ignored) {
             return null;
+        }
+    }
+
+    /** The long-press "Options" shortcut, published from here. A static one (res/xml) has to name the app id, which
+     *  changes with MEW_APP_ID, and Android does not resolve a @string there: it pointed at no app and did nothing.
+     *  New task and clear task, as Android starts static shortcuts: the menu replaces a game left open. Published on
+     *  every start, so its label follows the system language. */
+    private void publishOptionsShortcut() {
+        try {
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            if (sm == null) return;
+            Intent i = new Intent(ACTION_OPTIONS).setClass(this, Launcher.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.content.pm.ShortcutInfo s = new android.content.pm.ShortcutInfo.Builder(this, "options")
+                    .setShortLabel(getString(R.string.shortcut_options))
+                    .setLongLabel(getString(R.string.shortcut_options_long))
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(i).build();
+            sm.setDynamicShortcuts(java.util.Collections.singletonList(s));
+        } catch (RuntimeException ignored) {
+            // a launcher without shortcuts, or the rate limit: the menu is still one tap away with the switch off
         }
     }
 
