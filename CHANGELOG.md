@@ -1,5 +1,11 @@
 # Changelog
 
+## MewDroid Duo 0.4.1
+- One screen is fine: MewDroid Duo runs on any ordinary Android phone, tablet or single-screen handheld. The second screen is only an extra for devices that have one (the README now says so at the top).
+- **Performance report** (More options → Diagnostics, off by default), so a slow device can be looked into without ADB. With it on, `runtime.log` gets, every 5 s, a `[perf]` line (frame rate; whether the cap, the CPU or the GPU holds it back; how busy the game thread is; the whole process's CPU; time waiting on the driver; which cores the game thread ran on and their clock) and a `[diag]` line (Android's thermal state, free memory, the game's memory in RAM and in swap). It also turns on the runtime's sampling profiler (`W64_PROF`, now with a separate list for the game thread) and the import call counts (`W64_GLSTAT`). **Export log** sends all of it; the header names the chip, the RAM, the frame cap and whether the report was on.
+- Profiler fix: game code called back from inside an import (SDL_RunApp runs the whole game loop) was counted as time in that import, so the game thread showed up as "SDL_RunApp". Its own functions now show.
+- Tried and left out: turning off the game's `texture_compression` (the port decodes DXT back to RGBA8 anyway) loads a fight a little faster on an AYN Thor but keeps ~1.2 GB more in memory, too much for phones with 6 GB; `texture_scale_small 0.5` saves only ~170 MB; a sleep-then-short-spin replacement for SDL_DelayPrecise changed nothing measurable (the game thread really is busy: ~75 % of a fast core in a fight at 30 fps on the Thor's lowest CPU profile).
+
 ## MewDroid Duo 0.4.0
 - **Passives on the panel**, each in its own slot with the game's drawing, on the map and in fights; tap one to read it.
 - **End turn from the panel works on a new installation**: the app gives the game's End turn action a key (F5) on the first start if it has none. The button greys out while the game would not take it.

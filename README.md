@@ -7,8 +7,11 @@
 
 MewDroid Duo runs the PC version of **Mewgenics** on Android (arm64) with its own small Win64 runtime, SDL3 and OpenGL ES — no
 emulator, no Wine, no Box64. On devices with two displays, such as the AYN Thor, the other screen shows your cards, the
-turn order and your cats, and you can play from it ([`docs/second-screen.md`](docs/second-screen.md)). On one screen it
-plays the same as always.
+turn order and your cats, and you can play from it ([`docs/second-screen.md`](docs/second-screen.md)).
+
+> **One screen is fine.** It runs on any ordinary Android phone, tablet or single-screen handheld. The second screen is
+> only an extra for devices that have one: without it the game plays exactly as in the original port, nothing is missing
+> and nothing needs setting up.
 
 It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
 the runtime, the recompiler setup and the JIT. Without that work this project would not exist.
@@ -145,6 +148,11 @@ display), the touch buttons, saves, game files and logs. On Android a low-memory
 kill foreground apps above ~4 GB of anonymous memory. Saves live in
 `Android/data/io.github.espi0207.mewdroidduo/files/user/` and can be imported from PC (`steamcampaign01..03.sav`)
 or exported from **More options**.
+
+If the game runs slowly on your device, turn on **Performance report** at the end of **More options**, play the slow
+part for a minute or two, then tap **Export log** and attach the file to an issue. Every 5 seconds it records whether the
+CPU or the GPU holds the frame rate back, which cores the game ran on and at what clock, the temperature state and the
+free memory, plus a sampling profile of the game thread. It is off by default and slows the game a little while on.
 
 ## How it works
 

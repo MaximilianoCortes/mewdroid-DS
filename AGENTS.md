@@ -63,6 +63,8 @@ k32_*.c (kernel32), w32_stubs.c (GUI DLLs), steam.c, sdl_bridge.c (+ generated s
   runtime log also in `files/user/runtime.log`.
 - Render size: MewActivity limits the surface to 1920 px wide (W64_RENDER_SIZE for the runtime) unless the
   launcher option "Volle Bildschirmauflösung" is set; `MewActivity` is not exported, start it through the launcher.
-- Profiling: `W64_PROF=1` (top guest functions + imports per 20 s window), `W64_GLSTAT=1` (import calls per
+- Profiling: `W64_PROF=1` (top guest functions + imports per 20 s window, all threads and then the game thread alone), `W64_GLSTAT=1` (import calls per
   frame, glCopyTexSubImage2D volume) in `debug.mew.env`.
+  `W64_FRAMESTAT=<cap>`: a `[perf]` line every 5 s (fps, limit cap/cpu/gpu/wait, game-thread and process CPU, swap wait,
+  cores and clocks). The launcher's "Performance report" switch sets all three before the game starts (MewActivity.perfEnv).
 - Shared test devices: check the foreground activity before taking focus.

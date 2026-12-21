@@ -86,6 +86,8 @@
     <string name="save_export_failed">No se ha podido exportar: %1$s</string>
     <string name="hdr_diagnostics">Si algo falla</string>
     <string name="btn_copy_log">Copiar el registro</string>
+    <string name="perf_label">Informe de rendimiento</string>
+    <string name="perf_help">Añade al registro medidas de CPU, gráfica, temperatura y memoria. Actívalo, juega un par de minutos la parte que va lenta y luego pulsa «Exportar el registro». Mientras está activado, el juego va un poco más lento.</string>
     <string name="btn_export_log">Exportar el registro</string>
     <string name="status_log_copied">Copiadas las últimas 100 líneas del registro.</string>
     <string name="status_log_exporting">Exportando el registro…</string>

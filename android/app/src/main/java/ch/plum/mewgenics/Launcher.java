@@ -55,6 +55,7 @@ public class Launcher extends Activity {
     static final String PREF_TOUCH_PILL = "touch_pill";      // floating R / M helper pill
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
     static final String PREF_SKIP_MENU = "skip_menu";        // the icon opens the game straight away
+    static final String PREF_PERF = "performance_report";    // CPU / GPU / memory measurements in runtime.log
     /** Long-press shortcut "Options" (res/xml/shortcuts.xml): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
@@ -376,6 +377,7 @@ public class Launcher extends Activity {
                 obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/" + getPackageName())));
 
         p.addView(heading(R.string.hdr_diagnostics));
+        p.addView(toggleRow(R.string.perf_label, getString(R.string.perf_help), prefs.getBoolean(PREF_PERF, false), true, PREF_PERF));
         p.addView(buttons(button(R.string.btn_copy_log, v -> copyDiagnosticLog()), button(R.string.btn_export_log, v -> exportDiagnosticLog())));
 
         p.addView(heading(R.string.hdr_about));
@@ -761,7 +763,21 @@ public class Launcher extends Activity {
                 + "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " (Android " + android.os.Build.VERSION.RELEASE + ", SDK " + android.os.Build.VERSION.SDK_INT + ", ABI " + abi + ")\n"
                 + "Render Resolution: " + resLabel + " | Renderer: OpenGL ES 3.x (SDL3)\n"
+                + "Chip: " + chip() + " | RAM: " + ramMb() + " MB | Frame cap: " + frameCap()
+                + " | Performance report: " + (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_PERF, false) ? "on" : "off") + "\n"
                 + "=============================\n";
+    }
+
+    private static String chip() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) return android.os.Build.SOC_MANUFACTURER + " " + android.os.Build.SOC_MODEL;
+        return android.os.Build.HARDWARE;
+    }
+
+    private long ramMb() {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        if (am != null) am.getMemoryInfo(mi);
+        return mi.totalMem / (1024 * 1024);
     }
 
     private void copyDiagnosticLog() {

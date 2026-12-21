@@ -95,6 +95,8 @@
 
     <string name="hdr_diagnostics">Diagnose</string>
     <string name="btn_copy_log">Protokoll kopieren</string>
+    <string name="perf_label">Leistungsbericht</string>
+    <string name="perf_help">Schreibt Messwerte zu CPU, GPU, Temperatur und Speicher ins Protokoll. Einschalten, den langsamen Teil ein, zwei Minuten spielen und dann „Protokoll exportieren“ nutzen. Solange er an ist, läuft das Spiel etwas langsamer.</string>
     <string name="btn_export_log">Protokoll exportieren</string>
     <string name="status_log_copied">Diagnose-Header und letzte 100 Logzeilen in die Zwischenablage kopiert.</string>
     <string name="status_log_exporting">Log wird exportiert …</string>

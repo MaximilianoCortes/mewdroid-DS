@@ -11,7 +11,10 @@
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sched.h>
+#include <stdio.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 typedef struct { const char *name; w64_fn fn; } gl_thunk_t;
@@ -197,11 +200,70 @@ static void capture(SDL_Window *w, const char *path)
     free(px);
 }
 
+/* ---- W64_FRAMESTAT=<cap> (the launcher's "Performance report"): every 5 s, where the game thread's time goes ----
+ * One [perf] line per window: frame rate, how busy the game thread was (CPU time / wall time), time spent inside
+ * SDL_GL_SwapWindow (the driver waiting for the GPU or the display), the whole process's CPU, which cores the game
+ * thread ran on and their clock at that moment, and a one-word guess of what held the frame rate back. */
+static int g_fstat = -1, g_fcap;
+static struct { uint64_t t0, cpu0, pcpu0, frames, swap_ns, swap_max, frame_max, last; uint32_t core[32]; } g_fs;
+static uint64_t ts_ns(clockid_t id) { struct timespec t; clock_gettime(id, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+static long cpu_khz(int cpu, const char *what)
+{
+    char p[96], v[32] = ""; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/%s", cpu, what);
+    FILE *f = fopen(p, "r"); if (!f) return -1;
+    if (!fgets(v, sizeof v, f)) v[0] = 0;
+    fclose(f); return v[0] ? atol(v) : -1;
+}
+static void fstat_start(uint64_t now)
+{
+    const char *e = getenv("W64_FRAMESTAT");
+    g_fstat = e && *e && strcmp(e, "0") != 0;
+    if (!g_fstat) return;
+    g_fcap = atoi(e);
+    char b[512]; size_t o = 0; int n = 0;
+    for (int i = 0; i < 32 && o < sizeof b - 24; i++) {
+        long k = cpu_khz(i, "cpuinfo_max_freq");
+        if (k < 0) continue;
+        o += (size_t)snprintf(b + o, sizeof b - o, " %d:%ld", i, k / 1000); n++;
+    }
+    w64_log("[perf] report on (cap %d); %ld cores online, max MHz per core:%s", g_fcap, sysconf(_SC_NPROCESSORS_ONLN), n ? b : " (not readable)");
+    g_fs.t0 = g_fs.last = now; g_fs.cpu0 = ts_ns(CLOCK_THREAD_CPUTIME_ID); g_fs.pcpu0 = ts_ns(CLOCK_PROCESS_CPUTIME_ID);
+}
+static void fstat_frame(uint64_t now)
+{
+    int core = sched_getcpu();
+    if (core >= 0 && core < 32) g_fs.core[core]++;
+    uint64_t ft = now - g_fs.last; g_fs.last = now;
+    if (ft > g_fs.frame_max) g_fs.frame_max = ft;
+    g_fs.frames++;
+    uint64_t wall = now - g_fs.t0;
+    if (wall < 5000000000ull) return;
+    uint64_t cpu = ts_ns(CLOCK_THREAD_CPUTIME_ID), pcpu = ts_ns(CLOCK_PROCESS_CPUTIME_ID);
+    double fps = g_fs.frames * 1e9 / (double)wall, busy = 100.0 * (double)(cpu - g_fs.cpu0) / (double)wall;
+    double proc = 100.0 * (double)(pcpu - g_fs.pcpu0) / (double)wall;
+    double frame = (double)wall / 1e6 / (double)g_fs.frames, swap = (double)g_fs.swap_ns / 1e6 / (double)g_fs.frames;
+    char cores[256]; size_t o = 0;
+    for (int i = 0; i < 32 && o < sizeof cores - 32; i++) {
+        if (!g_fs.core[i]) continue;
+        long k = cpu_khz(i, "scaling_cur_freq");
+        o += (size_t)snprintf(cores + o, sizeof cores - o, " %d:%d%%@%ld", i, (int)(100 * g_fs.core[i] / g_fs.frames), k > 0 ? k / 1000 : 0);
+    }
+    const char *limit = g_fcap > 0 && fps >= g_fcap * 0.95 ? "cap"           /* nothing to fix: it holds the cap */
+                      : busy >= 80.0 ? "cpu"                                 /* the game thread never rests */
+                      : swap >= frame * 0.35 ? "gpu" : "wait";               /* the driver holds it / it waits on something else */
+    w64_log("[perf] %.1f fps | limit %s | game thread %.0f%% busy | process CPU %.0f%% | frame %.1f ms avg, %.1f worst | swap %.1f ms avg, %.1f worst | cores (share@MHz):%s",
+            fps, limit, busy, proc, frame, (double)g_fs.frame_max / 1e6, swap, (double)g_fs.swap_max / 1e6, o ? cores : " ?");
+    memset(&g_fs, 0, sizeof g_fs);
+    g_fs.t0 = g_fs.last = now; g_fs.cpu0 = cpu; g_fs.pcpu0 = pcpu;
+}
+
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
 /* end of every frame, on the game's own thread: the second-screen panel asks the game for its numbers here */
 extern void mew_frame_hook(CPU *c) __attribute__((weak));
+extern CPU *volatile w64_render_cpu;   /* core.c: the profiler splits this thread out */
 static void SDL_GL_SwapWindow_(CPU *c)
 {
+    w64_render_cpu = c;
     if (mew_frame_hook) mew_frame_hook(c);
     SDL_Window *w = AP(0);
     uint64_t now = w64_now_ns();
@@ -240,7 +302,14 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
-    RET(SDL_GL_SwapWindow(w));
+    if (g_fstat < 0) fstat_start(now);
+    if (!g_fstat) RET(SDL_GL_SwapWindow(w));
+    fstat_frame(now);
+    uint64_t s0 = w64_now_ns();
+    bool r = SDL_GL_SwapWindow(w);
+    uint64_t s = w64_now_ns() - s0;
+    g_fs.swap_ns += s; if (s > g_fs.swap_max) g_fs.swap_max = s;
+    RET(r);
 }
 
 /* ------------------------------------------------------------------ opengl32 imports */

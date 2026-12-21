@@ -32,6 +32,7 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetMiddleHold(boolean on);
     static native boolean nativeGetMiddleHold();
     private static native int nativeFrames();
+    private static native void nativeDiag(String line);
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView btnRight, btnMid, btnFold;
@@ -69,8 +70,15 @@ public class MewActivity extends SDLActivity {
 
     @Override protected void onCreate(Bundle b) {
         if (MewPanel.displayFor(this) != null) GameSettings.endTurnKey(Launcher.userDir(this));
+        boolean perf = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).getBoolean(Launcher.PREF_PERF, false);
+        perfEnv(perf);   // before SDL starts the game thread, which reads them once
         super.onCreate(b);
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        if (perf) {
+            perfThread = new android.os.HandlerThread("mew-perf");
+            perfThread.start();
+            new Handler(perfThread.getLooper()).postDelayed(perfTask, 5000);
+        }
         int renderMode = getIntent() != null && getIntent().hasExtra(Launcher.PREF_RENDER_MODE)
                 ? getIntent().getIntExtra(Launcher.PREF_RENDER_MODE, 1)
                 : Launcher.getRenderMode(prefs);
@@ -85,6 +93,65 @@ public class MewActivity extends SDLActivity {
         if (mLayout != null && gameFrames() == 0) mLayout.addView(new LoadingView(this), new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
+
+    /**
+     * "Performance report" in the launcher's More page: the runtime's sampling profiler (W64_PROF), import calls per
+     * frame (W64_GLSTAT) and a [perf] line every 5 s (W64_FRAMESTAT, given the frame cap), plus a [diag] line with
+     * the temperature state and free memory, which only Android can tell. All of it lands in runtime.log, which
+     * Export log already sends. Off by default: the profiler costs a little speed.
+     */
+    private void perfEnv(boolean on) {
+        String cap = GameSettings.get(Launcher.userDir(this), GameSettings.FRAME_CAP);
+        String[][] vars = { { "W64_PROF", "1" }, { "W64_GLSTAT", "1" }, { "W64_FRAMESTAT", cap != null ? cap : "30" } };
+        for (String[] v : vars) {
+            try {
+                if (on) android.system.Os.setenv(v[0], v[1], true); else android.system.Os.unsetenv(v[0]);
+            } catch (Exception e) { Log.w("mew", "setenv " + v[0], e); }
+        }
+    }
+
+    private android.os.HandlerThread perfThread;   // binder calls and /proc reads stay off the UI thread
+
+    private static String procStatus() {
+        StringBuilder out = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/status"))) {
+            for (String l; (l = r.readLine()) != null; ) {
+                if (l.startsWith("VmRSS:") || l.startsWith("VmSwap:")) {
+                    long kb = Long.parseLong(l.replaceAll("[^0-9]", ""));
+                    if (out.length() > 0) out.append(", ");
+                    out.append(l.startsWith("VmRSS") ? "in RAM " : "swapped ").append(kb >> 10).append(" MB");
+                }
+            }
+        } catch (Exception e) { return "?"; }
+        return out.toString();
+    }
+
+    private static final String[] THERMAL = { "none", "light", "moderate", "severe", "critical", "emergency", "shutdown" };
+    private final Runnable perfTask = new Runnable() {
+        @Override public void run() {
+            StringBuilder sb = new StringBuilder();
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                int t = pm.getCurrentThermalStatus();
+                sb.append("thermal ").append(t >= 0 && t < THERMAL.length ? THERMAL[t] : String.valueOf(t));
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    float h = pm.getThermalHeadroom(10);
+                    if (!Float.isNaN(h)) sb.append(String.format(java.util.Locale.US, " (headroom %.2f)", h));
+                }
+                sb.append(" | ");
+            }
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am != null) {
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                sb.append("memory free ").append(mi.availMem >> 20).append(" of ").append(mi.totalMem >> 20).append(" MB");
+                if (mi.lowMemory) sb.append(" (LOW)");
+            }
+            sb.append(" | game ").append(procStatus());   // resident and swapped-out memory of this process
+            try { nativeDiag(sb.toString()); } catch (Throwable ignored) { }
+            if (perfThread != null) new Handler(perfThread.getLooper()).postDelayed(this, 5000);
+        }
+    };
 
     /** Frames shown, 0 while the game still loads. */
     static int gameFrames() { try { return nativeFrames(); } catch (Throwable t) { return 0; } }
@@ -323,6 +390,7 @@ public class MewActivity extends SDLActivity {
     @Override protected void onDestroy() {
         PanelBack.close();
         hidePanel();
+        if (perfThread != null) { perfThread.quit(); perfThread = null; }
         super.onDestroy();
     }
 

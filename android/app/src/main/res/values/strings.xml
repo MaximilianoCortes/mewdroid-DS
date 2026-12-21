@@ -95,6 +95,8 @@
 
     <string name="hdr_diagnostics">Diagnostics</string>
     <string name="btn_copy_log">Copy log</string>
+    <string name="perf_label">Performance report</string>
+    <string name="perf_help">Adds CPU, GPU, temperature and memory measurements to the log. Turn it on, play the part that runs slowly for a minute or two, then use Export log. The game runs a little slower while it is on.</string>
     <string name="btn_export_log">Export log</string>
     <string name="status_log_copied">Diagnostic header and last 100 log lines copied to clipboard.</string>
     <string name="status_log_exporting">Exporting log …</string>

@@ -4,6 +4,10 @@ Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgen
 stammt. Neu sind der zweite Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) in sieben Sprachen, das Startmenü
 und stabile 30 fps im eigenen Zug: Auf einem AYN Thor mit dem niedrigsten CPU-Profil fiel Version 0.3.7 dort auf 8 fps.
 
+> **Ein Bildschirm reicht.** Läuft auf jedem normalen Android-Handy, Tablet oder Handheld mit einem Bildschirm. Der zweite
+> Bildschirm ist nur ein Extra für Geräte, die einen haben: Ohne ihn spielt sich alles wie im ursprünglichen Port, es fehlt
+> nichts und es muss nichts eingestellt werden.
+
 <img src="docs/images/duo-play.webp" alt="Ein Kampf auf dem AYN Thor: Karte unten wählen, oben zielen" width="540">
 
 [Video, 29 Sekunden](https://github.com/espi0207/mewdroid-duo/releases/download/v0.4.0/mewdroid-duo.mp4)
