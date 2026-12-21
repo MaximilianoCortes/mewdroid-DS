@@ -127,6 +127,8 @@ first time) and writes `out/MewDroid-Duo-AOT-<version>.apk`. To sign with your o
 
 1. Install the APK from [Releases](../../releases), or your own: `adb install -r out/MewDroid-Duo-<version>.apk`. It has its
    own app id, so it lives next to the original port and does not touch its data.
+   It is also in [Recompa](https://recompa.app), and [Obtainium](https://github.com/ImranR98/Obtainium) can install it
+   and keep it updated: add `https://github.com/espi0207/mewdroid-duo` as an app.
 2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
    in the start menu with "Import game data" (pick the Mewgenics folder), or copy both files to
    `Android/data/io.github.espi0207.mewdroidduo/files/game/` or `Android/obb/io.github.espi0207.mewdroidduo/`.
