@@ -423,10 +423,17 @@ static int has_s3tc(void)
         if (e && (!strcmp(e, "GL_EXT_texture_compression_s3tc") || !strcmp(e, "GL_NV_texture_compression_s3tc"))) g_s3tc = 1;
     }
     int drv = g_s3tc;
+    /* Adreno 740/840 GL_EXT_texture_compression_s3tc corrupts GL_TEXTURE_2D_ARRAY (4096x4096x3)
+     * sub-uploads, causing wrong/missing UI sprites. Keep CPU bcdec -> RGBA8 as default (60 fps
+     * on Snapdragon 8 Gen 2 with ~9% game-thread CPU) and gate native S3TC behind W64_S3TC=1. */
+    const char *want_s3tc = getenv("W64_S3TC");
     const char *no_s3tc = getenv("W64_NO_S3TC");
-    if (no_s3tc && *no_s3tc && strcmp(no_s3tc, "0") != 0) g_s3tc = 0;
+    if (!want_s3tc || !*want_s3tc || !strcmp(want_s3tc, "0") ||
+        (no_s3tc && *no_s3tc && strcmp(no_s3tc, "0") != 0)) {
+        g_s3tc = 0;
+    }
     w64_log("[gl-es] S3TC %s by driver; DXT textures %s", drv ? "supported" : "not supported",
-            g_s3tc ? "native hardware S3TC (glCompressedTexImage* translation)" : "decoded to RGBA8 on CPU");
+            g_s3tc ? "native hardware S3TC (W64_S3TC=1)" : "decoded to RGBA8 on CPU");
     return g_s3tc;
 }
 static int is_dxt(uint32_t f) { return (f >= 0x83F0 && f <= 0x83F3) || (f >= 0x8C4C && f <= 0x8C4F); }

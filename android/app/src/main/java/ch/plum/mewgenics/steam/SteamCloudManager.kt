@@ -12,8 +12,10 @@ import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamcli
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_ClientFileDownload_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_CompleteAppUploadBatch_Notification
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_EnumerateUserFiles_Request
-import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_UserFile
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_GetAppFileChangelist_Request
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.CCloud_GetClientEncryptionKey_Request
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesCloudSteamclient.ClientCloudFileUploadBlockDetails
+import `in`.dragonbra.javasteam.util.crypto.CryptoHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +70,15 @@ object SteamCloudManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
     @Volatile private var debounceJob: Job? = null
+    @Volatile private var cachedEncryptionKey: ByteArray? = null
+
+    private data class RemoteCloudFile(
+        val fullPath: String,
+        val baseName: String,
+        val shaHex: String,
+        val timestamp: Long,
+        val rawSize: Int
+    )
 
     @JvmStatic
     fun isPushBlocked(ctx: Context): Boolean = GameProfile.isBetaOrCustomBuild(ctx)
@@ -144,10 +155,13 @@ object SteamCloudManager {
                 ?: return@withLock CloudSyncResult(false, summary = "Steam Cloud service unavailable")
 
             try {
-                val remoteFiles = enumerateAllFiles(cloud)
-                val savFiles = remoteFiles.filter { isSaveFilename(it.filename) }
+                val remoteFiles = listRemoteFiles(cloud)
+                val savFiles = remoteFiles.filter { isSaveFilename(it.baseName) }
+                Log.i(TAG, "pullSaves: found ${remoteFiles.size} remote file(s), ${savFiles.size} save(s)")
                 if (savFiles.isEmpty()) {
-                    return@withLock CloudSyncResult(true, summary = "No remote saves in Steam Cloud")
+                    val summary = "No remote saves in Steam Cloud (${remoteFiles.size} files)"
+                    SteamSessionStore.updateCloudStatus(ctx, summary)
+                    return@withLock CloudSyncResult(true, summary = summary)
                 }
 
                 val dir = savesDir(ctx)
@@ -157,25 +171,30 @@ object SteamCloudManager {
                 var backupCreated = false
 
                 for (rf in savFiles) {
-                    val baseName = File(rf.filename.replace('\\', '/')).name
+                    val baseName = rf.baseName
                     val localFile = File(dir, baseName)
-                    val remoteSha = rf.fileSha.lowercase(Locale.ROOT)
-                    val localSha = if (localFile.isFile && localFile.length() > 0L) sha1Hex(localFile.readBytes()) else ""
+                    val remoteSha = rf.shaHex.lowercase(Locale.ROOT)
+                    val localSize = if (localFile.isFile) localFile.length() else 0L
+                    val localSha = if (localSize > 0L) sha1Hex(localFile.readBytes()) else ""
                     val prev = db.getCloudFileState(baseName)
 
                     if (localSha.isNotEmpty() && localSha.equals(remoteSha, ignoreCase = true)) {
                         // Already identical; keep tracking metadata up to date
                         db.putCloudFileState(
-                            CloudFileState(baseName, rf.filename, localSha, remoteSha, rf.timestamp, System.currentTimeMillis())
+                            CloudFileState(baseName, rf.fullPath, localSha, remoteSha, rf.timestamp, System.currentTimeMillis())
                         )
                         continue
                     }
 
                     val localChanged = localSha.isNotEmpty() && (prev == null || !localSha.equals(prev.localSha1, ignoreCase = true))
                     val remoteChanged = prev == null || !remoteSha.equals(prev.remoteSha1, ignoreCase = true)
+                    // First-time sync safety: if we have never synced this save on Android yet and the local file
+                    // is a tiny fresh stub (<= 64 KB) while Steam Cloud has a larger real campaign save, always pull remote.
+                    val localLooksFreshStub = prev == null && localSize <= 65536L && rf.rawSize > localSize
 
                     val shouldDownload = when {
-                        !localFile.isFile || localFile.length() == 0L -> true
+                        !localFile.isFile || localSize == 0L -> true
+                        localLooksFreshStub -> true
                         remoteChanged && !localChanged -> true
                         !remoteChanged && localChanged -> false
                         else -> {
@@ -190,6 +209,7 @@ object SteamCloudManager {
                         }
                     }
 
+                    Log.i(TAG, "pullSaves[$baseName]: localSize=$localSize remoteSize=${rf.rawSize} prev=${prev != null} shouldDownload=$shouldDownload path=${rf.fullPath}")
                     if (!shouldDownload) continue
 
                     if (!backupCreated && hasAnyLocalSaves(dir)) {
@@ -197,13 +217,13 @@ object SteamCloudManager {
                         backupCreated = true
                     }
 
-                    val bytes = downloadCloudFile(cloud, rf.filename, remoteSha)
+                    val bytes = downloadCloudFile(cloud, rf.fullPath, remoteSha)
                     if (bytes == null) {
-                        Log.w(TAG, "Skipped '${rf.filename}': download or SHA-1 verification failed")
+                        Log.w(TAG, "Skipped '${rf.fullPath}': download or SHA-1 verification failed")
                         continue
                     }
                     if (!isValidSqlite(bytes)) {
-                        Log.w(TAG, "Skipped '${rf.filename}': downloaded payload is not valid SQLite3")
+                        Log.w(TAG, "Skipped '${rf.fullPath}': downloaded payload (${bytes.size} B) is not valid SQLite3")
                         continue
                     }
 
@@ -213,13 +233,13 @@ object SteamCloudManager {
                     }
                     val actualSha = sha1Hex(bytes)
                     db.putCloudFileState(
-                        CloudFileState(baseName, rf.filename, actualSha, actualSha, rf.timestamp, System.currentTimeMillis())
+                        CloudFileState(baseName, rf.fullPath, actualSha, actualSha, rf.timestamp, System.currentTimeMillis())
                     )
                     downloaded++
                 }
 
                 val summary = if (downloaded > 0) "Pulled $downloaded save(s) from Steam Cloud"
-                else "Saves up to date"
+                else "Saves up to date (${savFiles.size} in Cloud)"
                 SteamSessionStore.updateCloudStatus(ctx, summary)
                 CloudSyncResult(true, downloaded = downloaded, conflicts = conflicts, summary = summary)
             } catch (e: Exception) {
@@ -255,21 +275,26 @@ object SteamCloudManager {
 
             try {
                 val dir = savesDir(ctx)
-                val localFiles = dir.listFiles()?.filter { it.isFile && isSaveFilename(it.name) && it.length() > 0L }
-                    ?: emptyList()
+                val localFiles = dir.listFiles()?.filter {
+                    it.isFile && isSaveFilename(it.name) && it.length() > 0L &&
+                        !it.name.equals("test00.sav", ignoreCase = true)
+                } ?: emptyList()
                 if (localFiles.isEmpty()) {
                     return@withLock CloudSyncResult(true, summary = "No local saves to upload")
                 }
 
                 val db = SteamSyncDb.get(ctx)
-                // Discover existing remote path prefix if any (e.g. "saves/steamcampaign01.sav" vs "steamcampaign01.sav")
-                val remoteByBase = try {
-                    enumerateAllFiles(cloud)
-                        .filter { isSaveFilename(it.filename) }
-                        .associateBy { File(it.filename.replace('\\', '/')).name }
+                // Discover existing remote Auto-Cloud path prefix (e.g. "%WinAppDataRoaming%Glaiel Games/Mewgenics/.../saves/")
+                val remoteList = try {
+                    listRemoteFiles(cloud).filter { isSaveFilename(it.baseName) }
                 } catch (e: Exception) {
-                    emptyMap()
+                    emptyList()
                 }
+                val remoteByBase = remoteList.associateBy { it.baseName }
+                val defaultPrefix = remoteList.firstOrNull()?.let { rf ->
+                    val idx = rf.fullPath.lastIndexOf('/')
+                    if (idx >= 0) rf.fullPath.substring(0, idx + 1) else ""
+                } ?: "saves/"
 
                 data class UploadCandidate(
                     val file: File,
@@ -292,17 +317,25 @@ object SteamCloudManager {
                     val prev = db.getCloudFileState(f.name)
                     val remoteMatch = remoteByBase[f.name]
 
-                    if (remoteMatch != null && remoteMatch.fileSha.equals(shaHex, ignoreCase = true)) {
+                    if (remoteMatch != null && remoteMatch.shaHex.equals(shaHex, ignoreCase = true)) {
                         db.putCloudFileState(
-                            CloudFileState(f.name, remoteMatch.filename, shaHex, shaHex, remoteMatch.timestamp, System.currentTimeMillis())
+                            CloudFileState(f.name, remoteMatch.fullPath, shaHex, shaHex, remoteMatch.timestamp, System.currentTimeMillis())
                         )
+                        continue
+                    }
+                    if (remoteMatch != null && prev == null && bytes.size <= 65536 && remoteMatch.rawSize > bytes.size) {
+                        Log.w(TAG, "Refusing to overwrite larger remote '${f.name}' (${remoteMatch.rawSize} B) with unsynced local stub (${bytes.size} B)")
+                        continue
+                    }
+                    if (prev == null && bytes.size <= 40960) {
+                        Log.w(TAG, "Refusing to auto-upload brand-new empty save skeleton '${f.name}' (${bytes.size} B)")
                         continue
                     }
                     if (remoteMatch == null && prev != null && prev.remoteSha1.equals(shaHex, ignoreCase = true)) {
                         continue
                     }
 
-                    val remoteName = remoteMatch?.filename ?: prev?.remotePath ?: "saves/${f.name}"
+                    val remoteName = remoteMatch?.fullPath ?: prev?.remotePath ?: "$defaultPrefix${f.name}"
                     toUpload += UploadCandidate(
                         file = f,
                         remoteName = remoteName,
@@ -404,8 +437,46 @@ object SteamCloudManager {
         }
     }
 
-    private fun enumerateAllFiles(cloud: `in`.dragonbra.javasteam.rpc.service.Cloud): List<CCloud_UserFile> {
-        val out = mutableListOf<CCloud_UserFile>()
+    /**
+     * Queries Steam Client Auto-Cloud via `Cloud.GetAppFileChangelist(syncedChangeNumber=0)`
+     * (which returns ALL Auto-Cloud and RemoteStorage files with their exact path prefixes),
+     * falling back to `Cloud.EnumerateUserFiles` if the changelist RPC fails.
+     */
+    private fun listRemoteFiles(cloud: `in`.dragonbra.javasteam.rpc.service.Cloud): List<RemoteCloudFile> {
+        val out = mutableListOf<RemoteCloudFile>()
+        try {
+            val req = CCloud_GetAppFileChangelist_Request.newBuilder()
+                .setAppid(SteamSessionStore.APP_ID)
+                .setSyncedChangeNumber(0L)
+                .build()
+            val resp = cloud.getAppFileChangelist(req).toFuture().get(20, TimeUnit.SECONDS)
+            Log.i(TAG, "GetAppFileChangelist result=${resp.result} change=${resp.body.currentChangeNumber} files=${resp.body.filesCount} prefixes=${resp.body.pathPrefixesList}")
+            if (resp.result == EResult.OK && resp.body.filesCount > 0) {
+                val prefixes = resp.body.pathPrefixesList
+                for (f in resp.body.filesList) {
+                    val persist = f.persistState.number
+                    val pIdx = f.pathPrefixIndex
+                    val prefix = if (pIdx in prefixes.indices) prefixes[pIdx] else ""
+                    val fullPath = joinCloudPath(prefix, f.fileName)
+                    val baseName = File(fullPath.replace('\\', '/')).name
+                    val shaHex = if (!f.shaFile.isEmpty) bytesToHex(f.shaFile.toByteArray()) else ""
+                    Log.i(TAG, "  changelist file='$fullPath' size=${f.rawFileSize} ts=${f.timeStamp} persist=$persist sha=${shaHex.take(10)}")
+                    if (persist != 0) continue // skip forgotten (1) / deleted (2)
+                    out += RemoteCloudFile(
+                        fullPath = fullPath,
+                        baseName = baseName,
+                        shaHex = shaHex,
+                        timestamp = f.timeStamp,
+                        rawSize = f.rawFileSize
+                    )
+                }
+                return out
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "GetAppFileChangelist failed, trying EnumerateUserFiles: ${e.message}")
+        }
+
+        // Legacy fallback: Cloud.EnumerateUserFiles
         var start = 0
         while (true) {
             val req = CCloud_EnumerateUserFiles_Request.newBuilder()
@@ -415,14 +486,53 @@ object SteamCloudManager {
                 .setStartIndex(start)
                 .build()
             val resp = cloud.enumerateUserFiles(req).toFuture().get(20, TimeUnit.SECONDS)
+            Log.i(TAG, "EnumerateUserFiles(start=$start) result=${resp.result} count=${resp.body.filesCount} total=${resp.body.totalFiles}")
             if (resp.result != EResult.OK) break
             val list = resp.body.filesList
             if (list.isEmpty()) break
-            out.addAll(list)
+            for (rf in list) {
+                val baseName = File(rf.filename.replace('\\', '/')).name
+                out += RemoteCloudFile(
+                    fullPath = rf.filename,
+                    baseName = baseName,
+                    shaHex = rf.fileSha.lowercase(Locale.ROOT),
+                    timestamp = rf.timestamp,
+                    rawSize = rf.fileSize
+                )
+            }
             start += list.size
             if (start >= resp.body.totalFiles) break
         }
         return out
+    }
+
+    private fun joinCloudPath(prefix: String, fileName: String): String {
+        if (prefix.isEmpty()) return fileName
+        val cleanName = fileName.trimStart('/', '\\')
+        return if (prefix.endsWith("/") || prefix.endsWith("\\") || prefix.endsWith("%")) {
+            "$prefix$cleanName"
+        } else {
+            "$prefix/$cleanName"
+        }
+    }
+
+    private fun getEncryptionKey(cloud: `in`.dragonbra.javasteam.rpc.service.Cloud): ByteArray? {
+        cachedEncryptionKey?.let { return it }
+        return try {
+            val resp = cloud.getClientEncryptionKey(CCloud_GetClientEncryptionKey_Request.getDefaultInstance())
+                .toFuture().get(15, TimeUnit.SECONDS)
+            if (resp.result == EResult.OK && !resp.body.key.isEmpty) {
+                val key = resp.body.key.toByteArray()
+                cachedEncryptionKey = key
+                key
+            } else {
+                Log.w(TAG, "GetClientEncryptionKey failed: ${resp.result}")
+                null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "GetClientEncryptionKey exception: ${e.message}")
+            null
+        }
     }
 
     private fun downloadCloudFile(
@@ -433,6 +543,7 @@ object SteamCloudManager {
         val req = CCloud_ClientFileDownload_Request.newBuilder()
             .setAppid(SteamSessionStore.APP_ID)
             .setFilename(remoteFilename)
+            .setRealm(1)
             .build()
         val resp = cloud.clientFileDownload(req).toFuture().get(20, TimeUnit.SECONDS)
         if (resp.result != EResult.OK) {
@@ -440,11 +551,8 @@ object SteamCloudManager {
             return null
         }
         val b = resp.body
+        Log.i(TAG, "ClientFileDownload($remoteFilename): host=${b.urlHost} enc=${b.encrypted} fileSize=${b.fileSize} rawSize=${b.rawFileSize} del=${b.isExplicitDelete}")
         if (b.isExplicitDelete || b.urlHost.isNullOrEmpty()) return null
-        if (b.encrypted) {
-            Log.w(TAG, "Cloud file '$remoteFilename' is encrypted; skipping")
-            return null
-        }
 
         val scheme = if (b.useHttps) "https" else "http"
         val path = if (b.urlPath.startsWith("/")) b.urlPath else "/${b.urlPath}"
@@ -467,10 +575,26 @@ object SteamCloudManager {
             conn.disconnect()
         }
 
-        val payload = if (isGzip(rawBytes) && (b.rawFileSize != b.fileSize || !isValidSqlite(rawBytes))) {
-            GZIPInputStream(ByteArrayInputStream(rawBytes)).use { it.readBytes() }
+        val decrypted = if (b.encrypted) {
+            val key = getEncryptionKey(cloud)
+            if (key == null) {
+                Log.w(TAG, "Cloud file '$remoteFilename' is encrypted and encryption key unavailable")
+                return null
+            }
+            try {
+                CryptoHelper.symmetricDecrypt(rawBytes, key)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to decrypt '$remoteFilename': ${e.message}")
+                return null
+            }
         } else {
             rawBytes
+        }
+
+        val payload = if (isGzip(decrypted) && (b.rawFileSize != b.fileSize || !isValidSqlite(decrypted))) {
+            GZIPInputStream(ByteArrayInputStream(decrypted)).use { it.readBytes() }
+        } else {
+            decrypted
         }
 
         val expected = if (!b.shaFile.isEmpty) bytesToHex(b.shaFile.toByteArray()) else expectedShaHex

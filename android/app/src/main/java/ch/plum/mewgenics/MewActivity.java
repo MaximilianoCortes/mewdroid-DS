@@ -94,8 +94,8 @@ public class MewActivity extends SDLActivity {
                 ? getIntent().getIntExtra(Launcher.PREF_RENDER_MODE, 1)
                 : Launcher.getRenderMode(prefs);
         boolean showPill = getIntent() != null && getIntent().hasExtra(Launcher.PREF_TOUCH_PILL)
-                ? getIntent().getBooleanExtra(Launcher.PREF_TOUCH_PILL, true)
-                : prefs.getBoolean(Launcher.PREF_TOUCH_PILL, true);
+                ? getIntent().getBooleanExtra(Launcher.PREF_TOUCH_PILL, false)
+                : prefs.getBoolean(Launcher.PREF_TOUCH_PILL, false);
         thorControlsEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_THOR_CONTROLS)
                 ? getIntent().getBooleanExtra(Launcher.PREF_THOR_CONTROLS, true)
                 : prefs.getBoolean(Launcher.PREF_THOR_CONTROLS, true);
