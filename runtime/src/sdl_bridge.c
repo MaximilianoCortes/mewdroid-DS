@@ -255,8 +255,17 @@ static void SDL_SetWindowFullscreen_(CPU *c)
 
 /* ------------------------------------------------------------------ display modes */
 /* The game derives its fixed update rate from the display refresh rate. Xvfb reports 0 Hz
- * (update rate 0 -> no game updates at all) and phones run at 90/120 Hz (twice the CPU for the
- * lifted game logic), so the guest always sees 60 Hz. */
+ * (update rate 0 -> no game updates at all). In dual-screen mode on AYN Thor (60 Hz bottom +
+ * 120 Hz top) we lock to 60 Hz for judder-free sync; in single-screen mode we allow up to 120 Hz
+ * when requested via w64_set_display_hz() or W64_REFRESH_HZ. */
+static volatile int g_display_hz = 60;
+void w64_set_display_hz(int hz)
+{
+    if (hz < 30) hz = 30;
+    if (hz > 120) hz = 120;
+    __atomic_store_n(&g_display_hz, hz, __ATOMIC_RELEASE);
+    w64_log("[sdl] target display refresh set to %d Hz", hz);
+}
 static __thread SDL_DisplayMode t_mode[2];
 static const SDL_DisplayMode *fix_mode(const SDL_DisplayMode *m, int k)
 {
@@ -268,11 +277,22 @@ static const SDL_DisplayMode *fix_mode(const SDL_DisplayMode *m, int k)
     if (rw < 0) { const char *rs = getenv("W64_RENDER_SIZE"); rw = 0; if (rs && sscanf(rs, "%dx%d", &rw, &rh) != 2) rw = 0;
                   if (rw) w64_log("[sdl] render size %dx%d (display %dx%d)", rw, rh, m->w, m->h); }
     if (rw > 0) { t_mode[k].w = rw; t_mode[k].h = rh; t_mode[k].pixel_density = 1.0f; }
-    if (t_mode[k].refresh_rate != 60.0f) {
+    static int env_checked = 0;
+    if (!env_checked) {
+        env_checked = 1;
+        const char *rhz = getenv("W64_REFRESH_HZ");
+        if (rhz && atoi(rhz) >= 30) w64_set_display_hz(atoi(rhz));
+    }
+    int target_hz = __atomic_load_n(&g_display_hz, __ATOMIC_ACQUIRE);
+    float host_hz = m->refresh_rate > 1.0f ? m->refresh_rate : 60.0f;
+    float eff_hz = (float)target_hz;
+    if (eff_hz > host_hz + 1.0f) eff_hz = host_hz;
+    if (eff_hz < 30.0f) eff_hz = 60.0f;
+    if (t_mode[k].refresh_rate != eff_hz) {
         static int once;
-        if (!once++) w64_log("[sdl] display refresh %.2f Hz reported to the game as 60 Hz", m->refresh_rate);
-        t_mode[k].refresh_rate = 60.0f;
-        t_mode[k].refresh_rate_numerator = 60;
+        if (!once++) w64_log("[sdl] display refresh %.2f Hz reported to the game as %.0f Hz", m->refresh_rate, eff_hz);
+        t_mode[k].refresh_rate = eff_hz;
+        t_mode[k].refresh_rate_numerator = (int)(eff_hz + 0.5f);
         t_mode[k].refresh_rate_denominator = 1;
     }
     return &t_mode[k];
@@ -309,6 +329,28 @@ void w64_set_mouse_mode(int mode) { __atomic_store_n(&g_mouse_mode, mode, __ATOM
 int  w64_get_mouse_mode(void)     { return __atomic_load_n(&g_mouse_mode, __ATOMIC_ACQUIRE); }
 void w64_set_middle_hold(int on)  { __atomic_store_n(&g_mid_want, on ? 1 : 0, __ATOMIC_RELEASE); }
 int  w64_get_middle_hold(void)    { return __atomic_load_n(&g_mid_want, __ATOMIC_ACQUIRE); }
+
+/* Thread-safe synthetic trackpad/zoom injection ring (UI thread -> game SDL_PollEvent thread). */
+#define TP_RING_CAP 64
+enum { TP_REL = 1, TP_CLICK = 2, TP_WHEEL = 3 };
+typedef struct { int kind; int btn; float x, y; } tp_ev_t;
+static tp_ev_t g_tp_ring[TP_RING_CAP];
+static volatile uint32_t g_tp_head, g_tp_tail;
+
+static void tp_push(int kind, int btn, float x, float y)
+{
+    uint32_t h = __atomic_load_n(&g_tp_head, __ATOMIC_RELAXED);
+    uint32_t t = __atomic_load_n(&g_tp_tail, __ATOMIC_ACQUIRE);
+    if (h - t >= TP_RING_CAP) return;
+    g_tp_ring[h % TP_RING_CAP].kind = kind;
+    g_tp_ring[h % TP_RING_CAP].btn = btn;
+    g_tp_ring[h % TP_RING_CAP].x = x;
+    g_tp_ring[h % TP_RING_CAP].y = y;
+    __atomic_store_n(&g_tp_head, h + 1, __ATOMIC_RELEASE);
+}
+void w64_inject_mouse_rel(float dx, float dy)  { tp_push(TP_REL, 0, dx, dy); }
+void w64_inject_mouse_click(int btn)           { tp_push(TP_CLICK, btn, 0.f, 0.f); }
+void w64_inject_mouse_wheel(float dy)          { tp_push(TP_WHEEL, 0, 0.f, dy); }
 static void q_push_at(const SDL_Event *e, uint64_t at)
 {
     if (g_qn >= 16) return;
@@ -492,6 +534,52 @@ static void SDL_PollEvent_(CPU *c)
 #endif
     }
     bool r = false;
+    /* Drain synthetic trackpad/zoom events (bottom-screen trackpad & combat auto-zoom) */
+    {
+        uint32_t t = __atomic_load_n(&g_tp_tail, __ATOMIC_RELAXED);
+        uint32_t h = __atomic_load_n(&g_tp_head, __ATOMIC_ACQUIRE);
+        while (t != h && g_qn < 14) {
+            tp_ev_t ev = g_tp_ring[t % TP_RING_CAP];
+            __atomic_store_n(&g_tp_tail, ++t, __ATOMIC_RELEASE);
+            int ww = 1280, wh = 720;
+            if (w64_sdl_ventana) SDL_GetWindowSize(w64_sdl_ventana, &ww, &wh);
+            if (!g_mtrack) { g_mx = (float)ww * 0.5f; g_my = (float)wh * 0.5f; g_mtrack = 1; }
+            uint32_t wid = w64_sdl_ventana ? SDL_GetWindowID(w64_sdl_ventana) : g_last_win_id;
+            uint64_t now_ns = SDL_GetTicksNS();
+            if (ev.kind == TP_REL) {
+                float nx = g_mx + ev.x, ny = g_my + ev.y;
+                if (nx < 0.f) nx = 0.f; else if (nx > (float)ww - 1.f) nx = (float)ww - 1.f;
+                if (ny < 0.f) ny = 0.f; else if (ny > (float)wh - 1.f) ny = (float)wh - 1.f;
+                SDL_Event m; memset(&m, 0, sizeof m);
+                m.type = SDL_EVENT_MOUSE_MOTION;
+                m.motion.timestamp = now_ns;
+                m.motion.windowID = wid;
+                m.motion.which = 1;
+                m.motion.state = g_mbtn;
+                m.motion.x = nx; m.motion.y = ny;
+                m.motion.xrel = nx - g_mx; m.motion.yrel = ny - g_my;
+                g_mx = nx; g_my = ny;
+                q_push(&m);
+            } else if (ev.kind == TP_CLICK) {
+                uint8_t b = (ev.btn == 3) ? SDL_BUTTON_RIGHT : (ev.btn == 2) ? SDL_BUTTON_MIDDLE : SDL_BUTTON_LEFT;
+                SDL_Event d, u; memset(&d, 0, sizeof d); memset(&u, 0, sizeof u);
+                d.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                d.button.timestamp = now_ns; d.button.windowID = wid; d.button.which = 1;
+                d.button.button = b; d.button.down = true; d.button.clicks = 1;
+                d.button.x = g_mx; d.button.y = g_my;
+                u = d; u.type = SDL_EVENT_MOUSE_BUTTON_UP; u.button.down = false;
+                q_push_at(&d, now_ns);
+                q_push_at(&u, now_ns + 45000000ull);
+            } else if (ev.kind == TP_WHEEL) {
+                SDL_Event w; memset(&w, 0, sizeof w);
+                w.type = SDL_EVENT_MOUSE_WHEEL;
+                w.wheel.timestamp = now_ns; w.wheel.windowID = wid; w.wheel.which = 1;
+                w.wheel.y = ev.y; w.wheel.integer_y = (int32_t)(ev.y > 0 ? 1 : -1);
+                w.wheel.mouse_x = g_mx; w.wheel.mouse_y = g_my;
+                q_push(&w);
+            }
+        }
+    }
     /* Synchronize middle-mouse hold (tactical view) from Android M button or 3-finger gesture */
     if (g_touch) {
         int want = __atomic_load_n(&g_mid_want, __ATOMIC_ACQUIRE);

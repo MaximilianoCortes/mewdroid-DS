@@ -31,6 +31,10 @@ public class MewActivity extends SDLActivity {
     static native int nativeGetMouseMode();
     static native void nativeSetMiddleHold(boolean on);
     static native boolean nativeGetMiddleHold();
+    static native void nativeSetDisplayRefresh(int hz);
+    static native void nativeInjectMouseRel(float dx, float dy);
+    static native void nativeInjectMouseClick(int btn);
+    static native void nativeInjectMouseWheel(float dy);
     private static native int nativeFrames();
     private static native void nativeDiag(String line);
 
@@ -40,6 +44,10 @@ public class MewActivity extends SDLActivity {
     private boolean folded;
     private MewPanel panel;
     private boolean resumed;
+    private boolean thorControlsEnabled = true;
+    private boolean cleanTopHudEnabled = false;
+    private boolean cleanHudApplied = false;
+    private boolean combatZoomed = false;
     /** La segunda pantalla puede aparecer o irse con el juego abierto (funda, cable, plegado). */
     private final android.hardware.display.DisplayManager.DisplayListener displayListener =
             new android.hardware.display.DisplayManager.DisplayListener() {
@@ -87,8 +95,15 @@ public class MewActivity extends SDLActivity {
         boolean showPill = getIntent() != null && getIntent().hasExtra(Launcher.PREF_TOUCH_PILL)
                 ? getIntent().getBooleanExtra(Launcher.PREF_TOUCH_PILL, true)
                 : prefs.getBoolean(Launcher.PREF_TOUCH_PILL, true);
+        thorControlsEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_THOR_CONTROLS)
+                ? getIntent().getBooleanExtra(Launcher.PREF_THOR_CONTROLS, true)
+                : prefs.getBoolean(Launcher.PREF_THOR_CONTROLS, true);
+        cleanTopHudEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_CLEAN_TOP_HUD)
+                ? getIntent().getBooleanExtra(Launcher.PREF_CLEAN_TOP_HUD, false)
+                : prefs.getBoolean(Launcher.PREF_CLEAN_TOP_HUD, false);
         keepBarsHidden();
         applyRenderScale(renderMode);
+        syncDisplayRefreshRate(MewPanel.displayFor(this) != null);
         if (showPill) {
             installMousePill(prefs);
         }
@@ -380,21 +395,115 @@ public class MewActivity extends SDLActivity {
         if (panel != null && panel.isShowing()) return;
         try {
             android.view.Display d = MewPanel.displayFor(this);
-            if (d == null) return;
+            if (d == null) { syncDisplayRefreshRate(false); return; }
             panel = new MewPanel(this, d);
             panel.show();
             PanelBack.open(this, d);
+            syncDisplayRefreshRate(true);
         } catch (Throwable t) {
             Log.w("Mewgenics", "panel: " + t);
             panel = null;
+            syncDisplayRefreshRate(false);
         }
     }
 
     private void hidePanel() {
+        applyCleanTopHud(false);
         if (panel == null) return;
         try { panel.dismiss(); } catch (Throwable ignored) { }
         panel = null;
+        syncDisplayRefreshRate(false);
     }
+
+    /**
+     * AYN Thor display sync: lock top AMOLED display to 60 Hz whenever the 60 Hz bottom panel is
+     * active (prevents dual-screen compositor judder); unlock up to 120 Hz in single-screen mode.
+     */
+    private void syncDisplayRefreshRate(boolean dualScreenActive) {
+        int desiredCap = 60;
+        try {
+            String capStr = GameSettings.get(Launcher.userDir(this), GameSettings.FRAME_CAP);
+            if (capStr != null) desiredCap = Integer.parseInt(capStr.trim());
+        } catch (Exception ignored) { }
+        int targetHz = dualScreenActive ? Math.min(desiredCap, 60) : desiredCap;
+        if (targetHz < 30) targetHz = 30;
+        if (targetHz > 120) targetHz = 120;
+        try {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredRefreshRate = (float) targetHz;
+            getWindow().setAttributes(lp);
+            if (android.os.Build.VERSION.SDK_INT >= 30 && mSurface != null && mSurface.getHolder() != null) {
+                android.view.Surface surf = mSurface.getHolder().getSurface();
+                if (surf != null && surf.isValid()) {
+                    surf.setFrameRate((float) targetHz, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                }
+            }
+            nativeSetDisplayRefresh(targetHz);
+            Log.i("Mewgenics", "display sync: " + targetHz + " Hz (dual=" + dualScreenActive + ", cap=" + desiredCap + ")");
+        } catch (Throwable t) {
+            Log.w("Mewgenics", "syncDisplayRefreshRate: " + t);
+        }
+    }
+
+    /** Physical AYN Thor shortcuts: L1/R1 cycle bottom-panel cards, L2/R2 cycle panel tabs. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (thorControlsEnabled && panel != null && panel.isShowing()) {
+            int kc = event.getKeyCode();
+            if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1
+                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_R1
+                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_L2
+                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_R2) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1) panel.cycleCard(-1);
+                    else if (kc == android.view.KeyEvent.KEYCODE_BUTTON_R1) panel.cycleCard(1);
+                    else if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L2) panel.cycleTab(-1);
+                    else panel.cycleTab(1);
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * Optional experimental "Clean Top Screen + Combat Auto-Zoom" (OFF by default).
+     * Active ONLY during combat while the second screen is visible and pause is closed:
+     * crops the redundant bottom ability bar via top-anchored HWC framing (preserving exact touch
+     * mapping) and sends +2 native engine zoom ticks once per combat.
+     */
+    void onPanelCombatState(boolean inCombat) {
+        boolean want = cleanTopHudEnabled && panel != null && panel.isShowing() && inCombat;
+        if (want && !combatZoomed) {
+            combatZoomed = true;
+            safeInjectMouseWheel(1.0f);
+            ui.postDelayed(() -> safeInjectMouseWheel(1.0f), 110);
+        } else if (!inCombat) {
+            combatZoomed = false;
+        }
+        applyCleanTopHud(want);
+    }
+
+    private void applyCleanTopHud(boolean active) {
+        if (mSurface == null || active == cleanHudApplied) return;
+        cleanHudApplied = active;
+        mSurface.setPivotX(mSurface.getWidth() * 0.5f);
+        mSurface.setPivotY(0f);
+        float s = active ? 1.15f : 1.0f;
+        mSurface.animate().scaleX(s).scaleY(s).setDuration(180).start();
+    }
+
+    boolean panelToggleCleanHud() {
+        cleanTopHudEnabled = !cleanTopHudEnabled;
+        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(Launcher.PREF_CLEAN_TOP_HUD, cleanTopHudEnabled).apply();
+        if (!cleanTopHudEnabled) applyCleanTopHud(false);
+        return cleanTopHudEnabled;
+    }
+
+    boolean panelIsCleanHud() { return cleanTopHudEnabled; }
+    void safeInjectMouseRel(float dx, float dy) { try { nativeInjectMouseRel(dx, dy); } catch (Throwable ignored) { } }
+    void safeInjectMouseClick(int btn)          { try { nativeInjectMouseClick(btn); } catch (Throwable ignored) { } }
+    void safeInjectMouseWheel(float dy)         { try { nativeInjectMouseWheel(dy); } catch (Throwable ignored) { } }
 
     @Override protected void onStop() {
         super.onStop();

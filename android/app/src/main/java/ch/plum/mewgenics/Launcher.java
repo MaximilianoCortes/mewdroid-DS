@@ -56,6 +56,8 @@ public class Launcher extends Activity {
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
     static final String PREF_SKIP_MENU = "skip_menu";        // the icon opens the game straight away
     static final String PREF_PERF = "performance_report";    // CPU / GPU / memory measurements in runtime.log
+    static final String PREF_THOR_CONTROLS = "thor_controls";// physical L1/R1/L2/R2 shortcuts for bottom panel
+    static final String PREF_CLEAN_TOP_HUD = "clean_top_hud";// experimental (OFF by default): crop redundant HUD + zoom in combat
     /** Long-press shortcut "Options" (publishOptionsShortcut): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
@@ -324,7 +326,7 @@ public class Launcher extends Activity {
 
     private View fpsPicker() {
         LinearLayout seg = new LinearLayout(this);
-        final int[] caps = { 30, 60 };
+        final int[] caps = { 30, 60, 120 };
         final TextView[] b = new TextView[caps.length];
         Runnable paint = () -> {
             String now = frameCap();
@@ -411,6 +413,8 @@ public class Launcher extends Activity {
 
         p.addView(heading(R.string.hdr_touch));
         p.addView(toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, true), true, PREF_TOUCH_PILL));
+        p.addView(toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS));
+        p.addView(toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD));
 
         p.addView(heading(R.string.hdr_saves));
         saveStatus = note("");
@@ -854,6 +858,8 @@ public class Launcher extends Activity {
         Intent i = new Intent(this, MewActivity.class);
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
+        i.putExtra(PREF_THOR_CONTROLS, prefs.getBoolean(PREF_THOR_CONTROLS, true));
+        i.putExtra(PREF_CLEAN_TOP_HUD, prefs.getBoolean(PREF_CLEAN_TOP_HUD, false));
         gameLaunched = true;
         startActivity(i);
     }

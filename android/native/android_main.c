@@ -22,9 +22,31 @@ void w64_set_mouse_mode(int mode);
 int  w64_get_mouse_mode(void);
 void w64_set_middle_hold(int on);
 int  w64_get_middle_hold(void);
+void w64_set_display_hz(int hz);
+void w64_hint_set_target_fps(int fps);
+void w64_inject_mouse_rel(float dx, float dy);
+void w64_inject_mouse_click(int btn);
+void w64_inject_mouse_wheel(float dy);
 
-JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMouseMode(JNIEnv *e, jclass c, jint m) { (void)e; (void)c; w64_set_mouse_mode((int)m); }
+static volatile uint64_t g_panel_epoch = 1;
+static inline void panel_bump(void) { __atomic_fetch_add(&g_panel_epoch, 1, __ATOMIC_RELEASE); }
+
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMouseMode(JNIEnv *e, jclass c, jint m) { (void)e; (void)c; w64_set_mouse_mode((int)m); panel_bump(); }
 JNIEXPORT jint JNICALL Java_ch_plum_mewgenics_MewActivity_nativeGetMouseMode(JNIEnv *e, jclass c)         { (void)e; (void)c; return (jint)w64_get_mouse_mode(); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetDisplayRefresh(JNIEnv *e, jclass c, jint hz)
+{
+    (void)e; (void)c;
+    w64_set_display_hz((int)hz);
+    w64_hint_set_target_fps((int)hz);
+}
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseRel(JNIEnv *e, jclass c, jfloat dx, jfloat dy) { (void)e; (void)c; w64_inject_mouse_rel((float)dx, (float)dy); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseClick(JNIEnv *e, jclass c, jint btn)           { (void)e; (void)c; w64_inject_mouse_click((int)btn); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseWheel(JNIEnv *e, jclass c, jfloat dy)          { (void)e; (void)c; w64_inject_mouse_wheel((float)dy); }
+JNIEXPORT jlong JNICALL Java_ch_plum_mewgenics_MewPanel_nativePanelEpoch(JNIEnv *e, jclass c)
+{
+    (void)e; (void)c;
+    return (jlong)__atomic_load_n(&g_panel_epoch, __ATOMIC_ACQUIRE);
+}
 extern int w64_game_running(void);
 JNIEXPORT jint JNICALL Java_ch_plum_mewgenics_MewActivity_nativeFrames(JNIEnv *e, jclass c) { (void)e; (void)c; return w64_game_running(); }
 /* "Performance report": a line from the Java side (temperature state, free memory) into runtime.log */
@@ -78,6 +100,7 @@ void mew_log_hook(const void *msg)
     g_panel_len += size;
     g_panel_buf[g_panel_len++] = '\n';
     pthread_mutex_unlock(&g_panel_mx);
+    panel_bump();
 }
 
 /* ---- Investigación para el panel v4: volcado de la ficha de quien empieza turno ------------------
@@ -529,6 +552,7 @@ void mew_turn_hook(uint64_t unit)
     g_cur_unit = unit & 0x00FFFFFFFFFFFFFFull;
     asa_pon(&g_uni, g_cur_unit);
     g_turns++;
+    panel_bump();
     w64_log("[turno] %d a %lld ms", g_turns, (long long)vol_now_ms());   /* cuánto dura cada turno, en los informes */
     if (g_vol_on < 0) {
         char v[PROP_VALUE_MAX] = "";
@@ -650,6 +674,7 @@ void mew_box_done(uint64_t dest, uint64_t cat, int ok)
 {
     (void)cat;
     g_caja_res = ok ? 1 : 2;
+    panel_bump();
     if (g_caja_op == 2)
         w64_log("[caja] gato %lld: %s (%s)", (long long)g_caja_res_id, ok ? "fuera de la caja" : "no ha salido", rtti(dest & 0x00FFFFFFFFFFFFFFull));
     else
@@ -688,6 +713,7 @@ void mew_event_hook(uint64_t ev)
 {
     g_ev_obj = ev & 0x00FFFFFFFFFFFFFFull; g_ev_n++;
     asa_pon(&g_evento, g_ev_obj);
+    panel_bump();
     w64_log("[evento] empieza (%s)", rtti(g_ev_obj));
 }
 static int ev_nombre(char *out, int max)
@@ -805,6 +831,7 @@ void mew_frame_hook(CPU *c)
         memcpy(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n); memcpy(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns);
         memcpy(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1]); g_nfu[0] = g_nfu[1];
         g_ngr = n; g_nsr = ns; g_dia = dia; g_gr_ver++;
+        panel_bump();
         w64_log("[panel] números del juego: %d gatos, %d habitaciones, día %d, %d fuera de casa", n, ns, dia, g_nfu[0]);
     }
     pthread_mutex_unlock(&g_gr_mx);
@@ -854,9 +881,21 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativePartida(JNIEnv *
 
 /* pantalla de título: cuántas veces se ha abierto. Pausa: sube en cada fotograma con el menú de pausa abierto. */
 static volatile uint64_t g_titulo_n, g_pausa_tick;
-void mew_salir_hook(void) { g_saliendo = 1; g_titulo_n++; g_ev_obj = 0; w64_log("[título] saliendo al menú"); }
-void mew_titulo_hook(void) { g_saliendo = 0; g_titulo_n++; g_ev_obj = 0; w64_log("[título] abierto (%llu)", (unsigned long long)g_titulo_n); }
+void mew_salir_hook(void) { g_saliendo = 1; g_titulo_n++; g_ev_obj = 0; panel_bump(); w64_log("[título] saliendo al menú"); }
+void mew_titulo_hook(void) { g_saliendo = 0; g_titulo_n++; g_ev_obj = 0; panel_bump(); w64_log("[título] abierto (%llu)", (unsigned long long)g_titulo_n); }
 void mew_pausa_hook(void) { g_pausa_tick++; }
+
+JNIEXPORT jboolean JNICALL Java_ch_plum_mewgenics_MewPanel_nativeInCombat(JNIEnv *e, jclass c)
+{
+    (void)e; (void)c;
+    if (!mew_syms.panel_mem_ok || g_saliendo) return JNI_FALSE;
+    static uint64_t last_pausa;
+    uint64_t cur_pausa = g_pausa_tick;
+    int paused = (cur_pausa != last_pausa);
+    last_pausa = cur_pausa;
+    if (paused) return JNI_FALSE;
+    return asa_viva(&g_nivel) ? JNI_TRUE : JNI_FALSE;
+}
 
 /* {"casa":bool,"menu":veces que se ha abierto el título,"res":N,"id":ID,"caja":[ids de los gatos que hay en la caja] | null si no hay caja a la vista} */
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEnv *e, jclass c)

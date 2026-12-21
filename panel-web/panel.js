@@ -15,7 +15,7 @@ addEventListener("resize", ajustar); ajustar();
 
 // Puente con Java (en un navegador normal, para probar, solo apunta lo que haría).
 const MEW = window.Mew || { tecla: k => console.log("tecla", k), vibrar: () => {}, examinar: () => false, tactica: () => false };
-const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "45", letra: "normal", lado: "der" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
+const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "45", letra: "normal", lado: "der", amoled: "si" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
 const vibrar = ms => { if (AJ.vib !== "no") try { MEW.vibrar(Array.isArray(ms) ? ms[0] : ms); } catch (e) { } };
 const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
 
@@ -1307,6 +1307,7 @@ setInterval(() => { panel.style.setProperty("--dx", `${Math.round(Math.random() 
 // ----- botones de abajo y ajustes -----
 function aplicarAjustes() {
   animar = AJ.anima !== "no"; panel.classList.toggle("grande", AJ.letra === "grande"); panel.classList.toggle("izq", AJ.lado === "izq");
+  panel.classList.toggle("amoled", AJ.amoled !== "no");
   document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", AJ[g.dataset.k] === b.dataset.v)));
 }
 // títulos largos (nombre de evento o de zona): bajar la letra hasta que quepan, sin cortar con «…»
@@ -1357,5 +1358,118 @@ if (IDIOMA !== "es") {
 
 // arranque: hasta que llegue el primer turno, el panel descansa
 aplicarAjustes(); despertar(); fuera();
+
+// ----- Phase 4: AYN Thor physical controls (L1/R1 cards, L2/R2 tabs), Trackpad & Steam HUD -----
+{
+  const DS_MODES = ["main", "trackpad", "steam"];
+  let dsModeIdx = 0;
+  let cardIdx = -1;
+
+  const setDsMode = idx => {
+    dsModeIdx = ((idx % DS_MODES.length) + DS_MODES.length) % DS_MODES.length;
+    const mode = DS_MODES[dsModeIdx];
+    panel.classList.toggle("ds-trackpad", mode === "trackpad");
+    panel.classList.toggle("ds-steam", mode === "steam");
+    $("#uTrackpad")?.classList.toggle("on", mode === "trackpad");
+    $("#uSteam")?.classList.toggle("on", mode === "steam");
+    if (mode === "steam") renderSteamHud();
+    if (mode === "trackpad") syncCleanHudBtn();
+    despertar();
+  };
+
+  const syncCleanHudBtn = () => {
+    const b = $("#tpCleanHud");
+    if (!b) return;
+    let on = false;
+    try { on = !!(MEW.cleanHudState && MEW.cleanHudState()); } catch (e) {}
+    b.classList.toggle("on", on);
+    b.textContent = on ? "HUD limpio: ON" : "HUD limpio: OFF";
+  };
+
+  const renderSteamHud = () => {
+    let data = { loggedIn: false, unlocked: 0, total: 0, items: [] };
+    try { if (MEW.steamHud) data = JSON.parse(MEW.steamHud()); } catch (e) {}
+    const title = $("#shTitle"), badge = $("#shBadge"), stats = $("#shStats"), list = $("#shList");
+    if (title) title.textContent = data.loggedIn ? `Steam · ${data.persona || data.steamId}` : "Steam & Cloud";
+    if (badge) badge.textContent = data.loggedIn ? (data.cloud || "Conectado") : "Modo offline";
+    if (stats) {
+      stats.innerHTML = `<span>Logros: <b>${data.unlocked || 0}</b> / ${data.total || 0}</span>`
+        + (data.beta ? `<span class="beta-pill">BETA · Cloud push bloqueado</span>` : "");
+    }
+    if (list) {
+      const items = data.items || [];
+      if (!items.length) {
+        list.innerHTML = `<div class="sh-item"><b>Sin logros en caché todavía</b><small>Inicia sesión en Steam desde el lanzador para sincronizar logros y Cloud.</small></div>`;
+      } else {
+        list.innerHTML = items.map(a => {
+          const dt = a.t ? new Date(a.t * 1000).toLocaleDateString() : "";
+          return `<div class="sh-item"><b>${String(a.n || a.id).replace(/</g, "&lt;")}</b><small>${a.id}${dt ? " · " + dt : ""}</small></div>`;
+        }).join("");
+      }
+    }
+  };
+
+  mew.cycleTab = dir => { vibrar(8); setDsMode(dsModeIdx + (dir < 0 ? -1 : 1)); };
+  mew.cycleCard = dir => {
+    if (dsModeIdx !== 0) setDsMode(0);
+    const btns = [...document.querySelectorAll("#mano button:not(.gastado)")];
+    if (!btns.length) return;
+    btns.forEach(b => b.classList.remove("thor-focus"));
+    cardIdx = ((cardIdx + (dir < 0 ? -1 : 1)) % btns.length + btns.length) % btns.length;
+    const target = btns[cardIdx];
+    target.classList.add("thor-focus");
+    target.click();
+    vibrar(10);
+    despertar();
+  };
+
+  $("#uTrackpad")?.addEventListener("click", () => { vibrar(10); setDsMode(dsModeIdx === 1 ? 0 : 1); });
+  $("#uSteam")?.addEventListener("click", () => { vibrar(10); setDsMode(dsModeIdx === 2 ? 0 : 2); });
+  $("#tpClose")?.addEventListener("click", () => { vibrar(8); setDsMode(0); });
+  $("#shClose")?.addEventListener("click", () => { vibrar(8); setDsMode(0); });
+  $("#tpLeft")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadClick(1); } catch (e) {} });
+  $("#tpRight")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadClick(3); } catch (e) {} });
+  $("#tpZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
+  $("#tpZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
+  $("#tpCleanHud")?.addEventListener("click", () => { vibrar(12); try { if (MEW.cleanHudToggle) MEW.cleanHudToggle(); } catch (e) {} syncCleanHudBtn(); });
+
+  const pad = $("#tpPad");
+  if (pad) {
+    const pts = new Map();
+    let downAt = 0, moved = false, maxFingers = 0, wheelAccum = 0;
+    pad.addEventListener("pointerdown", e => {
+      pad.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) { downAt = Date.now(); moved = false; maxFingers = 1; wheelAccum = 0; }
+      else if (pts.size > maxFingers) maxFingers = pts.size;
+      despertar();
+    });
+    pad.addEventListener("pointermove", e => {
+      const prev = pts.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      if (pts.size >= 2) {
+        wheelAccum += dy;
+        if (Math.abs(wheelAccum) >= 28) {
+          try { MEW.trackpadWheel(wheelAccum < 0 ? 1.0 : -1.0); } catch (err) {}
+          wheelAccum = 0;
+        }
+      } else {
+        try { MEW.trackpadMove(dx * 1.45, dy * 1.45); } catch (err) {}
+      }
+    });
+    const endPtr = e => {
+      pts.delete(e.pointerId);
+      if (pts.size === 0 && !moved && Date.now() - downAt < 260) {
+        try { MEW.trackpadClick(maxFingers >= 2 ? 3 : 1); } catch (err) {}
+        vibrar(8);
+      }
+    };
+    pad.addEventListener("pointerup", endPtr);
+    pad.addEventListener("pointercancel", endPtr);
+  }
+}
 // la letra cirílica es otro archivo y el navegador no la pide hasta que hace falta: se pide ya, o se mediría con otra
 Promise.all([document.fonts.ready, document.fonts.load("20px TikaFont", IDIOMA === "ru" ? "aЖ" : "a")]).then(() => { ajustarFijos(); if (vivo) pintar(); });

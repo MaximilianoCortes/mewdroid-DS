@@ -46,7 +46,7 @@
     <string name="steam_depot_beta_pwd_prompt">This Steam beta branch requires a beta access password.</string>
     <string name="row_language">Language</string>
     <string name="row_fps">Frames per second</string>
-    <string name="row_fps_help">30 is recommended: steady, cooler and easier on the battery.</string>
+    <string name="row_fps_help">60 Hz when second screen is active (judder-free sync); 120 Hz unlocked in single-screen mode.</string>
     <string name="fps_value">%1$d frames per second</string>
     <string name="row_panel">Second screen</string>
     <string name="row_panel_help">Cards, turn order and your cats on the other display.</string>
@@ -72,6 +72,10 @@
     <string name="res_full">Full screen</string>
     <string name="res_full_help">Every pixel of the display. Needs the most GPU power.</string>
     <string name="touch_pill_label">Mouse buttons on screen</string>
+    <string name="thor_controls_label">Controller panel shortcuts (L1/R1/L2/R2)</string>
+    <string name="thor_controls_help">When the second screen is active: L1/R1 cycle combat cards, L2/R2 switch bottom panel views (Combat, Trackpad, Steam HUD).</string>
+    <string name="clean_top_hud_label">Experimental: Clean Top Screen + Combat Zoom</string>
+    <string name="clean_top_hud_help">OFF by default. While the second screen is active in combat, hides the redundant bottom HUD bar on the top screen and zooms the battlefield in.</string>
 
     <string name="btn_play">Play</string>
     <string name="btn_import_data">Import game data</string>

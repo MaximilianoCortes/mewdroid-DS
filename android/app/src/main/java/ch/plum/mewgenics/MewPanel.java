@@ -41,9 +41,12 @@ final class MewPanel extends Presentation {
     static native String nativeCajaEstado();
     static native String nativeGatos(boolean todo);
     static native String nativePartida();
+    static native long nativePanelEpoch();
+    static native boolean nativeInCombat();
 
     private static final Charset CP1252 = Charset.forName("windows-1252");
-    private static final long TICK_MS = 250;
+    private static final long TICK_ACTIVE_MS = 160;
+    private static final long TICK_IDLE_MS = 480;
 
     private final MewActivity act;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -51,6 +54,8 @@ final class MewPanel extends Presentation {
     private boolean running, ready, nativeOk = true;
     private String lastLive = null, lastCaja = "";   // null: la primera vez se avisa siempre, aunque no haya combate
     private int lastToggles = -1;
+    private long lastEpoch = -1;
+    private int idleStreak = 0;
     // Lo escrito por el juego desde que empezó el combate. Al ir a otra aplicación y volver, el panel es nuevo: sin esto
     // no sabría los nombres de los gatos ni qué habilidades están gastadas. Solo se toca desde el hilo de la interfaz.
     private static final StringBuilder story = new StringBuilder();
@@ -63,10 +68,22 @@ final class MewPanel extends Presentation {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            frame();
-            if (running) ui.postDelayed(this, TICK_MS);
+            boolean active = frame();
+            if (running) ui.postDelayed(this, active ? TICK_ACTIVE_MS : TICK_IDLE_MS);
         }
     };
+
+    void cycleCard(int dir) {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.cycleCard)mew.cycleCard(" + dir + ")", null);
+        });
+    }
+
+    void cycleTab(int dir) {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.cycleTab)mew.cycleTab(" + dir + ")", null);
+        });
+    }
 
     /** ¿Está el paquete del panel (files/panel/) copiado en el aparato? */
     static boolean installed(Context ctx) {
@@ -169,37 +186,61 @@ final class MewPanel extends Presentation {
         super.onStop();
     }
 
-    // ---- Bucle: registro + memoria del juego → página ------------------------------------------
+    // ---- Bucle: registro + memoria del juego → página (event-driven + backoff adaptativo) ------
 
-    private void frame() {
-        if (web == null || !ready) return;
+    private boolean frame() {
+        if (web == null || !ready) return false;
+        boolean changed = false;
         try {
             int tg = (act.panelGetMouseMode() != 0 ? 1 : 0) | (act.panelGetMiddleHold() ? 2 : 0);
             if (tg != lastToggles) {
                 lastToggles = tg;
+                changed = true;
                 web.evaluateJavascript("mew.toggles(" + ((tg & 1) != 0) + "," + ((tg & 2) != 0) + ")", null);
             }
-            if (!nativeOk) return;
+            if (!nativeOk) return false;
+
+            boolean inCombat = nativeInCombat();
+            act.onPanelCombatState(inCombat);
+
+            long ep = nativePanelEpoch();
+            boolean epochChanged = (ep != lastEpoch);
+            if (epochChanged) {
+                lastEpoch = ep;
+                changed = true;
+                idleStreak = 0;
+            } else {
+                idleStreak++;
+            }
+
+            // When idle outside combat and nothing changed natively, only recheck saves every ~6 ticks (3s)
+            if (!epochChanged && !inCombat && told && (idleStreak % 6) != 0) {
+                return false;
+            }
+
             checkSave();
             String caja = nativeCajaEstado();   // ¿casa cargada?, gatos en la caja de aventura y respuesta a «a la caja»
-            if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
+            if (caja != null && !caja.equals(lastCaja)) { lastCaja = caja; changed = true; web.evaluateJavascript("mew.caja(" + caja + ")", null); }
             String gatos = nativeGatos(!told);   // características, vida y habitaciones, calculadas por el juego
-            if (gatos != null) web.evaluateJavascript("mew.reales(" + gatos + ")", null);
+            if (gatos != null) { changed = true; web.evaluateJavascript("mew.reales(" + gatos + ")", null); }
             if (!told) {
                 told = true;
                 if (story.length() > 0) web.evaluateJavascript("mew.repasar(" + JSONObject.quote(story.toString()) + ")", null);
             }
             byte[] raw = nativePollLog();
-            if (raw != null) remember(new String(raw, CP1252));
+            if (raw != null) { remember(new String(raw, CP1252)); changed = true; }
             String live = nativeLive();
             if (live == null) live = "";
-            if (raw == null && live.equals(lastLive)) return;
+            if (raw == null && live.equals(lastLive)) return changed || inCombat;
             lastLive = live;
+            changed = true;
             String lines = raw == null ? "" : new String(raw, CP1252);
             web.evaluateJavascript("mew.recibir(" + JSONObject.quote(lines) + "," + (live.isEmpty() ? "null" : live) + ")", null);
+            return true;
         } catch (Throwable t) {
             nativeOk = false;   // libmain.so sin estas funciones: la página se queda con lo que tenga
             Log.w("Mewgenics", "panel: " + t);
+            return false;
         }
     }
 
@@ -272,6 +313,65 @@ final class MewPanel extends Presentation {
             act.panelSetMiddleHold(on);
             lastToggles = -1;
             return on;
+        }
+
+        /** Trackpad fallback: relative cursor delta on top display. */
+        @JavascriptInterface public void trackpadMove(float dx, float dy) {
+            act.safeInjectMouseRel(dx, dy);
+        }
+
+        /** Trackpad fallback: synthetic mouse click (1=left, 2=middle, 3=right). */
+        @JavascriptInterface public void trackpadClick(int btn) {
+            act.safeInjectMouseClick(btn);
+        }
+
+        /** Trackpad / zoom buttons: native engine mouse wheel zoom. */
+        @JavascriptInterface public void trackpadWheel(float dy) {
+            act.safeInjectMouseWheel(dy);
+        }
+
+        /** Toggle optional experimental Clean Top Screen + Combat Auto-Zoom live. */
+        @JavascriptInterface public boolean cleanHudToggle() {
+            return act.panelToggleCleanHud();
+        }
+
+        @JavascriptInterface public boolean cleanHudState() {
+            return act.panelIsCleanHud();
+        }
+
+        /** JSON snapshot of Steam account, Cloud status, and unlocked achievements for bottom HUD. */
+        @JavascriptInterface public String steamHud() {
+            try {
+                ch.plum.mewgenics.steam.SteamSession s = ch.plum.mewgenics.steam.SteamSessionStore.load(act);
+                ch.plum.mewgenics.steam.SteamSyncDb db = ch.plum.mewgenics.steam.SteamSyncDb.get(act);
+                java.util.List<ch.plum.mewgenics.steam.CachedAchievement> all = db.getCachedAchievements();
+                int unlocked = 0;
+                org.json.JSONArray recent = new org.json.JSONArray();
+                for (ch.plum.mewgenics.steam.CachedAchievement a : all) {
+                    if (a.getUnlocked()) {
+                        unlocked++;
+                        if (recent.length() < 40) {
+                            org.json.JSONObject item = new org.json.JSONObject();
+                            item.put("id", a.getApiName());
+                            item.put("n", a.getDisplayName().isEmpty() ? a.getApiName() : a.getDisplayName());
+                            item.put("t", a.getUnlockTime());
+                            recent.put(item);
+                        }
+                    }
+                }
+                org.json.JSONObject j = new org.json.JSONObject();
+                j.put("loggedIn", s.isValid());
+                j.put("persona", s.getPersonaName().isEmpty() ? s.getAccountName() : s.getPersonaName());
+                j.put("steamId", String.valueOf(s.getSteamId64()));
+                j.put("beta", GameProfile.isBetaOrCustomBuild(act));
+                j.put("cloud", s.getLastCloudSummary());
+                j.put("unlocked", unlocked);
+                j.put("total", all.size());
+                j.put("items", recent);
+                return j.toString();
+            } catch (Throwable t) {
+                return "{\"loggedIn\":false,\"unlocked\":0,\"total\":0,\"items\":[]}";
+            }
         }
     }
 
