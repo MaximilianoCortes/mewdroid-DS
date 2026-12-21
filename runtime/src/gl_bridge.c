@@ -18,6 +18,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
 typedef struct { const char *name; w64_fn fn; } gl_thunk_t;
 extern const gl_thunk_t gl_thunks[];
@@ -272,6 +273,43 @@ static void fstat_frame(uint64_t now)
     g_fs.t0 = g_fs.last = now; g_fs.cpu0 = cpu; g_fs.pcpu0 = pcpu; g_fs.sys0 = sys; g_fs.flt0 = flt;
 }
 
+/* ---- Performance hint (Android 13+, ADPF) ----
+ * Phones keep the CPU clock low unless something asks: on a POCO M3 Pro the game thread sat at 92-99 % busy with its
+ * core at 1788 of 2200 MHz, sometimes 985, and no heat. A hint session tells Android, every frame, how much CPU the
+ * game thread used against the time one frame may take (1 s / frame cap); the system raises the clock when the game
+ * is behind and lowers it when there is room. Where Android or the phone has no hints, nothing changes.
+ * W64_NO_HINT=1 turns it off (to compare). */
+static struct { int state; void *s; int (*report)(void *, int64_t); uint64_t cpu_last; } g_hint;
+static void hint_frame(void)
+{
+    if (g_hint.state < 0) return;
+    if (g_hint.state == 0) {
+        g_hint.state = -1;
+        if (getenv("W64_NO_HINT")) { w64_log("[hint] off (W64_NO_HINT)"); return; }
+        void *lib = dlopen("libandroid.so", RTLD_NOW);
+        void *(*mgr)(void) = lib ? (void *(*)(void))dlsym(lib, "APerformanceHint_getManager") : NULL;
+        void *(*make)(void *, const int32_t *, size_t, int64_t) =
+            lib ? (void *(*)(void *, const int32_t *, size_t, int64_t))dlsym(lib, "APerformanceHint_createSession") : NULL;
+        g_hint.report = lib ? (int (*)(void *, int64_t))dlsym(lib, "APerformanceHint_reportActualWorkDuration") : NULL;
+        if (!mgr || !make || !g_hint.report) { w64_log("[hint] no performance hints on this system (they need Android 13)"); return; }
+        const char *e = getenv("W64_FRAME_CAP");
+        int cap = e ? atoi(e) : 0;
+        if (cap <= 0) cap = 60;
+        int32_t tid = (int32_t)syscall(SYS_gettid);
+        void *m = mgr();
+        g_hint.s = m ? make(m, &tid, 1, 1000000000ll / cap) : NULL;
+        if (!g_hint.s) { w64_log("[hint] the system gave no performance hint session"); return; }
+        g_hint.cpu_last = ts_ns(CLOCK_THREAD_CPUTIME_ID);
+        g_hint.state = 1;
+        w64_log("[hint] performance hints on for the game thread, %.1f ms a frame", 1000.0 / cap);
+        return;
+    }
+    uint64_t cpu = ts_ns(CLOCK_THREAD_CPUTIME_ID);
+    int64_t work = (int64_t)(cpu - g_hint.cpu_last);
+    g_hint.cpu_last = cpu;
+    if (work > 0) g_hint.report(g_hint.s, work);
+}
+
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
 /* end of every frame, on the game's own thread: the second-screen panel asks the game for its numbers here */
 extern void mew_frame_hook(CPU *c) __attribute__((weak));
@@ -318,6 +356,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
+    hint_frame();
     if (g_fstat < 0) fstat_start(now);
     if (!g_fstat) RET(SDL_GL_SwapWindow(w));
     fstat_frame(now);

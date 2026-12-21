@@ -1,5 +1,13 @@
 # Changelog
 
+## MewDroid Duo 0.4.3
+- **Fix: long-press the icon → Options did nothing** (issue #2). The shortcut was declared in a resource file where Android does not fill in the app id, so it pointed at an app that does not exist, with any launcher. The app now creates the shortcut itself when it starts; it opens the start menu even with "Open the game directly" on, and with the game still open.
+- **Performance hints (Android 13 and newer).** Every frame the game thread tells Android how much CPU it used against the time a frame may take (1 s / frame cap), through the system's hint API for games. Phones keep the clock low unless something asks: in a report from a POCO M3 Pro the game thread was 92-99 % busy with its fast cores at 1788 of 2200 MHz, sometimes 985, and no heat. Where the phone supports hints it can now raise the clock while a fight is behind. Not measurable on an AYN Thor, whose CPU profile caps the clock; the `[hint]` line in the log says whether it is on. `W64_NO_HINT=1` turns it off.
+- Two more of the game's hottest little functions run on the host: the lookup in its string-keyed hash maps (568 call sites; it scanned 16 bytes at a time with SSE instructions that take several on ARM) and `memcmp`. Both checked against the game's own code run on a PC (160,000 lookups, 400,000 comparisons: no difference). The gain is small, about a point of the game thread in a fight.
+- The frame limiter's wait sleeps once and spins at most 0.2 ms, instead of SDL's 1 ms steps plus a spin as long as the worst oversleep seen.
+- The log has a `[turno]` line with the time each unit's turn starts, so a report shows how long turns take.
+- Tried and left out: `update_rate 30` with the 30 fps cap. It would cut the game thread's work by a third (66 → 46 % of a core on the Thor), but the game's logic moves in fixed steps, so everything ran at half speed (enemy turns took twice as long).
+
 ## MewDroid Duo 0.4.2
 - A little less CPU in fights: the game's `malloc` and `free` run directly on the host instead of going through translated code and the import bridge, and each thread keeps small freed blocks for reuse (up to 256 KB). In the same fight on an AYN Thor (lowest CPU profile, 30 fps cap) their share of the game thread went from ~12 % to ~4 %, and the thread's total load from about 74 % to 70 % of a core.
 - **Performance report fix: the profiler's list for the game thread was misleading.** Between two calls out of the game it kept naming the function that made the last one, so `free` and `malloc` (0x140d4cb24, 0x140d6d1f8) could show up with more than half of the time. It now reads the thread's real program counter, and names the port's and the system's own functions too ("host …").

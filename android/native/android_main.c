@@ -529,6 +529,7 @@ void mew_turn_hook(uint64_t unit)
     g_cur_unit = unit & 0x00FFFFFFFFFFFFFFull;
     asa_pon(&g_uni, g_cur_unit);
     g_turns++;
+    w64_log("[turno] %d a %lld ms", g_turns, (long long)vol_now_ms());   /* cuánto dura cada turno, en los informes */
     if (g_vol_on < 0) {
         char v[PROP_VALUE_MAX] = "";
         __system_property_get("debug.mew.volcar", v);

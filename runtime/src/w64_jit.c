@@ -327,6 +327,20 @@ static int32_t nat_malloc(SeCpu *sc)
     sc->r[0] = (uint64_t)(uintptr_t)p;
     return nat_ret(sc);
 }
+/* runtime/src/mew_natives.c: the game's find in its string-keyed hash maps, and its memcmp */
+extern uint32_t mew_memcmp(const void *a, const void *b, size_t n);
+static int32_t nat_memcmp(SeCpu *sc)
+{
+    sc->r[0] = mew_memcmp((const void *)(uintptr_t)sc->r[1], (const void *)(uintptr_t)sc->r[2], (size_t)sc->r[8]);
+    return nat_ret(sc);
+}
+extern uint64_t *mew_strmap_find(const uint8_t *map, uint64_t *ret, const uint8_t *key, uint64_t hash);
+static int32_t nat_strmap_find(SeCpu *sc)
+{
+    sc->r[0] = (uint64_t)(uintptr_t)mew_strmap_find((const uint8_t *)(uintptr_t)sc->r[1], (uint64_t *)(uintptr_t)sc->r[2],
+                                                    (const uint8_t *)(uintptr_t)sc->r[8], sc->r[9]);
+    return nat_ret(sc);
+}
 static void install_natives(uint64_t base, uint64_t size, uint64_t entry)
 {
     if (base != 0x140000000ull || size != 22495232u || entry != 0x140d3e8acull) return;
@@ -336,7 +350,9 @@ static void install_natives(uint64_t base, uint64_t size, uint64_t entry)
     w64_jit_native(0x140d4cb40ull, nat_malloc);     /* jmp malloc */
     w64_jit_native(0x140d6d140ull, nat_free);
     w64_jit_native(0x140d4cb24ull, nat_free);       /* jmp free */
-    w64_log("[jit] malloc and free run on the host");
+    w64_jit_native(0x140124df0ull, nat_strmap_find);
+    w64_jit_native(0x140dabee0ull, nat_memcmp);
+    w64_log("[jit] malloc, free, memcmp and the string-map find run on the host");
 }
 
 /* Translate a whole Mewgenics.exe into <cache_dir>, before the first start (menu of the app). */

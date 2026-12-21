@@ -15,6 +15,8 @@
 #include <sys/stat.h>
 #include <math.h>
 #include <unistd.h>
+#include <time.h>
+#include <errno.h>
 #ifdef __ANDROID__
 #include <android/native_window.h>
 #endif
@@ -548,6 +550,29 @@ uint64_t w64_qpc(void);
 static void SDL_GetPerformanceCounter_(CPU *c) { RET(w64_qpc()); }
 static void SDL_GetPerformanceFrequency_(CPU *c) { RET(10000000ull); }
 
+/* The frame limiter's wait. SDL's own sleeps in 1 ms steps (about 30 wake-ups a frame at 30 FPS) and then spins for
+ * as long as the worst oversleep it has seen. The performance hint (gl_bridge.c) reports the game thread's CPU time as
+ * its work, so a spin would read as work. One absolute sleep to 0.2 ms before the deadline, then a short spin.
+ * On an AYN Thor both waits cost the same CPU. */
+static uint64_t mono_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
+static void SDL_DelayPrecise_(CPU *c)
+{
+    const uint64_t spin = 200000;
+    uint64_t ns = A(0), target = mono_ns() + ns;
+    if (ns > spin) {
+        uint64_t w = target - spin;
+        struct timespec ts = { (time_t)(w / 1000000000ull), (long)(w % 1000000000ull) };
+        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) { }
+    }
+    while (mono_ns() < target) { }
+    RETV();
+}
+
 /* ------------------------------------------------------------------ CPU / platform */
 static void ret_true(CPU *c) { RET(1); }
 static void ret_false(CPU *c) { RET(0); }
@@ -802,6 +827,7 @@ static const w64_export_t sdl_exports[] = {
     { "w64sdl.dll", "SDL_GetDesktopDisplayMode", SDL_GetDesktopDisplayMode_ },
     { "w64sdl.dll", "SDL_GetPerformanceCounter", SDL_GetPerformanceCounter_ },
     { "w64sdl.dll", "SDL_GetPerformanceFrequency", SDL_GetPerformanceFrequency_ },
+    { "w64sdl.dll", "SDL_DelayPrecise", SDL_DelayPrecise_ },
     { "w64sdl.dll", "SDL_HasMMX", ret_true },
     { "w64sdl.dll", "SDL_HasSSE", ret_true },
     { "w64sdl.dll", "SDL_HasSSE2", ret_true },
