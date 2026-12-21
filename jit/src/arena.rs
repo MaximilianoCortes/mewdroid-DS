@@ -106,6 +106,19 @@ impl CodeTable {
         self.fallback.lock().unwrap().insert(target, raw);
     }
 
+    /// (host address, guest address) of every function, in no order.
+    pub fn entries(&self) -> Vec<(usize, u64)> {
+        let host = |raw: usize| raw & !1usize;
+        let mut v: Vec<(usize, u64)> = self
+            .slots
+            .iter()
+            .map(|s| (host(s.fn_ptr.load(Ordering::Acquire) as usize), s.target.load(Ordering::Relaxed)))
+            .filter(|e| e.0 != 0)
+            .collect();
+        v.extend(self.fallback.lock().unwrap().iter().map(|(&va, &raw)| (host(raw), va)));
+        v
+    }
+
     pub fn clear(&self) {
         for slot in self.slots.iter() {
             slot.fn_ptr.store(ptr::null_mut(), Ordering::Release);
@@ -137,6 +150,11 @@ impl WxArena {
             slabs: Mutex::new(Vec::new()),
             page_size,
         }
+    }
+
+    /// Address ranges of the blocks of code.
+    pub fn blocks(&self) -> Vec<(usize, usize)> {
+        self.slabs.lock().unwrap().iter().map(|s| (s.base as usize, s.base as usize + s.len)).collect()
     }
 
     fn alloc_slab(&self, min_size: usize) -> Result<Slab, String> {

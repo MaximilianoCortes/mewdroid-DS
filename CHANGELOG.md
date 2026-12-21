@@ -1,5 +1,10 @@
 # Changelog
 
+## MewDroid Duo 0.4.2
+- A little less CPU in fights: the game's `malloc` and `free` run directly on the host instead of going through translated code and the import bridge, and each thread keeps small freed blocks for reuse (up to 256 KB). In the same fight on an AYN Thor (lowest CPU profile, 30 fps cap) their share of the game thread went from ~12 % to ~4 %, and the thread's total load from about 74 % to 70 % of a core.
+- **Performance report fix: the profiler's list for the game thread was misleading.** Between two calls out of the game it kept naming the function that made the last one, so `free` and `malloc` (0x140d4cb24, 0x140d6d1f8) could show up with more than half of the time. It now reads the thread's real program counter, and names the port's and the system's own functions too ("host …").
+- The `[perf]` line also says how much of the game thread's time is spent in the kernel, and how many memory pages a frame had to come back from swap (or from a file, while loading).
+
 ## MewDroid Duo 0.4.1
 - One screen is fine: MewDroid Duo runs on any ordinary Android phone, tablet or single-screen handheld. The second screen is only an extra for devices that have one (the README now says so at the top).
 - **Performance report** (More options → Diagnostics, off by default), so a slow device can be looked into without ADB. With it on, `runtime.log` gets, every 5 s, a `[perf]` line (frame rate; whether the cap, the CPU or the GPU holds it back; how busy the game thread is; the whole process's CPU; time waiting on the driver; which cores the game thread ran on and their clock) and a `[diag]` line (Android's thermal state, free memory, the game's memory in RAM and in swap). It also turns on the runtime's sampling profiler (`W64_PROF`, now with a separate list for the game thread) and the import call counts (`W64_GLSTAT`). **Export log** sends all of it; the header names the chip, the RAM, the frame cap and whether the report was on.

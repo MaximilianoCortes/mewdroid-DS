@@ -170,6 +170,37 @@ pub(crate) fn call_table_set(target: u64, func: SeNtFn64, has_eh: bool) {
     }
 }
 
+/// Run the host function `f` instead of the guest function at `va`, called like translated code (it reads its arguments
+/// from the register file, pops the return address and sets `rip`). Returns the translated function, for the cases `f`
+/// leaves to it, or null if it could not be translated. Call it after `w64_jit_init`, before the game starts.
+#[no_mangle]
+pub unsafe extern "C" fn w64_jit_native(va: u64, f: SeNtFn64) -> *const c_void {
+    let eng = engine();
+    let Some((orig, _)) = eng.nt_fast_lookup(va) else { return core::ptr::null() };
+    eng.nt_table.insert_tagged(va, f, false);
+    call_table_set(va, f, false);
+    orig as *const c_void
+}
+
+/// For the profiler: the guest function whose translated code holds the host address `pc`, or 0. Sorts the whole table
+/// again when functions have been added, so not for hot paths.
+#[no_mangle]
+pub extern "C" fn w64_jit_va_of_pc(pc: u64) -> u64 {
+    static MAP: Mutex<(u64, Vec<(usize, u64)>)> = Mutex::new((0, Vec::new()));
+    let eng = engine();
+    let blocks = eng.arena.blocks();
+    let Some(&(lo, hi)) = blocks.iter().find(|b| (b.0..b.1).contains(&(pc as usize))) else { return 0 };
+    let Ok(mut m) = MAP.lock() else { return 0 };
+    let n = eng.compiled_count.load(Ordering::Relaxed) + eng.cache_loaded_count.load(Ordering::Relaxed);
+    if m.0 != n || m.1.is_empty() {
+        m.1 = eng.nt_table.entries();
+        m.1.sort_unstable();
+        m.0 = n;
+    }
+    let i = m.1.partition_point(|e| e.0 <= pc as usize);
+    if i == 0 || m.1[i - 1].0 < lo || m.1[i - 1].0 >= hi { 0 } else { m.1[i - 1].1 }
+}
+
 /// For `SeCpu.call_table` (the runtime sets it in every register file).
 #[no_mangle]
 pub extern "C" fn w64_jit_call_table() -> *const c_void {

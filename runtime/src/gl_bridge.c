@@ -13,7 +13,9 @@
 #include <string.h>
 #include <sched.h>
 #include <stdio.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -205,8 +207,18 @@ static void capture(SDL_Window *w, const char *path)
  * SDL_GL_SwapWindow (the driver waiting for the GPU or the display), the whole process's CPU, which cores the game
  * thread ran on and their clock at that moment, and a one-word guess of what held the frame rate back. */
 static int g_fstat = -1, g_fcap;
-static struct { uint64_t t0, cpu0, pcpu0, frames, swap_ns, swap_max, frame_max, last; uint32_t core[32]; } g_fs;
+static struct { uint64_t t0, cpu0, pcpu0, frames, swap_ns, swap_max, frame_max, last; uint32_t core[32]; uint64_t sys0; long flt0; } g_fs;
 static uint64_t ts_ns(clockid_t id) { struct timespec t; clock_gettime(id, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+/* The calling thread's time inside the kernel, and its major page faults: memory that had to come back from
+ * swap, or from a file while loading. Android
+ * swaps to compressed RAM, so on a phone short of memory that work shows up as a busy CPU, not as waiting. */
+static uint64_t thread_sys_ns(long *faults)
+{
+    struct rusage r;
+    if (getrusage(RUSAGE_THREAD, &r) != 0) { *faults = 0; return 0; }
+    *faults = r.ru_majflt;
+    return (uint64_t)r.ru_stime.tv_sec * 1000000000ull + (uint64_t)r.ru_stime.tv_usec * 1000ull;
+}
 static long cpu_khz(int cpu, const char *what)
 {
     char p[96], v[32] = ""; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/%s", cpu, what);
@@ -228,6 +240,7 @@ static void fstat_start(uint64_t now)
     }
     w64_log("[perf] report on (cap %d); %ld cores online, max MHz per core:%s", g_fcap, sysconf(_SC_NPROCESSORS_ONLN), n ? b : " (not readable)");
     g_fs.t0 = g_fs.last = now; g_fs.cpu0 = ts_ns(CLOCK_THREAD_CPUTIME_ID); g_fs.pcpu0 = ts_ns(CLOCK_PROCESS_CPUTIME_ID);
+    g_fs.sys0 = thread_sys_ns(&g_fs.flt0);
 }
 static void fstat_frame(uint64_t now)
 {
@@ -242,6 +255,8 @@ static void fstat_frame(uint64_t now)
     double fps = g_fs.frames * 1e9 / (double)wall, busy = 100.0 * (double)(cpu - g_fs.cpu0) / (double)wall;
     double proc = 100.0 * (double)(pcpu - g_fs.pcpu0) / (double)wall;
     double frame = (double)wall / 1e6 / (double)g_fs.frames, swap = (double)g_fs.swap_ns / 1e6 / (double)g_fs.frames;
+    long flt; uint64_t sys = thread_sys_ns(&flt);
+    double kern = 100.0 * (double)(sys - g_fs.sys0) / (double)wall, pageins = (double)(flt - g_fs.flt0) / (double)g_fs.frames;
     char cores[256]; size_t o = 0;
     for (int i = 0; i < 32 && o < sizeof cores - 32; i++) {
         if (!g_fs.core[i]) continue;
@@ -251,19 +266,20 @@ static void fstat_frame(uint64_t now)
     const char *limit = g_fcap > 0 && fps >= g_fcap * 0.95 ? "cap"           /* nothing to fix: it holds the cap */
                       : busy >= 80.0 ? "cpu"                                 /* the game thread never rests */
                       : swap >= frame * 0.35 ? "gpu" : "wait";               /* the driver holds it / it waits on something else */
-    w64_log("[perf] %.1f fps | limit %s | game thread %.0f%% busy | process CPU %.0f%% | frame %.1f ms avg, %.1f worst | swap %.1f ms avg, %.1f worst | cores (share@MHz):%s",
-            fps, limit, busy, proc, frame, (double)g_fs.frame_max / 1e6, swap, (double)g_fs.swap_max / 1e6, o ? cores : " ?");
+    w64_log("[perf] %.1f fps | limit %s | game thread %.0f%% busy (%.0f%% in the kernel, %.1f page-ins a frame) | process CPU %.0f%% | frame %.1f ms avg, %.1f worst | swap %.1f ms avg, %.1f worst | cores (share@MHz):%s",
+            fps, limit, busy, kern, pageins, proc, frame, (double)g_fs.frame_max / 1e6, swap, (double)g_fs.swap_max / 1e6, o ? cores : " ?");
     memset(&g_fs, 0, sizeof g_fs);
-    g_fs.t0 = g_fs.last = now; g_fs.cpu0 = cpu; g_fs.pcpu0 = pcpu;
+    g_fs.t0 = g_fs.last = now; g_fs.cpu0 = cpu; g_fs.pcpu0 = pcpu; g_fs.sys0 = sys; g_fs.flt0 = flt;
 }
 
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
 /* end of every frame, on the game's own thread: the second-screen panel asks the game for its numbers here */
 extern void mew_frame_hook(CPU *c) __attribute__((weak));
 extern CPU *volatile w64_render_cpu;   /* core.c: the profiler splits this thread out */
+extern volatile pid_t w64_render_tid;
 static void SDL_GL_SwapWindow_(CPU *c)
 {
-    w64_render_cpu = c;
+    if (w64_render_cpu != c) { w64_render_tid = (pid_t)syscall(SYS_gettid); w64_render_cpu = c; }
     if (mew_frame_hook) mew_frame_hook(c);
     SDL_Window *w = AP(0);
     uint64_t now = w64_now_ns();

@@ -85,6 +85,7 @@ extern void w64_jit_skip_va(uint64_t va);
 extern void w64_jit_set_entry_hook(void *entry_hook_fn);
 extern void w64_jit_hook_va(uint64_t va);
 extern const void *w64_jit_call_table(void);
+extern const void *w64_jit_native(uint64_t va, SeNtFn64 f);
 extern int32_t w64_jit_in_same_func(uint64_t func_va, uint64_t target);
 extern int32_t w64_jit_step_raw(SeCpu *c, uint64_t target);
 extern int32_t w64_jit_init(uint64_t image_base, const uint8_t *image_bytes, size_t image_size, const char *cache_dir);
@@ -300,6 +301,44 @@ static void install_hooks(uint64_t base, uint64_t size, uint64_t entry)
     for (size_t i = 0; i < sizeof k_hooks / sizeof *k_hooks; i++) w64_jit_hook_va(k_hooks[i]);
 }
 
+/* ---- malloc and free of the game's CRT, called straight from translated code ----
+ * They only wrap HeapAlloc and HeapFree. Going there takes two or three guest calls, a full register copy each way and
+ * the import dispatch. Same heap, so blocks mix freely with HeapAlloc's. */
+extern void *w64_heap_alloc(size_t n);
+extern void  w64_heap_free(void *p);
+static SeNtFn64 g_guest_malloc;
+
+static inline int32_t nat_ret(SeCpu *sc)
+{
+    sc->rip = rd64(sc->r[4]);
+    sc->r[4] += 8;
+    return SE_OK;
+}
+static int32_t nat_free(SeCpu *sc)
+{
+    w64_heap_free((void *)(uintptr_t)sc->r[1]);
+    return nat_ret(sc);
+}
+static int32_t nat_malloc(SeCpu *sc)
+{
+    uint64_t n = sc->r[1];
+    void *p = n <= 0xFFFFFFFFFFFFFFE0ull ? w64_heap_alloc(n ? n : 1) : NULL;
+    if (!p) return g_guest_malloc(sc);      /* too big or no memory: errno and the new handler, as the CRT does it */
+    sc->r[0] = (uint64_t)(uintptr_t)p;
+    return nat_ret(sc);
+}
+static void install_natives(uint64_t base, uint64_t size, uint64_t entry)
+{
+    if (base != 0x140000000ull || size != 22495232u || entry != 0x140d3e8acull) return;
+    if (getenv("W64_ALLOCLOG") || getenv("W64_NO_OVERRIDES")) return;       /* the allocation log hangs from HeapAlloc */
+    g_guest_malloc = (SeNtFn64)(uintptr_t)w64_jit_native(0x140d6d1f8ull, nat_malloc);
+    if (!g_guest_malloc) return;
+    w64_jit_native(0x140d4cb40ull, nat_malloc);     /* jmp malloc */
+    w64_jit_native(0x140d6d140ull, nat_free);
+    w64_jit_native(0x140d4cb24ull, nat_free);       /* jmp free */
+    w64_log("[jit] malloc and free run on the host");
+}
+
 /* Translate a whole Mewgenics.exe into <cache_dir>, before the first start (menu of the app). */
 int mew_pretranslate(const uint8_t *exe, size_t len, const char *cache_dir, int threads,
                      int32_t (*progress)(void *, int32_t, int32_t), void *ctx)
@@ -339,6 +378,7 @@ int w64_jit_setup(const char *userdir)
         w64_log("[jit] w64_jit_init failed");
         return -1;
     }
+    install_natives(w64_image_base, w64_image_size, w64_entry);
     uint64_t comp = 0, cached = 0;
     w64_jit_stats(&comp, &cached);
     w64_log("[jit] Lazy JIT ready (base %#llx size %#llx, %llu cached functions from %s)",
