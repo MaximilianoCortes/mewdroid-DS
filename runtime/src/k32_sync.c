@@ -47,7 +47,6 @@ uint64_t w64_thread_id(void);
 #include <sys/syscall.h>
 #include <linux/falloc.h>
 #include <fcntl.h>
-#define BIG_MIN   (64u << 10)
 #define GRAN      (64u << 10)
 #define ARENA     (48ull << 30)
 static uint8_t *g_arena;
@@ -56,21 +55,55 @@ static struct run { uint64_t start, len; } *g_free;
 static int g_nfree, g_capfree;
 static pthread_mutex_t g_arena_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_arena_live;
-/* Small warm cache for transient 64 KB..2 MB allocations (rain particles, SWF tessellation,
- * combat preview buffers): avoids repeated fallocate(PUNCH_HOLE) kernel locks, cross-core TLB
- * shootdowns and page-fault storms while capping warm memory at 16 MB. */
-#define WARM_MAX_SLOTS 16
-#define WARM_MAX_RUN   (2u << 20)
-#define WARM_MAX_TOTAL (16u << 20)
-static struct run g_warm[WARM_MAX_SLOTS];
+/* Dynamic memory profile based on device physical RAM (sysconf(_SC_PHYS_PAGES)):
+ * Low (<6 GB): 16 MB warm cache, 64 KB arena cutoff, 256 KB per-thread tcache
+ * Mid (6-10 GB): 48 MB warm cache, 128 KB arena cutoff, 512 KB per-thread tcache
+ * High (>=10 GB, e.g. AYN Thor 12/16 GB): 128 MB warm cache, 256 KB arena cutoff, 1024 KB tcache */
+#define WARM_CAP_SLOTS 64
+static size_t g_big_min = (64u << 10);
+static int g_warm_max_slots = 16;
+static uint64_t g_warm_max_run = (2u << 20);
+static uint64_t g_warm_max_total = (16u << 20);
+static size_t g_tc_max_bytes = (256u << 10);
+static int g_mem_profile_init = 0;
+static struct run g_warm[WARM_CAP_SLOTS];
 static int g_nwarm;
 static uint64_t g_warm_bytes;
+
+static void init_mem_profile(void)
+{
+    if (g_mem_profile_init) return;
+    g_mem_profile_init = 1;
+    long pages = sysconf(_SC_PHYS_PAGES);
+    long psize = sysconf(_SC_PAGE_SIZE);
+    uint64_t ram_mb = (pages > 0 && psize > 0) ? ((uint64_t)pages * (uint64_t)psize) >> 20 : 0;
+    const char *tier = "low";
+    if (ram_mb >= 10000) {
+        tier = "high";
+        g_big_min = (256u << 10);
+        g_warm_max_slots = 64;
+        g_warm_max_run = (16u << 20);
+        g_warm_max_total = (128u << 20);
+        g_tc_max_bytes = (1024u << 10);
+    } else if (ram_mb >= 6000) {
+        tier = "mid";
+        g_big_min = (128u << 10);
+        g_warm_max_slots = 32;
+        g_warm_max_run = (4u << 20);
+        g_warm_max_total = (48u << 20);
+        g_tc_max_bytes = (512u << 10);
+    }
+    w64_log("[mem] detected %llu MB RAM -> profile=%s (warm=%llu MB/%d slots, big_min=%zu KB, tcache=%zu KB)",
+            (unsigned long long)ram_mb, tier, (unsigned long long)(g_warm_max_total >> 20),
+            g_warm_max_slots, g_big_min >> 10, g_tc_max_bytes >> 10);
+}
 
 static int arena_on(void)
 {
     if (g_arena_state) return g_arena_state > 0;
     pthread_mutex_lock(&g_arena_mu);
     if (!g_arena_state) {
+        init_mem_profile();
         const char *e = getenv("W64_LOWMEM");
 #ifdef __ANDROID__
         int want = !e || atoi(e) != 0;
@@ -86,7 +119,7 @@ static int arena_on(void)
                     g_arena = b; g_arena_fd = fd; g_arena_state = 1;
                     g_capfree = 1024; g_free = malloc(sizeof *g_free * (size_t)g_capfree);
                     g_free[0].start = 0; g_free[0].len = ARENA / GRAN; g_nfree = 1;
-                    w64_log("[lowmem] big allocations (>= %u KB) in a %llu GB memfd arena", BIG_MIN >> 10, (unsigned long long)(ARENA >> 30));
+                    w64_log("[lowmem] big allocations (>= %zu KB) in a %llu GB memfd arena", g_big_min >> 10, (unsigned long long)(ARENA >> 30));
                 }
             }
             if (g_arena_state < 0) w64_log("[lowmem] memfd arena unavailable (%s)", strerror(errno));
@@ -149,12 +182,12 @@ static void arena_free(void *p, size_t bytes)
     int do_punch = 1;
     pthread_mutex_lock(&g_arena_mu);
     g_arena_live -= rbytes;
-    if (rbytes <= WARM_MAX_RUN) {
-        if (g_nwarm < WARM_MAX_SLOTS && g_warm_bytes + rbytes <= WARM_MAX_TOTAL) {
+    if (rbytes <= g_warm_max_run) {
+        if (g_nwarm < g_warm_max_slots && g_warm_bytes + rbytes <= g_warm_max_total) {
             g_warm[g_nwarm].start = st; g_warm[g_nwarm].len = len; g_nwarm++;
             g_warm_bytes += rbytes;
             do_punch = 0;
-        } else if (g_nwarm > 0 && g_warm_bytes - g_warm[0].len * GRAN + rbytes <= WARM_MAX_TOTAL) {
+        } else if (g_nwarm > 0 && g_warm_bytes - g_warm[0].len * GRAN + rbytes <= g_warm_max_total) {
             /* Evict oldest warm slot and keep this fresher run warm */
             punch_st = g_warm[0].start; punch_len = g_warm[0].len;
             g_warm_bytes = g_warm_bytes - punch_len * GRAN + rbytes;
@@ -183,7 +216,7 @@ static void *heap_alloc(size_t n, int zero)
             return t + HHDR;
         }
     }
-    if (n >= BIG_MIN && arena_on()) {
+    if (n >= g_big_min && arena_on()) {
         uint8_t *a = arena_alloc(n + HHDR + HTAIL(n), zero); /* fresh/punched pages read as zero; warm cache zeroes if requested */
         if (a) { memcpy(a, &n, sizeof n); memset(a + 8, 0, 8); return a + HHDR; }
     }
@@ -254,7 +287,7 @@ static void quar_drop(void *p)
     if (t_quar == q) t_quar = NULL;
     free(q);
 }
-static void quar_key_init(void) { pthread_key_create(&g_quar_key, quar_drop); }
+static void quar_key_init(void) { init_mem_profile(); pthread_key_create(&g_quar_key, quar_drop); }
 
 static void *tcache_get(size_t cls)
 {
@@ -281,7 +314,7 @@ static void quar_free_small(void *raw, size_t cls)
         q->total -= ob;
         q->head = (q->head + 1) % QUAR_SLOTS;
         q->cnt--;
-        if (q->tc_n[oc] < TC_SLOTS && q->tc_total + ob <= TC_MAX_BYTES) { q->tc[oc][q->tc_n[oc]++] = old; q->tc_total += ob; }
+        if (q->tc_n[oc] < TC_SLOTS && q->tc_total + ob <= g_tc_max_bytes) { q->tc[oc][q->tc_n[oc]++] = old; q->tc_total += ob; }
         else free(old);
     }
     int tail = (q->head + q->cnt) % QUAR_SLOTS;
@@ -304,7 +337,7 @@ static void *heap_realloc(void *q, size_t n, int zero)
 {
     if (!q) return heap_alloc(n, zero);
     size_t old = heap_size(q);
-    if (in_arena(q) || (n >= BIG_MIN && arena_on()) || (old <= QUAR_MAX_BLOCK && n > old)) {
+    if (in_arena(q) || (n >= g_big_min && arena_on()) || (old <= QUAR_MAX_BLOCK && n > old)) {
         uint8_t *nq = heap_alloc(n, zero);
         if (!nq) return NULL;
         memcpy(nq - 8, (uint8_t *)q - 8, 8);                    /* keep the caller tag */

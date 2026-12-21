@@ -273,14 +273,49 @@ static void fstat_frame(uint64_t now)
     g_fs.t0 = g_fs.last = now; g_fs.cpu0 = cpu; g_fs.pcpu0 = pcpu; g_fs.sys0 = sys; g_fs.flt0 = flt;
 }
 
-/* ---- Performance hint (Android 13+, ADPF) ----
- * Phones keep the CPU clock low unless something asks: on a POCO M3 Pro the game thread sat at 92-99 % busy with its
- * core at 1788 of 2200 MHz, sometimes 985, and no heat. A hint session tells Android, every frame, how much CPU the
- * game thread used against the time one frame may take (1 s / frame cap); the system raises the clock when the game
- * is behind and lowers it when there is room. Where Android or the phone has no hints, nothing changes.
- * W64_NO_HINT=1 turns it off (to compare). */
-static struct { int state; void *s; int (*report)(void *, int64_t); uint64_t cpu_last; } g_hint;
-static void hint_frame(void)
+/* ---- Performance hint (Android 13+, ADPF) + Thermal Headroom feedback ----
+ * A hint session tells Android, every frame, how much CPU the game thread used against the
+ * frame budget (1 s / frame cap). We target 92% of the budget for steady 60/120 fps pacing on
+ * Snapdragon 8 Gen 2 (AYN Thor), and smoothly relax to 105% if AThermal headroom >= 0.85 to
+ * avoid hitting hard thermal throttling cliffs during long sessions.
+ * W64_NO_HINT=1 turns it off. */
+static struct {
+    int state;
+    void *s;
+    void *tm;
+    int (*report)(void *, int64_t);
+    int (*update_target)(void *, int64_t);
+    float (*thermal_headroom)(void *, int32_t);
+    uint64_t cpu_last;
+    uint64_t thermal_next_ns;
+    int target_fps;
+    int pending_fps;
+    int thermal_relaxed;
+    int64_t cur_target_ns;
+} g_hint;
+
+void w64_hint_set_target_fps(int fps)
+{
+    if (fps < 20) fps = 20;
+    if (fps > 144) fps = 144;
+    g_hint.pending_fps = fps;
+}
+
+static void hint_apply_target(void)
+{
+    if (!g_hint.s || !g_hint.update_target) return;
+    int fps = g_hint.target_fps > 0 ? g_hint.target_fps : 60;
+    int pct = g_hint.thermal_relaxed ? 105 : 92;
+    int64_t target_ns = (1000000000ll / fps) * pct / 100;
+    if (target_ns != g_hint.cur_target_ns) {
+        g_hint.update_target(g_hint.s, target_ns);
+        g_hint.cur_target_ns = target_ns;
+        w64_log("[hint] target updated: %d fps (%.2f ms, thermal_relax=%d)",
+                fps, (double)target_ns / 1e6, g_hint.thermal_relaxed);
+    }
+}
+
+static void hint_frame(uint64_t now_ns)
 {
     if (g_hint.state < 0) return;
     if (g_hint.state == 0) {
@@ -291,18 +326,44 @@ static void hint_frame(void)
         void *(*make)(void *, const int32_t *, size_t, int64_t) =
             lib ? (void *(*)(void *, const int32_t *, size_t, int64_t))dlsym(lib, "APerformanceHint_createSession") : NULL;
         g_hint.report = lib ? (int (*)(void *, int64_t))dlsym(lib, "APerformanceHint_reportActualWorkDuration") : NULL;
-        if (!mgr || !make || !g_hint.report) { w64_log("[hint] no performance hints on this system (they need Android 13)"); return; }
+        g_hint.update_target = lib ? (int (*)(void *, int64_t))dlsym(lib, "APerformanceHint_updateTargetWorkDuration") : NULL;
+        void *(*tm_acq)(void) = lib ? (void *(*)(void))dlsym(lib, "AThermal_acquireManager") : NULL;
+        g_hint.thermal_headroom = lib ? (float (*)(void *, int32_t))dlsym(lib, "AThermal_getThermalHeadroom") : NULL;
+        if (!mgr || !make || !g_hint.report) { w64_log("[hint] no performance hints on this system (needs Android 13+)"); return; }
         const char *e = getenv("W64_FRAME_CAP");
-        int cap = e ? atoi(e) : 0;
+        int cap = g_hint.pending_fps > 0 ? g_hint.pending_fps : (e ? atoi(e) : 0);
         if (cap <= 0) cap = 60;
+        g_hint.target_fps = cap;
+        int64_t init_ns = (1000000000ll / cap) * 92 / 100;
         int32_t tid = (int32_t)syscall(SYS_gettid);
         void *m = mgr();
-        g_hint.s = m ? make(m, &tid, 1, 1000000000ll / cap) : NULL;
+        g_hint.s = m ? make(m, &tid, 1, init_ns) : NULL;
         if (!g_hint.s) { w64_log("[hint] the system gave no performance hint session"); return; }
+        if (tm_acq && g_hint.thermal_headroom) g_hint.tm = tm_acq();
+        g_hint.cur_target_ns = init_ns;
         g_hint.cpu_last = ts_ns(CLOCK_THREAD_CPUTIME_ID);
+        g_hint.thermal_next_ns = now_ns + 10000000000ull;
         g_hint.state = 1;
-        w64_log("[hint] performance hints on for the game thread, %.1f ms a frame", 1000.0 / cap);
+        w64_log("[hint] ADPF active on game thread: %d fps (%.2f ms target, thermal_api=%d)",
+                cap, (double)init_ns / 1e6, g_hint.tm != NULL);
         return;
+    }
+    if (g_hint.pending_fps > 0 && g_hint.pending_fps != g_hint.target_fps) {
+        g_hint.target_fps = g_hint.pending_fps;
+        hint_apply_target();
+    }
+    if (g_hint.tm && g_hint.thermal_headroom && now_ns >= g_hint.thermal_next_ns) {
+        g_hint.thermal_next_ns = now_ns + 10000000000ull;
+        float hr = g_hint.thermal_headroom(g_hint.tm, 10);
+        if (hr == hr && hr >= 0.0f) { /* !NaN */
+            if (!g_hint.thermal_relaxed && hr >= 0.85f) {
+                g_hint.thermal_relaxed = 1;
+                hint_apply_target();
+            } else if (g_hint.thermal_relaxed && hr <= 0.70f) {
+                g_hint.thermal_relaxed = 0;
+                hint_apply_target();
+            }
+        }
     }
     uint64_t cpu = ts_ns(CLOCK_THREAD_CPUTIME_ID);
     int64_t work = (int64_t)(cpu - g_hint.cpu_last);
@@ -356,7 +417,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
-    hint_frame();
+    hint_frame(now);
     if (g_fstat < 0) fstat_start(now);
     if (!g_fstat) RET(SDL_GL_SwapWindow(w));
     fstat_frame(now);

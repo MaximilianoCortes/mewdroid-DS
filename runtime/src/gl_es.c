@@ -10,7 +10,9 @@
  *  - texture formats: unsized/BGRA/desktop-only combinations -> ES ones
  */
 #include "sdl_bridge.h"
+#include "mew_scan.h"
 #include <pthread.h>
+#include <sys/stat.h>
 #define BCDEC_IMPLEMENTATION
 #include "../../third_party/stb/bcdec.h"
 
@@ -33,23 +35,180 @@ static w64_fn thunk(const char *name)
 #define DESKTOP(name) do { static w64_fn f_; if (!f_) f_ = thunk(name); f_(c); return; } while (0)
 #define HOST(var, name, type) static __typeof__(type) var; if (!var) var = (__typeof__(type))gl_host_proc(name)
 
-/* ---------------------------------------------------------------- shaders */
+/* ---------------------------------------------------------------- shaders + persistent disk cache */
 #define MAX_SH 65536
+#define MAX_PR 16384
+#define MAX_PR_SH 4
 static uint16_t g_sh_type[MAX_SH];
+static char g_sh_hash[MAX_SH][65]; /* SHA-256 hex of raw desktop GLSL source */
+static uint32_t g_pr_sh[MAX_PR][MAX_PR_SH];
+static uint8_t g_pr_sh_n[MAX_PR];
+static int g_shcache_init = 0;
+static int g_shcache_on = 0;
+static int g_progbin_ok = 0;
+static char g_shcache_dir[1024];
+static char g_drv_key[65];
+static uint32_t g_essl_hits, g_essl_misses, g_bin_hits, g_bin_misses;
+
+static void shcache_init_once(void)
+{
+    if (g_shcache_init) return;
+    g_shcache_init = 1;
+    if (getenv("W64_NO_SHADER_CACHE")) {
+        w64_log("[gl-es] shader cache disabled (W64_NO_SHADER_CACHE)");
+        return;
+    }
+    const char *env_dir = getenv("W64_SHADER_CACHE_DIR");
+    if (env_dir && *env_dir) {
+        snprintf(g_shcache_dir, sizeof g_shcache_dir, "%s", env_dir);
+    } else if (w64_userdir[0]) {
+        snprintf(g_shcache_dir, sizeof g_shcache_dir, "%s/shader_cache", w64_userdir);
+    } else {
+        return;
+    }
+    mkdir(g_shcache_dir, 0775);
+
+    /* Compute driver fingerprint so GPU driver / OS updates automatically invalidate old binaries */
+    HOST(gs, "glGetString", const char *(*)(uint32_t));
+    HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
+    const char *vend = gs ? gs(0x1F00 /* GL_VENDOR */) : "";
+    const char *rend = gs ? gs(0x1F01 /* GL_RENDERER */) : "";
+    const char *ver  = gs ? gs(0x1F02 /* GL_VERSION */) : "";
+    char fp[512];
+    int fplen = snprintf(fp, sizeof fp, "v1|%s|%s|%s", vend ? vend : "", rend ? rend : "", ver ? ver : "");
+    if (fplen < 0) fplen = 0;
+    if ((size_t)fplen >= sizeof fp) fplen = (int)sizeof fp - 1;
+    mew_sha256_hex((const uint8_t *)fp, (size_t)fplen, g_drv_key);
+
+    int32_t nfmt = 0;
+    if (gi) gi(0x87FE /* GL_NUM_PROGRAM_BINARY_FORMATS */, &nfmt);
+    void *p_get = gl_host_proc("glGetProgramBinary");
+    if (!p_get) p_get = gl_host_proc("glGetProgramBinaryOES");
+    void *p_put = gl_host_proc("glProgramBinary");
+    if (!p_put) p_put = gl_host_proc("glProgramBinaryOES");
+    g_progbin_ok = (nfmt > 0 && p_get && p_put) ? 1 : 0;
+    g_shcache_on = 1;
+    w64_log("[gl-es] shader cache active: dir=%s drv=%.12s prog_binary=%s (%d formats)",
+            g_shcache_dir, g_drv_key, g_progbin_ok ? "on" : "off", nfmt);
+}
+
 static void es_glCreateShader(CPU *c)
 {
     HOST(p, "glCreateShader", uint32_t (*)(uint32_t));
     uint32_t t = AU(0), id = p(t);
-    if (id < MAX_SH) g_sh_type[id] = (uint16_t)t;
+    if (id < MAX_SH) { g_sh_type[id] = (uint16_t)t; g_sh_hash[id][0] = 0; }
     RET(id);
 }
+
+static void es_glDeleteShader(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glDeleteShader");
+    HOST(p, "glDeleteShader", void (*)(uint32_t));
+    uint32_t id = AU(0);
+    if (id < MAX_SH) { g_sh_type[id] = 0; g_sh_hash[id][0] = 0; }
+    if (p) p(id);
+    RETV();
+}
+
+static void es_glCreateProgram(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glCreateProgram");
+    HOST(p, "glCreateProgram", uint32_t (*)(void));
+    uint32_t id = p ? p() : 0;
+    if (id < MAX_PR) g_pr_sh_n[id] = 0;
+    RET(id);
+}
+
+static void es_glDeleteProgram(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glDeleteProgram");
+    HOST(p, "glDeleteProgram", void (*)(uint32_t));
+    uint32_t id = AU(0);
+    if (id < MAX_PR) g_pr_sh_n[id] = 0;
+    if (p) p(id);
+    RETV();
+}
+
+static void es_glAttachShader(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glAttachShader");
+    HOST(p, "glAttachShader", void (*)(uint32_t, uint32_t));
+    uint32_t prog = AU(0), sh = AU(1);
+    if (prog < MAX_PR && sh < MAX_SH) {
+        int found = 0;
+        for (int i = 0; i < g_pr_sh_n[prog]; i++) if (g_pr_sh[prog][i] == sh) found = 1;
+        if (!found && g_pr_sh_n[prog] < MAX_PR_SH) g_pr_sh[prog][g_pr_sh_n[prog]++] = sh;
+    }
+    if (p) p(prog, sh);
+    RETV();
+}
+
+static void es_glDetachShader(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glDetachShader");
+    HOST(p, "glDetachShader", void (*)(uint32_t, uint32_t));
+    uint32_t prog = AU(0), sh = AU(1);
+    if (prog < MAX_PR) {
+        for (int i = 0; i < g_pr_sh_n[prog]; i++) {
+            if (g_pr_sh[prog][i] == sh) {
+                g_pr_sh[prog][i] = g_pr_sh[prog][--g_pr_sh_n[prog]];
+                break;
+            }
+        }
+    }
+    if (p) p(prog, sh);
+    RETV();
+}
+
 char *w64_gl_translate_shader(const char *src, uint32_t shader)
 {
+    shcache_init_once();
     int type = shader < MAX_SH ? g_sh_type[shader] : 0;
-    char *r = w64_glsl_to_essl(src, type ? type : 0x8B31, 310);
+    int eff_type = type ? type : 0x8B31;
+    char key[65];
+    size_t slen = strlen(src);
+    mew_sha256_hex((const uint8_t *)src, slen, key);
+    if (shader < MAX_SH) memcpy(g_sh_hash[shader], key, 65);
+
+    /* Fast path: check cached ESSL 3.10 translation on disk to skip glslang + SPIRV-Cross */
+    if (g_shcache_on) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/essl_%x_%.32s.glsl", g_shcache_dir, (unsigned)eff_type, key);
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            long sz = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            if (sz > 8 && sz < (1 << 20)) {
+                char *buf = malloc((size_t)sz + 1);
+                if (buf && fread(buf, 1, (size_t)sz, f) == (size_t)sz) {
+                    buf[sz] = 0;
+                    fclose(f);
+                    g_essl_hits++;
+                    return buf;
+                }
+                free(buf);
+            }
+            fclose(f);
+        }
+    }
+
+    char *r = w64_glsl_to_essl(src, eff_type, 310);
     if (!r) {
         w64_log("[gl-es] shader %u (type %#x) not translated; source follows\n%s", shader, type, src);
         return NULL;
+    }
+    g_essl_misses++;
+    if (g_shcache_on) {
+        char tmp[1220], dst[1200];
+        snprintf(dst, sizeof dst, "%s/essl_%x_%.32s.glsl", g_shcache_dir, (unsigned)eff_type, key);
+        snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+        FILE *f = fopen(tmp, "wb");
+        if (f) {
+            fwrite(r, 1, strlen(r), f);
+            fclose(f);
+            rename(tmp, dst);
+        }
     }
     if (getenv("W64_SHADER_DUMP")) {
         static int n;
@@ -58,6 +217,123 @@ char *w64_gl_translate_shader(const char *src, uint32_t shader)
         FILE *f = fopen(fn, "w"); if (f) { fputs(r, f); fclose(f); }
     }
     return r;
+}
+
+typedef struct {
+    uint32_t magic;
+    uint32_t format;
+    uint32_t length;
+    uint32_t reserved;
+} prog_bin_hdr_t;
+#define PROG_BIN_MAGIC 0x4250574Du /* "MWPB" */
+
+static void es_glLinkProgram(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glLinkProgram");
+    HOST(lp, "glLinkProgram", void (*)(uint32_t));
+    uint32_t prog = AU(0);
+    shcache_init_once();
+
+    if (!g_shcache_on || !g_progbin_ok || prog >= MAX_PR || g_pr_sh_n[prog] == 0) {
+        if (lp) lp(prog);
+        RETV();
+    }
+
+    /* Build deterministic cache key from driver fingerprint + sorted attached shader (type, sha256) */
+    uint32_t shs[MAX_PR_SH];
+    int n = g_pr_sh_n[prog];
+    int valid = 1;
+    for (int i = 0; i < n; i++) {
+        shs[i] = g_pr_sh[prog][i];
+        if (shs[i] >= MAX_SH || !g_sh_hash[shs[i]][0]) valid = 0;
+    }
+    if (!valid) { if (lp) lp(prog); RETV(); }
+    for (int i = 0; i < n; i++)
+        for (int j = i + 1; j < n; j++)
+            if (g_sh_type[shs[j]] < g_sh_type[shs[i]]) { uint32_t t = shs[i]; shs[i] = shs[j]; shs[j] = t; }
+
+    char key_in[512];
+    size_t off = (size_t)snprintf(key_in, sizeof key_in, "%s", g_drv_key);
+    for (int i = 0; i < n && off + 80 < sizeof key_in; i++)
+        off += (size_t)snprintf(key_in + off, sizeof key_in - off, "|%x:%s", (unsigned)g_sh_type[shs[i]], g_sh_hash[shs[i]]);
+    char pkey[65];
+    mew_sha256_hex((const uint8_t *)key_in, off, pkey);
+
+    char bin_path[1200];
+    snprintf(bin_path, sizeof bin_path, "%s/prog_%.32s.bin", g_shcache_dir, pkey);
+
+    HOST(gpiv, "glGetProgramiv", void (*)(uint32_t, uint32_t, int32_t *));
+    HOST(pparm, "glProgramParameteri", void (*)(uint32_t, uint32_t, int32_t));
+    static void (*p_progbin)(uint32_t, uint32_t, const void *, int32_t);
+    static void (*p_getbin)(uint32_t, int32_t, int32_t *, uint32_t *, void *);
+    if (!p_progbin) {
+        p_progbin = (void (*)(uint32_t, uint32_t, const void *, int32_t))gl_host_proc("glProgramBinary");
+        if (!p_progbin) p_progbin = (void (*)(uint32_t, uint32_t, const void *, int32_t))gl_host_proc("glProgramBinaryOES");
+    }
+    if (!p_getbin) {
+        p_getbin = (void (*)(uint32_t, int32_t, int32_t *, uint32_t *, void *))gl_host_proc("glGetProgramBinary");
+        if (!p_getbin) p_getbin = (void (*)(uint32_t, int32_t, int32_t *, uint32_t *, void *))gl_host_proc("glGetProgramBinaryOES");
+    }
+
+    /* 1. Try loading cached GPU program binary */
+    FILE *f = fopen(bin_path, "rb");
+    if (f && p_progbin && gpiv) {
+        prog_bin_hdr_t hdr;
+        if (fread(&hdr, sizeof hdr, 1, f) == 1 && hdr.magic == PROG_BIN_MAGIC &&
+            hdr.length > 0 && hdr.length < (16u << 20)) {
+            void *blob = malloc(hdr.length);
+            if (blob && fread(blob, 1, hdr.length, f) == hdr.length) {
+                fclose(f); f = NULL;
+                p_progbin(prog, hdr.format, blob, (int32_t)hdr.length);
+                free(blob);
+                int32_t linked = 0;
+                gpiv(prog, 0x8B82 /* GL_LINK_STATUS */, &linked);
+                if (linked) {
+                    g_bin_hits++;
+                    if (g_bin_hits == 1 || (g_bin_hits % 25) == 0)
+                        w64_log("[gl-es] shader cache stats: prog_bin hits=%u misses=%u | essl hits=%u misses=%u",
+                                g_bin_hits, g_bin_misses, g_essl_hits, g_essl_misses);
+                    RETV();
+                }
+            } else {
+                free(blob);
+            }
+        }
+        if (f) fclose(f);
+    }
+
+    /* 2. Cache miss (or driver rejected stale binary): link normally and save binary */
+    if (pparm) pparm(prog, 0x8257 /* GL_PROGRAM_BINARY_RETRIEVABLE_HINT */, 1);
+    if (lp) lp(prog);
+    g_bin_misses++;
+
+    if (gpiv && p_getbin) {
+        int32_t linked = 0, blen = 0;
+        gpiv(prog, 0x8B82 /* GL_LINK_STATUS */, &linked);
+        if (linked) gpiv(prog, 0x8741 /* GL_PROGRAM_BINARY_LENGTH */, &blen);
+        if (linked && blen > 0 && blen < (16 << 20)) {
+            void *blob = malloc((size_t)blen);
+            if (blob) {
+                int32_t out_len = 0;
+                uint32_t out_fmt = 0;
+                p_getbin(prog, blen, &out_len, &out_fmt, blob);
+                if (out_len > 0 && out_len <= blen) {
+                    char tmp[1220];
+                    snprintf(tmp, sizeof tmp, "%s.tmp", bin_path);
+                    FILE *wf = fopen(tmp, "wb");
+                    if (wf) {
+                        prog_bin_hdr_t hdr = { PROG_BIN_MAGIC, out_fmt, (uint32_t)out_len, 0 };
+                        fwrite(&hdr, sizeof hdr, 1, wf);
+                        fwrite(blob, 1, (size_t)out_len, wf);
+                        fclose(wf);
+                        rename(tmp, bin_path);
+                    }
+                }
+                free(blob);
+            }
+        }
+    }
+    RETV();
 }
 
 /* ---------------------------------------------------------------- no-ops and float variants */
@@ -125,14 +401,15 @@ static void es_glDisable(CPU *c)
     RETV();
 }
 
-/* ---------------------------------------------------------------- S3TC fallback */
-/* The game compresses its texture atlases to DXT5 itself and creates them the desktop way:
- * glTexImage3D with a compressed internal format and no data, then glCompressedTexSubImage3D.
- * OpenGL ES does not allow compressed formats in glTexImage*, so even on drivers that expose
- * S3TC (Adreno 840 in the Galaxy Z Fold8) the atlas gets no storage and the battle floor and
- * scenery are missing. On ES the textures are therefore always stored as RGBA8 and the blocks
- * decoded on upload (verified on Adreno 730 and 840). W64_S3TC=1 tries the driver's S3TC. */
+/* ---------------------------------------------------------------- S3TC native / RGBA8 fallback */
+/* The game compresses its texture atlases to DXT5 itself and allocates them the desktop way:
+ * glTexImage2D/3D with a compressed internal format and NULL data, followed by glCompressedTexSubImage*.
+ * OpenGL ES forbids compressed formats in glTexImage*, so when the driver exposes native S3TC
+ * (e.g. Adreno 740 on AYN Thor) we translate compressed glTexImage2D/3D -> glCompressedTexImage2D/3D
+ * (explicitly valid with data=NULL in GLES 3.0+), saving 4x VRAM and eliminating CPU bcdec decode!
+ * W64_NO_S3TC=1 forces RGBA8 CPU decode fallback if ever needed. */
 static int g_s3tc = -1;
+static int g_s3tc_verified = 0;
 static int has_s3tc(void)
 {
     if (g_s3tc >= 0) return g_s3tc;
@@ -146,9 +423,10 @@ static int has_s3tc(void)
         if (e && (!strcmp(e, "GL_EXT_texture_compression_s3tc") || !strcmp(e, "GL_NV_texture_compression_s3tc"))) g_s3tc = 1;
     }
     int drv = g_s3tc;
-    if (!getenv("W64_S3TC") || getenv("W64_NO_S3TC")) g_s3tc = 0;
-    w64_log("[gl-es] S3TC %s by the driver; DXT textures %s", drv ? "supported" : "not supported",
-            g_s3tc ? "passed through (W64_S3TC)" : "decoded to RGBA8");
+    const char *no_s3tc = getenv("W64_NO_S3TC");
+    if (no_s3tc && *no_s3tc && strcmp(no_s3tc, "0") != 0) g_s3tc = 0;
+    w64_log("[gl-es] S3TC %s by driver; DXT textures %s", drv ? "supported" : "not supported",
+            g_s3tc ? "native hardware S3TC (glCompressedTexImage* translation)" : "decoded to RGBA8 on CPU");
     return g_s3tc;
 }
 static int is_dxt(uint32_t f) { return (f >= 0x83F0 && f <= 0x83F3) || (f >= 0x8C4C && f <= 0x8C4F); }
@@ -502,6 +780,29 @@ static void es_glTexImage2D(CPU *c)
     int32_t lvl = AI(1), ifmt = AI(2), w = AI(3), h = AI(4), b = AI(5);
     const void *data = AP(8);
     log_tex_once("glTexImage2D", ifmt, fmt, type);
+    /* Native S3TC fast path: desktop GL calls glTexImage2D(compressed_fmt, NULL); ES requires glCompressedTexImage2D */
+    if (is_dxt((uint32_t)ifmt) && has_s3tc() && !data) {
+        HOST(cp, "glCompressedTexImage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, const void *));
+        int32_t img_sz = ((w + 3) / 4) * ((h + 3) / 4) * dxt_bytes((uint32_t)ifmt);
+        if (cp) {
+            if (!g_s3tc_verified) {
+                HOST(ge, "glGetError", uint32_t (*)(void));
+                if (ge) while (ge() != 0) {}
+                cp(tgt, lvl, (uint32_t)ifmt, w, h, 0, img_sz, NULL);
+                uint32_t err = ge ? ge() : 0;
+                if (err == 0) {
+                    g_s3tc_verified = 1;
+                    w64_log("[gl-es] native S3TC 2D allocation verified (%#x %dx%d)", (unsigned)ifmt, w, h);
+                    RETV();
+                }
+                w64_log("[gl-es] native S3TC 2D rejected (%#x), falling back to RGBA8", err);
+                g_s3tc = 0;
+            } else {
+                cp(tgt, lvl, (uint32_t)ifmt, w, h, 0, img_sz, NULL);
+                RETV();
+            }
+        }
+    }
     int sw = es_tex_fix(&ifmt, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
         size_t n = (size_t)w * (size_t)h;
@@ -540,6 +841,29 @@ static void es_glTexImage3D(CPU *c)
     const void *data = AP(9);
     log_tex_once("glTexImage3D", ifmt, fmt, type);
     if (getenv("W64_TEXLOG")) w64_log("[gl-es] glTexImage3D %dx%dx%d internal %#x", w, h, d, ifmt);
+    /* Native S3TC 3D/2D_ARRAY fast path: translate desktop glTexImage3D(compressed, NULL) -> glCompressedTexImage3D */
+    if (is_dxt((uint32_t)ifmt) && has_s3tc() && !data) {
+        HOST(cp, "glCompressedTexImage3D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, const void *));
+        int32_t img_sz = ((w + 3) / 4) * ((h + 3) / 4) * dxt_bytes((uint32_t)ifmt) * (d > 0 ? d : 1);
+        if (cp) {
+            if (!g_s3tc_verified) {
+                HOST(ge, "glGetError", uint32_t (*)(void));
+                if (ge) while (ge() != 0) {}
+                cp(tgt, lvl, (uint32_t)ifmt, w, h, d, 0, img_sz, NULL);
+                uint32_t err = ge ? ge() : 0;
+                if (err == 0) {
+                    g_s3tc_verified = 1;
+                    w64_log("[gl-es] native S3TC 3D allocation verified (%#x %dx%dx%d)", (unsigned)ifmt, w, h, d);
+                    RETV();
+                }
+                w64_log("[gl-es] native S3TC 3D rejected (%#x), falling back to RGBA8", err);
+                g_s3tc = 0;
+            } else {
+                cp(tgt, lvl, (uint32_t)ifmt, w, h, d, 0, img_sz, NULL);
+                RETV();
+            }
+        }
+    }
     int sw = es_tex_fix(&ifmt, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
         size_t n = (size_t)w * (size_t)h * (size_t)d;
@@ -929,6 +1253,12 @@ static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glRenderbufferStorageMultisample", es_glRenderbufferStorageMultisample },
     { "OPENGL32.dll", "glCopyTexSubImage2D", es_glCopyTexSubImage2D },
     { "OPENGL32.dll", "glCreateShader", es_glCreateShader },
+    { "OPENGL32.dll", "glDeleteShader", es_glDeleteShader },
+    { "OPENGL32.dll", "glCreateProgram", es_glCreateProgram },
+    { "OPENGL32.dll", "glDeleteProgram", es_glDeleteProgram },
+    { "OPENGL32.dll", "glAttachShader", es_glAttachShader },
+    { "OPENGL32.dll", "glDetachShader", es_glDetachShader },
+    { "OPENGL32.dll", "glLinkProgram", es_glLinkProgram },
     { "OPENGL32.dll", "glPolygonMode", es_glPolygonMode },
     { "OPENGL32.dll", "glPointSize", es_glPointSize },
     { "OPENGL32.dll", "glBindFragDataLocation", es_glBindFragDataLocation },

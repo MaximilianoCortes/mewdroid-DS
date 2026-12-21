@@ -633,6 +633,7 @@ pub fn aarch64_android_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     ISA.get_or_init(|| {
         let mut fb = settings::builder();
         fb.set("opt_level", "speed").unwrap();
+        fb.set("enable_probestack", "false").unwrap();
         fb.set("is_pic", "false").unwrap();
         let triple: target_lexicon::Triple = "aarch64-linux-android".parse().unwrap();
         let isa_builder = cranelift_codegen::isa::lookup(triple).expect("aarch64 isa missing");
@@ -647,6 +648,7 @@ pub(crate) fn host_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     ISA.get_or_init(|| {
         let mut fb = settings::builder();
         fb.set("opt_level", "speed").unwrap();
+        fb.set("enable_probestack", "false").unwrap();
         // `is_pic = false` keeps internal branches PC-relative while emitting exact
         // `Reloc::Abs8` 8-byte helper slots for colocated=false symbols (ASLR-safe disk cache).
         fb.set("is_pic", "false").unwrap();
@@ -657,6 +659,14 @@ pub(crate) fn host_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
         {
             let _ = isa_builder.enable("has_sse41");
             let _ = isa_builder.enable("has_popcnt");
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            // Snapdragon 8 Gen 2 (AYN Thor) and all ARMv8.1+ SoCs have LSE hardware atomics
+            // (single-instruction LDADDAL/CASAL instead of LL/SC retry loops).
+            if std::arch::is_aarch64_feature_detected!("lse") {
+                let _ = isa_builder.enable("has_lse");
+            }
         }
         let flags = settings::Flags::new(fb);
         isa_builder
