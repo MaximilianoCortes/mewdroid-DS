@@ -257,9 +257,9 @@ public class Launcher extends Activity {
         p.setGravity(Gravity.CENTER_VERTICAL);
         p.setPadding(dp(10), dp(8), dp(10), dp(8));
 
-        p.addView(row(getString(R.string.row_branch),
+        p.addView(stackedRow(getString(R.string.row_branch),
                 getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
-                branchPicker(), null));
+                branchPicker()));
         p.addView(line());
         steamStatus = text(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this), 13, body, SMOKE);
         LinearLayout steamRow = row(getString(R.string.row_steam), null, arrow(0),
@@ -273,7 +273,7 @@ public class Launcher extends Activity {
         TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, BRASS);
         p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
         p.addView(line());
-        p.addView(row(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker(), null));
+        p.addView(stackedRow(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker()));
         p.addView(line());
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
@@ -317,7 +317,7 @@ public class Launcher extends Activity {
                     recreate();
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i > 0) lp.leftMargin = dp(8);
             seg.addView(b[i], lp);
         }
@@ -345,12 +345,12 @@ public class Launcher extends Activity {
         };
         for (int i = 0; i < caps.length; i++) {
             final String v = String.valueOf(caps[i]);
-            b[i] = text(v, 18, strong, PAPER);
+            b[i] = text(v, 16, strong, PAPER);
             b[i].setGravity(Gravity.CENTER);
             b[i].setFocusable(true);
             b[i].setContentDescription(getString(R.string.fps_value, caps[i]));
             b[i].setOnClickListener(x -> { GameSettings.put(userDir(this), GameSettings.FRAME_CAP, v); paint.run(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(48));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i > 0) lp.leftMargin = dp(8);
             seg.addView(b[i], lp);
         }
@@ -487,6 +487,18 @@ public class Launcher extends Activity {
             r.setFocusable(true);
             r.setOnClickListener(click);
         }
+        return r;
+    }
+
+    /** Full-width label + description above a segmented picker so text never wraps into a narrow column. */
+    private LinearLayout stackedRow(String title, String help, View control) {
+        LinearLayout r = column();
+        r.setPadding(dp(14), dp(9), dp(14), dp(11));
+        r.addView(text(title, 17, strong, PAPER));
+        if (help != null) r.addView(text(help, 13, body, SMOKE));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        r.addView(control, lp);
         return r;
     }
 
