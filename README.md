@@ -13,8 +13,8 @@ turn order and your cats, and you can play from it ([`docs/second-screen.md`](do
 > only an extra for devices that have one: without it the game plays exactly as in the original port, nothing is missing
 > and nothing needs setting up.
 
-It is a fork of [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), which did the port itself:
-the runtime, the recompiler setup and the JIT. Without that work this project would not exist.
+It is a fork of zwaetschge's `mewgenics-android`, which did the port itself: the runtime, the recompiler setup and the
+JIT (the original repository is no longer on GitHub). Without that work this project would not exist.
 
 <img src="docs/images/duo-play.webp" alt="A fight on an AYN Thor: a card is picked on the bottom screen and aimed on the top one" width="540">
 

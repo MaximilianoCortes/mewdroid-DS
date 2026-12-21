@@ -1,7 +1,7 @@
 # MewDroid Duo – inoffizieller Mewgenics-Port für Android, mit optionalem zweitem Bildschirm
 
-Ein Fork von [zwaetschge/mewgenics-android](https://github.com/zwaetschge/mewgenics-android), von dem der Port selbst
-stammt. Neu sind der zweite Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) in sieben Sprachen, das Startmenü
+Ein Fork von zwaetschges `mewgenics-android`, von dem der Port selbst stammt (das ursprüngliche Repository ist nicht mehr
+auf GitHub). Neu sind der zweite Bildschirm ([`docs/second-screen.md`](docs/second-screen.md)) in sieben Sprachen, das Startmenü
 und stabile 30 fps im eigenen Zug: Auf einem AYN Thor mit dem niedrigsten CPU-Profil fiel Version 0.3.7 dort auf 8 fps.
 
 > **Ein Bildschirm reicht.** Läuft auf jedem normalen Android-Handy, Tablet oder Handheld mit einem Bildschirm. Der zweite
