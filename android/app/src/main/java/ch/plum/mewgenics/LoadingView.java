@@ -5,10 +5,14 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.AnimationDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -24,6 +28,7 @@ final class LoadingView extends LinearLayout {
 
     private final Activity act;
     private final ProgressBar bar;
+    private final AnimationDrawable catsAnim;
     private final long t0 = SystemClock.elapsedRealtime(), expected;
     private boolean leaving;
     private int last, smooth, waited;
@@ -52,16 +57,22 @@ final class LoadingView extends LinearLayout {
         setGravity(Gravity.CENTER);
         setBackgroundColor(a.getColor(R.color.gatera_puerta));
 
-        ImageView mark = new ImageView(a);
-        mark.setImageResource(R.drawable.mew_cats_hero);
-        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        android.graphics.drawable.GradientDrawable frame = new android.graphics.drawable.GradientDrawable();
+        FrameLayout heroBox = new FrameLayout(a);
+        GradientDrawable frame = new GradientDrawable();
         frame.setColor(0xFFDCD2BC);
         frame.setCornerRadius(dp(12));
         frame.setStroke(dp(3), 0xFF1A1614);
-        mark.setBackground(frame);
-        mark.setClipToOutline(true);
-        addView(mark, new LayoutParams(dp(240), dp(160)));
+        heroBox.setBackground(frame);
+        heroBox.setPadding(dp(3), dp(3), dp(3), dp(3));
+        heroBox.setClipToOutline(true);
+
+        ImageView mark = new ImageView(a);
+        mark.setImageResource(R.drawable.mew_loading_anim);
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        Drawable d = mark.getDrawable();
+        catsAnim = (d instanceof AnimationDrawable) ? (AnimationDrawable) d : null;
+        heroBox.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addView(heroBox, new LayoutParams(dp(288), dp(192)));
 
         TextView name = new TextView(a);
         name.setText(R.string.app_name);
@@ -89,9 +100,17 @@ final class LoadingView extends LinearLayout {
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); post(tick); }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (catsAnim != null) post(catsAnim::start);
+        post(tick);
+    }
 
-    @Override protected void onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(tick);
+        if (catsAnim != null) catsAnim.stop();
+        super.onDetachedFromWindow();
+    }
 
     private void leave() {
         if (leaving) return;
