@@ -47,6 +47,7 @@ data class CloudSyncResult(
     val downloaded: Int = 0,
     val uploaded: Int = 0,
     val conflicts: Int = 0,
+    val failedDownloads: Int = 0,
     val blockedByBeta: Boolean = false,
     val summary: String = ""
 )
@@ -118,7 +119,11 @@ object SteamCloudManager {
      */
     suspend fun syncBidirectional(ctx: Context): CloudSyncResult = withContext(Dispatchers.IO) {
         val pull = pullSaves(ctx)
-        if (!pull.ok) return@withContext pull
+        if (!pull.ok || pull.failedDownloads > 0) {
+            val msg = if (pull.failedDownloads > 0) "${pull.summary} (push blocked: ${pull.failedDownloads} pull failure(s))" else pull.summary
+            SteamSessionStore.updateCloudStatus(ctx, msg)
+            return@withContext pull.copy(ok = false, summary = msg)
+        }
         if (isPushBlocked(ctx)) {
             val summary = "${pull.summary} (push locked: Beta)"
             SteamSessionStore.updateCloudStatus(ctx, summary)
@@ -168,6 +173,7 @@ object SteamCloudManager {
                 val db = SteamSyncDb.get(ctx)
                 var downloaded = 0
                 var conflicts = 0
+                var failedDownloads = 0
                 var backupCreated = false
 
                 for (rf in savFiles) {
@@ -220,10 +226,12 @@ object SteamCloudManager {
                     val bytes = downloadCloudFile(cloud, rf.fullPath, remoteSha)
                     if (bytes == null) {
                         Log.w(TAG, "Skipped '${rf.fullPath}': download or SHA-1 verification failed")
+                        failedDownloads++
                         continue
                     }
                     if (!isValidSqlite(bytes)) {
                         Log.w(TAG, "Skipped '${rf.fullPath}': downloaded payload (${bytes.size} B) is not valid SQLite3")
+                        failedDownloads++
                         continue
                     }
 
@@ -238,10 +246,19 @@ object SteamCloudManager {
                     downloaded++
                 }
 
-                val summary = if (downloaded > 0) "Pulled $downloaded save(s) from Steam Cloud"
-                else "Saves up to date (${savFiles.size} in Cloud)"
+                val summary = when {
+                    failedDownloads > 0 -> "Pull incomplete: $downloaded ok, $failedDownloads failed"
+                    downloaded > 0 -> "Pulled $downloaded save(s) from Steam Cloud"
+                    else -> "Saves up to date (${savFiles.size} in Cloud)"
+                }
                 SteamSessionStore.updateCloudStatus(ctx, summary)
-                CloudSyncResult(true, downloaded = downloaded, conflicts = conflicts, summary = summary)
+                CloudSyncResult(
+                    ok = failedDownloads == 0,
+                    downloaded = downloaded,
+                    conflicts = conflicts,
+                    failedDownloads = failedDownloads,
+                    summary = summary
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "pullSaves failed: ${e.message}", e)
                 CloudSyncResult(false, summary = "Cloud pull error: ${e.message}")
@@ -323,9 +340,17 @@ object SteamCloudManager {
                         )
                         continue
                     }
-                    if (remoteMatch != null && prev == null && bytes.size <= 65536 && remoteMatch.rawSize > bytes.size) {
-                        Log.w(TAG, "Refusing to overwrite larger remote '${f.name}' (${remoteMatch.rawSize} B) with unsynced local stub (${bytes.size} B)")
-                        continue
+                    // Strict optimistic concurrency (CAS): NEVER overwrite an existing remote Cloud file
+                    // unless this device previously synced that exact remote SHA-1 lineage.
+                    if (remoteMatch != null) {
+                        if (prev == null || !prev.remoteSha1.equals(remoteMatch.shaHex, ignoreCase = true)) {
+                            Log.w(
+                                TAG,
+                                "CAS BLOCK: refusing to overwrite remote '${f.name}' (remoteSha=${remoteMatch.shaHex.take(10)}, " +
+                                    "syncedRemoteSha=${prev?.remoteSha1?.take(10) ?: "none"}). Pull must succeed first."
+                            )
+                            continue
+                        }
                     }
                     if (prev == null && bytes.size <= 40960) {
                         Log.w(TAG, "Refusing to auto-upload brand-new empty save skeleton '${f.name}' (${bytes.size} B)")
