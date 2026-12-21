@@ -55,9 +55,9 @@ echo "sdk.dir=$SDK" > android/local.properties
 VER=$(grep -o 'versionName = "[^"]*"' android/app/build.gradle.kts | cut -d'"' -f2)
 mkdir -p out
 if [ "$LAZY" = "1" ]; then
-  OUT="out/MewDroid-Duo-$VER.apk"
+  OUT="out/MewDroid-DS-$VER.apk"
 else
-  OUT="out/MewDroid-Duo-AOT-$VER.apk"
+  OUT="out/MewDroid-DS-AOT-$VER.apk"
 fi
 cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
 ls -lh "$OUT"

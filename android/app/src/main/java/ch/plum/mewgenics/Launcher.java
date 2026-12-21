@@ -1,6 +1,5 @@
 package ch.plum.mewgenics;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -14,7 +13,6 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
-import android.graphics.drawable.Animatable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -39,9 +37,9 @@ import android.widget.TextView;
 import java.io.File;
 
 /**
- * MewDroid Duo's start menu. On the left the mark and Play; on the right the few choices that matter before playing (game
- * language, frame-rate cap, second-screen panel, skipping this menu) and, one step further, everything else: render
- * size, touch buttons, saves, game files and logs. The menu speaks the language chosen for the game.
+ * MewDroid DS's start menu. On the left the cats hero and Play; on the right the few choices that matter before playing
+ * (branch, Steam account, game language, frame-rate cap, second-screen panel, skipping this menu) and, one step further,
+ * everything else: render size, touch buttons, Thor controls, saves, game files and logs.
  */
 public class Launcher extends Activity {
     private static final int PICK_FOLDER = 1;
@@ -52,7 +50,7 @@ public class Launcher extends Activity {
     static final String PREFS = "mewgenics";
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
-    static final String PREF_TOUCH_PILL = "touch_pill";      // floating R / M helper pill
+    static final String PREF_TOUCH_PILL = "touch_pill_v2";   // floating R / M helper pill (OFF by default)
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
     static final String PREF_SKIP_MENU = "skip_menu";        // the icon opens the game straight away
     static final String PREF_PERF = "performance_report";    // CPU / GPU / memory measurements in runtime.log
@@ -64,9 +62,10 @@ public class Launcher extends Activity {
     static final String PREF_PILL_X = "pill_x";
     static final String PREF_PILL_Y = "pill_y";
 
-    // a painted door with its brass
-    static final int DOOR = 0xFF173F39, PANEL = 0xFF0E2B27, LINE = 0xFF245049, BRASS = 0xFFE5AE4A,
-            BRASS_DARK = 0xFFB98A33, SMOKE = 0xFF9CC2B8, PAPER = 0xFFF2EBDD, ALERT = 0xFFF5B08F;
+    // Vintage Mewgenics / 2000s Newgrounds Flash parchment & thick black ink palette
+    static final int DOOR = 0xFFDCD2BC, PANEL = 0xFFF3ECDC, LINE = 0xFFC5B99E, BRASS = 0xFFE5B84B,
+            BRASS_DARK = 0xFFC6962C, SMOKE = 0xFF564B40, PAPER = 0xFF1A1614, ALERT = 0xFFB03A2E,
+            INK = 0xFF1A1614, MOSS = 0xFF4F7B55;
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
 
     private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus;
@@ -143,12 +142,13 @@ public class Launcher extends Activity {
         pages = new ScrollView(this);
         pages.setFillViewport(true);
         pages.setVerticalScrollBarEnabled(false);
-        GradientDrawable panel = shape(PANEL, 6);
-        panel.setStroke(dp(1), LINE);
+        GradientDrawable panel = shape(PANEL, 10);
+        panel.setStroke(dp(3), INK);
         pages.setBackground(panel);
         pages.setClipToOutline(true);
+        pages.setElevation(dp(4));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f);
-        lp.setMargins(0, dp(20), dp(24), dp(20));
+        lp.setMargins(0, dp(16), dp(20), dp(16));
         root.addView(pages, lp);
         setContentView(root);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -181,39 +181,48 @@ public class Launcher extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER_VERTICAL);
         boolean low = getResources().getConfiguration().screenHeightDp < 420;   // phones lying down: Play must fit
-        col.setPadding(dp(40), dp(low ? 10 : 16), dp(36), dp(low ? 10 : 16));
+        col.setPadding(dp(24), dp(low ? 8 : 14), dp(22), dp(low ? 8 : 14));
+
+        FrameLayout heroBox = new FrameLayout(this);
+        GradientDrawable heroFrame = shape(DOOR, 12);
+        heroFrame.setStroke(dp(3), INK);
+        heroBox.setBackground(heroFrame);
+        heroBox.setPadding(dp(3), dp(3), dp(3), dp(3));
+        heroBox.setClipToOutline(true);
 
         ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.gatera_marca_anim);
-        mark.setScaleType(ImageView.ScaleType.FIT_START);
-        col.addView(mark, new LinearLayout.LayoutParams(dp(low ? 64 : 90), dp(low ? 78 : 110)));
-        // the flap swings once when the menu opens
-        if (swing && ValueAnimator.areAnimatorsEnabled() && mark.getDrawable() instanceof Animatable)
-            mark.postDelayed(((Animatable) mark.getDrawable())::start, 350);
+        mark.setImageResource(R.drawable.mew_cats_hero);
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        heroBox.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        TextView title = text(getString(R.string.app_name), low ? 46 : 58, display, PAPER);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 132 : 186));
+        col.addView(heroBox, mlp);
+
+        TextView title = text(getString(R.string.app_name) + "!", low ? 34 : 42, display, INK);
         title.setIncludeFontPadding(false);
-        col.addView(title, below(6));
-        col.addView(text(getString(R.string.tagline), 15, body, SMOKE), below(2));
+        title.setShadowLayer(0f, dp(2), dp(2), 0xFFF7F1E2);
+        col.addView(title, below(8));
+        col.addView(text(getString(R.string.tagline), 13.5f, body, SMOKE), below(2));
 
-        play = text(getString(R.string.btn_play), 24, display, PANEL);
+        play = text(getString(R.string.btn_play), 24, display, INK);
         play.setGravity(Gravity.CENTER);
         StateListDrawable plate = new StateListDrawable();
         plate.addState(new int[] { android.R.attr.state_pressed }, new Plate(BRASS_DARK, 0));
-        plate.addState(new int[] { android.R.attr.state_focused }, new Plate(BRASS, PAPER));
+        plate.addState(new int[] { android.R.attr.state_focused }, new Plate(BRASS, MOSS));
         plate.addState(new int[0], new Plate(BRASS, 0));
         play.setBackground(plate);
         play.setFocusable(true);
         play.setOnClickListener(v -> { if (Prepare.needed(this)) prepare(true); else startGame(); });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60));
-        plp.topMargin = dp(low ? 14 : 20);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+        plp.topMargin = dp(low ? 10 : 16);
         col.addView(play, plp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(BRASS));
+        bar.setProgressTintList(ColorStateList.valueOf(INK));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
         bar.setVisibility(View.GONE);
-        col.addView(bar, below(12));
+        col.addView(bar, below(10));
 
         status = text("", 13.5f, body, SMOKE);
         status.setVisibility(View.GONE);
@@ -271,7 +280,7 @@ public class Launcher extends Activity {
         ((LinearLayout) steamRow.getChildAt(0)).addView(steamStatus);
         p.addView(steamRow);
         p.addView(line());
-        TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, BRASS);
+        TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, MOSS);
         p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
         p.addView(line());
         p.addView(stackedRow(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker()));
@@ -300,14 +309,14 @@ public class Launcher extends Activity {
         for (int i = 0; i < ids.length; i++) {
             final String target = ids[i];
             boolean on = target.equals(now);
-            b[i] = text(getString(labels[i]), 15, strong, on ? PANEL : PAPER);
+            b[i] = text(getString(labels[i]), 15, strong, INK);
             b[i].setGravity(Gravity.CENTER);
             b[i].setPadding(dp(12), 0, dp(12), 0);
             b[i].setFocusable(true);
             StateListDrawable bg = new StateListDrawable();
-            GradientDrawable f = shape(on ? BRASS : 0, 5), n = shape(on ? BRASS : 0, 5);
-            f.setStroke(dp(2), PAPER);
-            if (!on) n.setStroke(dp(1), SMOKE);
+            GradientDrawable f = shape(on ? BRASS : DOOR, 7), n = shape(on ? BRASS : DOOR, 7);
+            f.setStroke(dp(3), MOSS);
+            n.setStroke(dp(2), INK);
             bg.addState(new int[] { android.R.attr.state_focused }, f);
             bg.addState(new int[0], n);
             b[i].setBackground(bg);
@@ -334,13 +343,13 @@ public class Launcher extends Activity {
             for (int i = 0; i < caps.length; i++) {
                 boolean on = String.valueOf(caps[i]).equals(now);
                 StateListDrawable bg = new StateListDrawable();
-                GradientDrawable f = shape(on ? BRASS : 0, 5), n = shape(on ? BRASS : 0, 5);
-                f.setStroke(dp(2), PAPER);
-                if (!on) n.setStroke(dp(1), SMOKE);
+                GradientDrawable f = shape(on ? BRASS : DOOR, 7), n = shape(on ? BRASS : DOOR, 7);
+                f.setStroke(dp(3), MOSS);
+                n.setStroke(dp(2), INK);
                 bg.addState(new int[] { android.R.attr.state_focused }, f);
                 bg.addState(new int[0], n);
                 b[i].setBackground(bg);
-                b[i].setTextColor(on ? PANEL : PAPER);
+                b[i].setTextColor(INK);
                 b[i].setSelected(on);
             }
         };
@@ -373,7 +382,7 @@ public class Launcher extends Activity {
             if (i % 2 == 0) { pair = new LinearLayout(this); p.addView(pair); }
             final String code = GameSettings.CODES[i];
             boolean on = code.equals(now);
-            TextView t = text(GameSettings.NAMES[i], 18, on ? strong : body, on ? BRASS : PAPER);
+            TextView t = text(GameSettings.NAMES[i], 18, on ? strong : body, on ? MOSS : PAPER);
             t.setGravity(Gravity.CENTER_VERTICAL);
             t.setPadding(dp(14), 0, dp(14), 0);
             t.setTextLocale(GameSettings.locale(code));
@@ -402,7 +411,7 @@ public class Launcher extends Activity {
         for (int i = 0; i < modes.length; i++) {
             final int mode = modes[i], me = i;
             dots[i] = new RadioButton(this);
-            dots[i].setButtonTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, { } }, new int[] { BRASS, SMOKE }));
+            dots[i].setButtonTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, { } }, new int[] { MOSS, SMOKE }));
             dots[i].setClickable(false);
             dots[i].setFocusable(false);
             dots[i].setChecked(mode == cur);
@@ -413,7 +422,7 @@ public class Launcher extends Activity {
         }
 
         p.addView(heading(R.string.hdr_touch));
-        p.addView(toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, true), true, PREF_TOUCH_PILL));
+        p.addView(toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, false), true, PREF_TOUCH_PILL));
         p.addView(toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS));
         p.addView(toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD));
         p.addView(toggleRow(R.string.combat_zoom_label, getString(R.string.combat_zoom_help), prefs.getBoolean(PREF_COMBAT_ZOOM, false), true, PREF_COMBAT_ZOOM));
@@ -507,8 +516,8 @@ public class Launcher extends Activity {
     private View toggleRow(int title, String help, boolean on, boolean enabled, String pref) {
         Switch s = new Switch(this);
         int[][] st = { { android.R.attr.state_checked }, { } };
-        s.setThumbTintList(new ColorStateList(st, new int[] { BRASS, SMOKE }));
-        s.setTrackTintList(new ColorStateList(st, new int[] { BRASS_DARK, 0xFF4F7A71 }));
+        s.setThumbTintList(new ColorStateList(st, new int[] { BRASS, 0xFF7A6D5E }));
+        s.setTrackTintList(new ColorStateList(st, new int[] { MOSS, LINE }));
         s.setChecked(on);
         s.setClickable(false);
         s.setFocusable(false);
@@ -553,8 +562,8 @@ public class Launcher extends Activity {
     }
 
     private TextView heading(int s) {
-        TextView t = text(getString(s), 19, display, BRASS);
-        t.setPadding(dp(14), dp(24), dp(14), dp(4));
+        TextView t = text(getString(s), 19, display, INK);
+        t.setPadding(dp(14), dp(22), dp(14), dp(4));
         t.setAccessibilityHeading(true);
         return t;
     }
@@ -566,15 +575,15 @@ public class Launcher extends Activity {
     }
 
     private TextView button(int label, View.OnClickListener click) {
-        TextView t = text(getString(label), 15, strong, PAPER);
+        TextView t = text(getString(label), 15, strong, INK);
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(48));
-        t.setPadding(dp(16), dp(6), dp(16), dp(6));
+        t.setMinHeight(dp(46));
+        t.setPadding(dp(14), dp(6), dp(14), dp(6));
         StateListDrawable bg = new StateListDrawable();
-        GradientDrawable pr = shape(LINE, 5), fo = shape(0, 5), no = shape(0, 5);
-        pr.setStroke(dp(1), SMOKE);
-        fo.setStroke(dp(2), BRASS);
-        no.setStroke(dp(1), SMOKE);
+        GradientDrawable pr = shape(BRASS, 7), fo = shape(PANEL, 7), no = shape(PANEL, 7);
+        pr.setStroke(dp(2), INK);
+        fo.setStroke(dp(3), MOSS);
+        no.setStroke(dp(2), INK);
         bg.addState(new int[] { android.R.attr.state_pressed }, pr);
         bg.addState(new int[] { android.R.attr.state_focused }, fo);
         bg.addState(new int[0], no);
@@ -619,9 +628,9 @@ public class Launcher extends Activity {
 
     private StateListDrawable rowStates() {
         StateListDrawable s = new StateListDrawable();
-        GradientDrawable f = shape(0, 5);
-        f.setStroke(dp(2), BRASS);
-        s.addState(new int[] { android.R.attr.state_pressed }, shape(LINE, 5));
+        GradientDrawable f = shape(0, 7);
+        f.setStroke(dp(2), MOSS);
+        s.addState(new int[] { android.R.attr.state_pressed }, shape(DOOR, 7));
         s.addState(new int[] { android.R.attr.state_focused }, f);
         return s;
     }
@@ -638,19 +647,26 @@ public class Launcher extends Activity {
         return lp;
     }
 
-    /** The door's boards: a dark joint and the light on its edge. The joints frame the text, they never cross it. */
+    /** Vintage aged parchment canvas with subtle hand-inked Mewgenics notebook border and sepia vignette. */
     private static final class Planks extends Drawable {
-        private final Paint p = new Paint();
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int edge, thin;
         Planks(int edge, int thin) { this.edge = edge; this.thin = Math.max(1, thin); }
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
             c.drawColor(DOOR);
-            for (int x : new int[] { b.left + edge, b.left + Math.round(b.width() * 0.42f) - edge }) {
-                p.setColor(0x38000000);
-                c.drawRect(x, b.top, x + thin, b.bottom, p);
-                p.setColor(0x12FFFFFF);
-                c.drawRect(x + thin, b.top, x + 2 * thin, b.bottom, p);
+            // Subtle worn notebook vertical stitch/grain accents
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x14000000);
+            int m = Math.max(4, edge / 3);
+            c.drawRect(b.left, b.top, b.right, b.top + m, p);
+            c.drawRect(b.left, b.bottom - m, b.right, b.bottom, p);
+            c.drawRect(b.left, b.top, b.left + m, b.bottom, p);
+            c.drawRect(b.right - m, b.top, b.right, b.bottom, p);
+            // Warm horizontal paper fold line
+            p.setColor(0x0E3A2F26);
+            for (int y = b.top + edge * 2; y < b.bottom; y += edge * 2) {
+                c.drawRect(b.left, y, b.right, y + thin, p);
             }
         }
         @Override public void setAlpha(int a) { }
@@ -658,32 +674,30 @@ public class Launcher extends Activity {
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** Play's brass plate, screwed to the door. */
+    /** Chunky Flash/Mewgenics hand-inked Play button with solid black outline and comic drop shadow. */
     private final class Plate extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int color, ring;
         Plate(int color, int ring) { this.color = color; this.ring = ring; }
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
-            float r = dp(6);
+            float r = dp(10), sh = dp(4), sw = dp(3);
+            // Hard offset comic shadow
             p.setStyle(Paint.Style.FILL);
+            p.setColor(INK);
+            c.drawRoundRect(b.left + sh, b.top + sh, b.right, b.bottom, r, r, p);
+            // Main mustard plate
+            float right = b.right - sh, bottom = b.bottom - sh;
             p.setColor(color);
-            c.drawRoundRect(b.left, b.top, b.right, b.bottom, r, r, p);
-            float in = dp(13), s = dp(4), cy = b.exactCenterY();
-            for (float cx : new float[] { b.left + in, b.right - in }) {
-                p.setColor(BRASS_DARK == color ? 0xFF8C6724 : BRASS_DARK);
-                c.drawCircle(cx, cy, s, p);
-                p.setColor(PANEL);
-                p.setStrokeWidth(dp(1));
-                c.drawLine(cx - s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.6f, p);
-            }
-            if (ring != 0) {
-                float w = dp(3);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(w);
-                p.setColor(ring);
-                c.drawRoundRect(b.left + w / 2, b.top + w / 2, b.right - w / 2, b.bottom - w / 2, r, r, p);
-            }
+            c.drawRoundRect(b.left + sw / 2, b.top + sw / 2, right - sw / 2, bottom - sw / 2, r, r, p);
+            // Subtle top highlight stripe
+            p.setColor(0x38FFF8E0);
+            c.drawRoundRect(b.left + sw * 2, b.top + sw * 1.6f, right - sw * 2, b.top + (bottom - b.top) * 0.36f, r * 0.5f, r * 0.5f, p);
+            // Thick hand-inked black outline (or moss focus ring)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(sw);
+            p.setColor(ring != 0 ? ring : INK);
+            c.drawRoundRect(b.left + sw / 2, b.top + sw / 2, right - sw / 2, bottom - sw / 2, r, r, p);
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(ColorFilter f) { }
@@ -871,7 +885,7 @@ public class Launcher extends Activity {
         GameSettings.prepare(userDir(this), frameCap(), steamId);
         Intent i = new Intent(this, MewActivity.class);
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
-        i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, true));
+        i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, false));
         i.putExtra(PREF_THOR_CONTROLS, prefs.getBoolean(PREF_THOR_CONTROLS, true));
         i.putExtra(PREF_CLEAN_TOP_HUD, prefs.getBoolean(PREF_CLEAN_TOP_HUD, false));
         i.putExtra(PREF_COMBAT_ZOOM, prefs.getBoolean(PREF_COMBAT_ZOOM, false));

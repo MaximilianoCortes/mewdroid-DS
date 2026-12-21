@@ -53,8 +53,15 @@ final class LoadingView extends LinearLayout {
         setBackgroundColor(a.getColor(R.color.gatera_puerta));
 
         ImageView mark = new ImageView(a);
-        mark.setImageResource(R.drawable.gatera_marca);
-        addView(mark, new LayoutParams(dp(90), dp(110)));
+        mark.setImageResource(R.drawable.mew_cats_hero);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        android.graphics.drawable.GradientDrawable frame = new android.graphics.drawable.GradientDrawable();
+        frame.setColor(0xFFDCD2BC);
+        frame.setCornerRadius(dp(12));
+        frame.setStroke(dp(3), 0xFF1A1614);
+        mark.setBackground(frame);
+        mark.setClipToOutline(true);
+        addView(mark, new LayoutParams(dp(240), dp(160)));
 
         TextView name = new TextView(a);
         name.setText(R.string.app_name);
@@ -65,15 +72,16 @@ final class LoadingView extends LinearLayout {
                 .setFontVariationSettings("'wght' 800, 'wdth' 78, 'opsz' 72").setFallback("sans-serif").build();
         if (t != null) name.setTypeface(t);
         LayoutParams np = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        np.topMargin = dp(10);
+        np.topMargin = dp(12);
         addView(name, np);
 
         bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(Launcher.BRASS));
+        bar.setProgressTintList(ColorStateList.valueOf(Launcher.INK));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFFB9AC92));
         bar.setContentDescription(a.getString(R.string.status_loading));
-        LayoutParams bp = new LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(22);
+        LayoutParams bp = new LayoutParams(dp(240), ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = dp(18);
         addView(bar, bp);
     }
 
