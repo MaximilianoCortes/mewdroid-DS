@@ -3,6 +3,12 @@
     <string name="app_name">MewDroid Duo</string>
     <string name="tagline">An unofficial Mewgenics port for Android, with an optional second screen.</string>
 
+    <string name="row_branch">Game branch</string>
+    <string name="branch_default">Default</string>
+    <string name="branch_beta">Beta</string>
+    <string name="row_branch_default_help">Stable profile (files/game &amp; files/user).</string>
+    <string name="row_branch_beta_help">Isolated Beta profile (files/game_beta &amp; files/user_beta). Cloud auto-push locked.</string>
+    <string name="panel_beta_degraded">Beta/custom build: second screen runs in safe degraded mode.</string>
     <string name="row_language">Language</string>
     <string name="row_fps">Frames per second</string>
     <string name="row_fps_help">30 is recommended: steady, cooler and easier on the battery.</string>

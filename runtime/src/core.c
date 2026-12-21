@@ -3,6 +3,7 @@
  */
 #define _GNU_SOURCE
 #include "w64.h"
+#include "mew_scan.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -296,6 +297,8 @@ int w64_has_override(uint64_t va)
     return 0;
 }
 
+extern void hle_libs_register(void);
+
 static void ht_build(void)
 {
     g_ht = calloc(HT_SIZE, sizeof *g_ht);
@@ -308,11 +311,9 @@ static void ht_build(void)
     }
 #endif
     int off = getenv("W64_NO_OVERRIDES") != NULL;
-#ifdef W64_LAZY_JIT
-    /* Address-pinned hot overrides (stb_dxt, miniz) only apply to the matching Steam build. */
-    if (w64_image_base != 0x140000000ull || w64_image_size != 22495232u || w64_entry != 0x140d3e8acull) off = 1;
-#endif
-    g_ovr_active = !off;
+    g_novr = 0;
+    if (!off) hle_libs_register();
+    g_ovr_active = !off && g_novr > 0;
     for (int k = 0; k < g_novr && !off; k++) {
         uint32_t h = ht_hash(g_ovr[k].va);
         while (g_ht[h].va && g_ht[h].va != g_ovr[k].va) h = (h + 1) & (HT_SIZE - 1);
@@ -729,6 +730,7 @@ int w64_load(const char *exe_path)
         v = 2; memcpy(g_peb + 0x124, &v, 4);            /* OSPlatformId */
         v = 8; memcpy(g_peb + 0xB8, &v, 4);             /* NumberOfProcessors */
     }
+    mew_scan_init(w64_image_base, w64_image_size, w64_entry, f, (size_t)st.st_size);
     ht_build();
     free(f);
 #ifdef W64_LAZY_JIT
@@ -755,7 +757,7 @@ static void *watchdog(void *arg)
             int n = 0;
             for (uint64_t p = c->rsp; p + 8 <= base && n < 8 && p < c->rsp + 0x4000; p += 8) {
                 uint64_t v = rd64(p);
-                if (v > w64_image_base + 0x1000 && v < w64_image_base + w64_image_size && v < 0x140e3f000ull) {
+                if (mew_in_text(v)) {
                     o += (size_t)snprintf(buf + o, sizeof buf - o, " %llx", (unsigned long long)v); n++;
                 }
             }

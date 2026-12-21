@@ -76,19 +76,14 @@ public class Launcher extends Activity {
     private boolean gameLaunched = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    /** Where the game data is imported to (Launcher import, USB copy). */
-    static File importDir(Context a) { return new File(a.getExternalFilesDir(null), "game"); }
+    /** Where the game data is imported to (Launcher import, USB copy) for the active branch. */
+    static File importDir(Context a) { return GameProfile.importDir(a); }
     /** Where Plum Hub's store puts the app's companion files (its OBB folder). */
     static File obbDir(Context a) { return a.getObbDir(); }
-    /** The game data the game runs from: the imported copy, else the Plum Hub download. */
-    static File gameDir(Context a) {
-        File imp = importDir(a);
-        if (GameImporter.installed(imp)) return imp;
-        File obb = obbDir(a);
-        if (obb != null && GameImporter.installed(obb)) return obb;
-        return imp;
-    }
-    static File userDir(Context a) { return new File(a.getExternalFilesDir(null), "user"); }
+    /** The game data the game runs from for the active branch. */
+    static File gameDir(Context a) { return GameProfile.gameDir(a); }
+    /** Active branch user directory (files/user for default, files/user_beta for beta). */
+    static File userDir(Context a) { return GameProfile.userDir(a); }
 
     static int getRenderMode(SharedPreferences prefs) {
         if (prefs.contains(PREF_RENDER_MODE)) return prefs.getInt(PREF_RENDER_MODE, 1);
@@ -100,7 +95,7 @@ public class Launcher extends Activity {
     /** The menu's own language is the game's, not the device's. */
     @Override protected void attachBaseContext(Context base) {
         Configuration c = new Configuration();
-        c.setLocale(GameSettings.locale(GameSettings.language(new File(base.getExternalFilesDir(null), "user"))));
+        c.setLocale(GameSettings.locale(GameSettings.language(GameProfile.userDir(base))));
         super.attachBaseContext(base.createConfigurationContext(c));
     }
 
@@ -254,6 +249,10 @@ public class Launcher extends Activity {
         p.setGravity(Gravity.CENTER_VERTICAL);
         p.setPadding(dp(10), dp(8), dp(10), dp(8));
 
+        p.addView(row(getString(R.string.row_branch),
+                getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
+                branchPicker(), null));
+        p.addView(line());
         TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, BRASS);
         p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
         p.addView(line());
@@ -262,7 +261,8 @@ public class Launcher extends Activity {
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             boolean game = GameImporter.installed(gameDir(this));
-            int help = !second ? R.string.row_panel_none : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_missing
+            int help = !second ? R.string.row_panel_none
+                    : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_beta_degraded
                     : !BuildConfig.LAZY_JIT && !MewPanel.installed(this) ? R.string.panel_push : R.string.row_panel_help;
             p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
             p.addView(line());
@@ -271,6 +271,40 @@ public class Launcher extends Activity {
         p.addView(line());
         p.addView(row(getString(R.string.row_more), getString(R.string.row_more_help), arrow(0), v -> show(PAGE_MORE)));
         return p;
+    }
+
+    private View branchPicker() {
+        LinearLayout seg = new LinearLayout(this);
+        final String[] ids = { GameProfile.BRANCH_DEFAULT, GameProfile.BRANCH_BETA };
+        final int[] labels = { R.string.branch_default, R.string.branch_beta };
+        final TextView[] b = new TextView[ids.length];
+        String now = GameProfile.activeBranch(this);
+        for (int i = 0; i < ids.length; i++) {
+            final String target = ids[i];
+            boolean on = target.equals(now);
+            b[i] = text(getString(labels[i]), 15, strong, on ? PANEL : PAPER);
+            b[i].setGravity(Gravity.CENTER);
+            b[i].setPadding(dp(12), 0, dp(12), 0);
+            b[i].setFocusable(true);
+            StateListDrawable bg = new StateListDrawable();
+            GradientDrawable f = shape(on ? BRASS : 0, 5), n = shape(on ? BRASS : 0, 5);
+            f.setStroke(dp(2), PAPER);
+            if (!on) n.setStroke(dp(1), SMOKE);
+            bg.addState(new int[] { android.R.attr.state_focused }, f);
+            bg.addState(new int[0], n);
+            b[i].setBackground(bg);
+            b[i].setSelected(on);
+            b[i].setOnClickListener(x -> {
+                if (!target.equals(GameProfile.activeBranch(this))) {
+                    GameProfile.setBranch(this, target);
+                    recreate();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+            if (i > 0) lp.leftMargin = dp(8);
+            seg.addView(b[i], lp);
+        }
+        return seg;
     }
 
     private View fpsPicker() {
@@ -666,19 +700,29 @@ public class Launcher extends Activity {
         }
     };
 
-    private long jitCacheBytes() {
-        File cacheDir = new File(userDir(this), "jit_cache");
+    private static long dirBytes(File dir) {
         long total = 0;
-        File[] cf = cacheDir.listFiles();
-        if (cf != null) for (File f : cf) if (f.isFile()) total += f.length();
+        File[] cf = dir.listFiles();
+        if (cf != null) for (File f : cf) total += f.isDirectory() ? dirBytes(f) : f.length();
         return total;
     }
 
-    private void clearJitCache() {
-        File cacheDir = new File(userDir(this), "jit_cache");
+    private static int clearDirFiles(File dir) {
         int removed = 0;
-        File[] cf = cacheDir.listFiles();
-        if (cf != null) for (File f : cf) if (f.isFile() && f.delete()) removed++;
+        File[] cf = dir.listFiles();
+        if (cf != null) for (File f : cf) {
+            if (f.isDirectory()) { removed += clearDirFiles(f); f.delete(); }
+            else if (f.delete()) removed++;
+        }
+        return removed;
+    }
+
+    private long jitCacheBytes() {
+        return dirBytes(new File(userDir(this), "jit_cache"));
+    }
+
+    private void clearJitCache() {
+        int removed = clearDirFiles(new File(userDir(this), "jit_cache"));
         refresh();
         say(getString(R.string.status_jit_cleared, removed), false);
     }
@@ -779,9 +823,12 @@ public class Launcher extends Activity {
         int mode = getRenderMode(getSharedPreferences(PREFS, MODE_PRIVATE));
         String resLabel = mode == 3 ? "960px Low"
                 : (mode == 0 ? "1280px Perf" : (mode == 2 ? "Full native" : "1920px Std"));
+        String sha = GameProfile.exeSha256(this);
         return "=== Mewgenics Diagnostics ===\n"
                 + "App: " + BuildConfig.VERSION_NAME + " (versionCode=" + BuildConfig.VERSION_CODE
-                + ", mode=" + (BuildConfig.LAZY_JIT ? "Lazy JIT" : "AOT") + ")\n"
+                + ", mode=" + (BuildConfig.LAZY_JIT ? "Lazy JIT" : "AOT")
+                + ", branch=" + GameProfile.activeBranch(this)
+                + ", exe=" + (sha.length() >= 12 ? sha.substring(0, 12) : "none") + ")\n"
                 + "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " (Android " + android.os.Build.VERSION.RELEASE + ", SDK " + android.os.Build.VERSION.SDK_INT + ", ABI " + abi + ")\n"
                 + "Render Resolution: " + resLabel + " | Renderer: OpenGL ES 3.x (SDL3)\n"

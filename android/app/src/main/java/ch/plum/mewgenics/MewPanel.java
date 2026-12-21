@@ -73,14 +73,14 @@ final class MewPanel extends Presentation {
         return new File(dir(ctx), "index.html").isFile();
     }
 
-    static File dir(Context ctx) { return new File(ctx.getExternalFilesDir(null), "panel"); }
+    static File dir(Context ctx) { return GameProfile.panelDir(ctx); }
 
     /**
-     * La pantalla donde va el panel, o null si no toca: hace falta la versión del juego para la que están hechos los
-     * enganches, una segunda pantalla, el paquete copiado y la casilla del lanzador puesta.
+     * La pantalla donde va el panel, o null si no toca: una segunda pantalla, el paquete copiado y la casilla del
+     * lanzador puesta. En builds Beta no verificadas la parte nativa degrada de forma segura sin colgar el juego.
      */
     static Display displayFor(android.app.Activity ctx) {
-        if (!GameImporter.knownBuild(Launcher.gameDir(ctx)) || !installed(ctx)) return null;
+        if (!installed(ctx)) return null;
         if (!ctx.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE).getBoolean(Launcher.PREF_PANEL, true)) return null;
         return findSecondDisplay(ctx);
     }

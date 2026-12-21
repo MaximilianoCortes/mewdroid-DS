@@ -197,7 +197,7 @@ impl FullWriter {
         self.file.write_all(&self.buf)
     }
 
-    /// Mark it complete, put it in place and drop the files of other versions.
+    /// Mark it complete, put it in place and prune only superseded cache-format versions of this same build.
     pub fn finish(mut self) -> std::io::Result<()> {
         self.file.flush()?;
         let mut f = self.file.into_inner().map_err(|e| e.into_error())?;
@@ -205,10 +205,17 @@ impl FullWriter {
         f.write_all(&header(self.pe_size, FLAG_COMPLETE))?;
         f.sync_all()?;
         fs::rename(&self.part, &self.path)?;
-        if let Some(Ok(dir)) = self.path.parent().map(fs::read_dir) {
+        // Only remove older CACHE_VERSION files for the same build suffix (-<arch>-<sha16>.bin),
+        // preserving caches of other game builds (e.g. default vs beta) living in the same tree.
+        let keep_name = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let build_suffix = keep_name
+            .strip_prefix(&format!("mewjit-v{CACHE_VERSION}-"))
+            .map(|rest| format!("-{rest}"));
+        if let (Some(suffix), Some(Ok(dir))) = (build_suffix, self.path.parent().map(fs::read_dir)) {
             for e in dir.flatten() {
                 let n = e.file_name();
-                if n.to_string_lossy().starts_with("mewjit-") && e.path() != self.path {
+                let s = n.to_string_lossy();
+                if s.starts_with("mewjit-v") && s.ends_with(&suffix) && e.path() != self.path {
                     let _ = fs::remove_file(e.path());
                 }
             }

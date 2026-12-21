@@ -479,12 +479,39 @@ pub unsafe fn invoke_jit(c: *mut SeCpu, target: u64, func: SeNtFn64, has_eh: boo
     func(c)
 }
 
+/// Active guest PE code bounds (populated by `w64_jit_init` / `w64_jit_add_image`).
+static IMAGE_LO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x14000_0000);
+static IMAGE_HI: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x20000_0000);
+
+pub(crate) fn set_guest_image_bounds(lo: u64, hi: u64) {
+    IMAGE_LO.store(lo, Ordering::Release);
+    IMAGE_HI.store(hi, Ordering::Release);
+}
+
+pub(crate) fn expand_guest_image_bounds(lo: u64, hi: u64) {
+    let cur_lo = IMAGE_LO.load(Ordering::Acquire);
+    let cur_hi = IMAGE_HI.load(Ordering::Acquire);
+    if lo < cur_lo {
+        IMAGE_LO.store(lo, Ordering::Release);
+    }
+    if hi > cur_hi {
+        IMAGE_HI.store(hi, Ordering::Release);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn is_guest_image_va(target: u64) -> bool {
+    let lo = IMAGE_LO.load(Ordering::Relaxed);
+    let hi = IMAGE_HI.load(Ordering::Relaxed);
+    target >= lo && target < hi
+}
+
 /// Dispatch one NT target directly (without touching the caller's stack frame).
-/// Guest PE code (0x140000000..0x200000000) goes straight to JIT; HLE sentinels (0xE5E30000..)
-/// and native DXVK COM vtables go through `c->dispatch(c, target)`.
+/// Guest PE code goes straight to JIT; HLE sentinels (0xE5E30000..)
+/// and native COM vtables go through `c->dispatch(c, target)`.
 #[inline]
 unsafe fn nt_dispatch_one(c: *mut SeCpu, target: u64, _resume: u64, _rsp_after_push: u64) -> i32 {
-    if (0x14000_0000..0x20000_0000).contains(&target) {
+    if is_guest_image_va(target) {
         if let Some((func, has_eh)) = crate::nt_fast_lookup_global(target) {
             return invoke_jit(c, target, func, has_eh);
         }

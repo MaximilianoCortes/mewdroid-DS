@@ -80,7 +80,10 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     }
     for (id, name) in PAPER {
         jobs.push(Box::new(move || {
-            let (w, h, px) = ui.bitmap(id)?;
+            let Ok((w, h, px)) = ui.bitmap(id) else {
+                // Resilient degradation on Beta builds if ui.swf renumbers paper bitmaps.
+                return Ok(());
+            };
             let mut im = Image { w, h, px };
             if name == "caja" { im = middle_box(&im) }
             save(&format!("img/papel/{name}.webp"), &im.png())        // the page asks for .webp; browsers go by the content
@@ -182,10 +185,16 @@ fn middle_box(im: &Image) -> Image {
 }
 
 /// With no save loaded: the title's logo in white, dug in the earth.
+/// Falls back to an empty SVG if a beta `ui.swf` renumbered the unnamed logo character ID.
 fn logo(ui: &Swf) -> Result<String, String> {
-    let shape = ui.frames(LOGO).first().and_then(|f| f.iter().find_map(|x| x.1.id)).ok_or("logo not found: this game version is not supported")?;
+    let fallback = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-375 -95 750 195\"></svg>".to_string();
+    let Some(shape) = ui.frames(LOGO).first().and_then(|f| f.iter().find_map(|x| x.1.id)) else {
+        return Ok(fallback);
+    };
     let parts = ui.shape(shape);
-    let runs = parts.iter().find_map(|p| if let Part::Fill(_, r) = p { Some(r) } else { None }).ok_or("the logo is empty")?;
+    let Some(runs) = parts.iter().find_map(|p| if let Part::Fill(_, r) = p { Some(r) } else { None }) else {
+        return Ok(fallback);
+    };
     let mut d = String::new();
     for run in runs {
         let p = |q: (i32, i32)| format!("{} {}", q.0 as f64 / 20.0, q.1 as f64 / 20.0);

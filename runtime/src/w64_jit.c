@@ -7,6 +7,7 @@
 #ifdef W64_LAZY_JIT
 #define _GNU_SOURCE
 #include "w64.h"
+#include "mew_scan.h"
 #include "eh64.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -248,14 +249,10 @@ extern int  mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest) WEAK;
 extern void mew_box_done(uint64_t dest, uint64_t cat, int ok) WEAK;
 extern void mew_nulo(uint64_t fn, uint64_t rsp) WEAK;
 
-static const uint64_t k_hooks[] = {
-    0x140952760ull, 0x14010A9B0ull, 0x1401FACC0ull, 0x1400AE7C0ull, 0x140913A90ull,
-    0x1401B8A90ull, 0x140289D90ull, 0x14029F2C0ull, 0x14004EEC0ull, 0x14095B770ull,
-};
-
 /* Put a cat in (or out of) the adventure box from the game's own thread; see tools/mew_box_patch.py. */
 static void box_serve(SeCpu *sc)
 {
+    if (!mew_syms.va_box_hook || !mew_syms.va_box_move) return;
     uint64_t cat = 0, dest = 0;
     if (!mew_box_take2(sc->r[1], &cat, &dest)) return;
     CPU *c = (CPU *)sc->execution_context;
@@ -265,27 +262,24 @@ static void box_serve(SeCpu *sc)
     c2.rcx = dest;
     c2.rdx = cat;
     c2.rsp = ((c2.rsp - 0x800ull) & ~0xFull) - 8ull;    /* as after a call: rsp % 16 == 8 */
-    wr64(c2.rsp, 0x1400AE7C0ull);
-    dispatch(&c2, 0x1402E88D0ull);
+    wr64(c2.rsp, mew_syms.va_box_hook);
+    dispatch(&c2, mew_syms.va_box_move);
     mew_box_done(dest, cat, rd64((cat & 0x00FFFFFFFFFFFFFFull) + 0xe8ull) == dest);
 }
 
 static int32_t jit_entry_hook(SeCpu *sc, uint64_t va)
 {
     uint64_t rcx = sc->r[1];
-    switch (va) {
-    case 0x140952760ull: mew_log_hook((const void *)(uintptr_t)sc->r[2]); break;
-    case 0x14010A9B0ull: mew_turn_hook(rcx); break;
-    case 0x1401FACC0ull: mew_housecat_hook(rcx); break;
-    case 0x1400AE7C0ull: box_serve(sc); break;
-    case 0x140913A90ull: mew_event_hook(rcx); break;
-    case 0x1401B8A90ull: mew_titulo_hook(); break;
-    case 0x140289D90ull: mew_pausa_hook(); break;
-    case 0x14029F2C0ull: mew_salir_hook(); break;
-    case 0x14004EEC0ull:
-    case 0x14095B770ull:
-        if (rcx) break;
-        mew_nulo(va, sc->r[4]);                         /* no object: return 0 instead of crashing */
+    if (va == mew_syms.va_log_hook && mew_log_hook) mew_log_hook((const void *)(uintptr_t)sc->r[2]);
+    else if (va == mew_syms.va_turn_hook && mew_turn_hook) mew_turn_hook(rcx);
+    else if (va == mew_syms.va_housecat_hook && mew_housecat_hook) mew_housecat_hook(rcx);
+    else if (va == mew_syms.va_box_hook && mew_box_take2) box_serve(sc);
+    else if (va == mew_syms.va_event_hook && mew_event_hook) mew_event_hook(rcx);
+    else if (va == mew_syms.va_titulo_hook && mew_titulo_hook) mew_titulo_hook();
+    else if (va == mew_syms.va_pausa_hook && mew_pausa_hook) mew_pausa_hook();
+    else if (va == mew_syms.va_salir_hook && mew_salir_hook) mew_salir_hook();
+    else if ((va == mew_syms.va_nulo_1 || va == mew_syms.va_nulo_2) && !rcx) {
+        if (mew_nulo) mew_nulo(va, sc->r[4]);           /* no object: return 0 instead of crashing */
         sc->r[0] = 0;
         sc->rip = rd64(sc->r[4]);
         sc->r[4] += 8;
@@ -294,11 +288,23 @@ static int32_t jit_entry_hook(SeCpu *sc, uint64_t va)
     return 0;
 }
 
-static void install_hooks(uint64_t base, uint64_t size, uint64_t entry)
+static void install_hooks(void)
 {
-    if (base != 0x140000000ull || size != 22495232u || entry != 0x140d3e8acull || !mew_log_hook) return;
-    w64_jit_set_entry_hook((void *)(uintptr_t)jit_entry_hook);
-    for (size_t i = 0; i < sizeof k_hooks / sizeof *k_hooks; i++) w64_jit_hook_va(k_hooks[i]);
+    if (!mew_log_hook) return;
+    uint64_t hooks[] = {
+        mew_syms.va_log_hook, mew_syms.va_turn_hook, mew_syms.va_housecat_hook,
+        mew_syms.va_box_hook, mew_syms.va_event_hook, mew_syms.va_titulo_hook,
+        mew_syms.va_pausa_hook, mew_syms.va_salir_hook, mew_syms.va_nulo_1, mew_syms.va_nulo_2,
+    };
+    int installed = 0;
+    for (size_t i = 0; i < sizeof hooks / sizeof *hooks; i++) {
+        if (hooks[i]) {
+            if (!installed) w64_jit_set_entry_hook((void *)(uintptr_t)jit_entry_hook);
+            w64_jit_hook_va(hooks[i]);
+            installed++;
+        }
+    }
+    if (installed) w64_log("[jit] installed %d entry hooks", installed);
 }
 
 /* ---- malloc and free of the game's CRT, called straight from translated code ----
@@ -341,34 +347,31 @@ static int32_t nat_strmap_find(SeCpu *sc)
                                                     (const uint8_t *)(uintptr_t)sc->r[8], sc->r[9]);
     return nat_ret(sc);
 }
-static void install_natives(uint64_t base, uint64_t size, uint64_t entry)
+static void install_natives(void)
 {
-    if (base != 0x140000000ull || size != 22495232u || entry != 0x140d3e8acull) return;
     if (getenv("W64_ALLOCLOG") || getenv("W64_NO_OVERRIDES")) return;       /* the allocation log hangs from HeapAlloc */
-    g_guest_malloc = (SeNtFn64)(uintptr_t)w64_jit_native(0x140d6d1f8ull, nat_malloc);
-    if (!g_guest_malloc) return;
-    w64_jit_native(0x140d4cb40ull, nat_malloc);     /* jmp malloc */
-    w64_jit_native(0x140d6d140ull, nat_free);
-    w64_jit_native(0x140d4cb24ull, nat_free);       /* jmp free */
-    w64_jit_native(0x140124df0ull, nat_strmap_find);
-    w64_jit_native(0x140dabee0ull, nat_memcmp);
-    w64_log("[jit] malloc, free, memcmp and the string-map find run on the host");
+    int count = 0;
+    if (mew_syms.va_malloc) {
+        g_guest_malloc = (SeNtFn64)(uintptr_t)w64_jit_native(mew_syms.va_malloc, nat_malloc);
+        if (g_guest_malloc) {
+            count++;
+            if (mew_syms.va_malloc_thunk) { w64_jit_native(mew_syms.va_malloc_thunk, nat_malloc); count++; }
+            if (mew_syms.va_free)         { w64_jit_native(mew_syms.va_free, nat_free); count++; }
+            if (mew_syms.va_free_thunk)   { w64_jit_native(mew_syms.va_free_thunk, nat_free); count++; }
+        }
+    }
+    if (mew_syms.va_strmap_find) { w64_jit_native(mew_syms.va_strmap_find, nat_strmap_find); count++; }
+    if (mew_syms.va_memcmp)      { w64_jit_native(mew_syms.va_memcmp, nat_memcmp); count++; }
+    if (count) w64_log("[jit] %d hot native offloads active", count);
 }
 
 /* Translate a whole Mewgenics.exe into <cache_dir>, before the first start (menu of the app). */
 int mew_pretranslate(const uint8_t *exe, size_t len, const char *cache_dir, int threads,
                      int32_t (*progress)(void *, int32_t, int32_t), void *ctx)
 {
-    uint32_t pe;
     if (len < 4096) return -2;
-    memcpy(&pe, exe + 0x3c, 4);
-    if (pe > 3000) return -2;
-    uint32_t entry, size;
-    uint64_t base;
-    memcpy(&entry, exe + pe + 24 + 16, 4);
-    memcpy(&base, exe + pe + 24 + 24, 8);
-    memcpy(&size, exe + pe + 24 + 56, 4);
-    install_hooks(base, size, base + entry);
+    mew_scan_resolve_hooks_from_file(exe, len);
+    install_hooks();
     return w64_jit_pretranslate(exe, len, cache_dir, threads, progress, ctx);
 }
 
@@ -377,13 +380,19 @@ static int g_jit_ready;
 int w64_jit_setup(const char *userdir)
 {
     if (!w64_image_base || !w64_image_size) return -1;
-    char cdir[1200];
-    snprintf(cdir, sizeof cdir, "%s/jit_cache", userdir && *userdir ? userdir : ".");
-    mkdir(cdir, 0777);
+    char root_cdir[1100], cdir[1200];
+    snprintf(root_cdir, sizeof root_cdir, "%s/jit_cache", userdir && *userdir ? userdir : ".");
+    mkdir(root_cdir, 0777);
+    if (mew_syms.exe_sha256[0]) {
+        snprintf(cdir, sizeof cdir, "%s/%s", root_cdir, mew_syms.exe_sha256);
+        mkdir(cdir, 0777);
+    } else {
+        snprintf(cdir, sizeof cdir, "%s", root_cdir);
+    }
     w64_jit_set_log_hook((void *)(uintptr_t)jit_log_cb);
     w64_jit_set_eh_hook((void *)(uintptr_t)w64_jit_eh_call);
     w64_for_each_override(skip_override_cb);
-    install_hooks(w64_image_base, w64_image_size, w64_entry);
+    install_hooks();
 #ifdef __ANDROID__
     char chk[92] = "";
     __system_property_get("debug.mew.jitcheck", chk);
@@ -394,7 +403,7 @@ int w64_jit_setup(const char *userdir)
         w64_log("[jit] w64_jit_init failed");
         return -1;
     }
-    install_natives(w64_image_base, w64_image_size, w64_entry);
+    install_natives();
     uint64_t comp = 0, cached = 0;
     w64_jit_stats(&comp, &cached);
     w64_log("[jit] Lazy JIT ready (base %#llx size %#llx, %llu cached functions from %s)",

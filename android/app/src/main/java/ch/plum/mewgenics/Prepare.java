@@ -29,7 +29,7 @@ final class Prepare {
 
     private Prepare() { }
 
-    private static File cacheDir(Context a) { return new File(Launcher.userDir(a), "jit_cache"); }
+    private static File cacheDir(Context a) { return GameProfile.jitCacheDir(a); }
 
     private static String id(File f) { return f.length() + " " + f.lastModified(); }
 
@@ -37,8 +37,12 @@ final class Prepare {
         try { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
     }
 
-    /** Names the translated code goes with: the game file and the format. */
-    private static String codeStamp(Context a) { return BuildConfig.JIT_CACHE + " " + id(new File(Launcher.gameDir(a), "Mewgenics.exe")); }
+    /** Names the translated code goes with: cache format version + executable SHA-256. */
+    private static String codeStamp(Context a) {
+        String sha = GameProfile.exeSha256(a);
+        if (sha.isEmpty()) sha = id(new File(Launcher.gameDir(a), "Mewgenics.exe"));
+        return BuildConfig.JIT_CACHE + " " + sha;
+    }
 
     /** Names the drawings go with: the game's data, the mods and the format. */
     private static String panelStamp(Context a) {
@@ -59,7 +63,7 @@ final class Prepare {
 
     private static boolean panelNeeded(Activity a) {
         android.content.SharedPreferences p = a.getSharedPreferences(Launcher.PREFS, Context.MODE_PRIVATE);
-        if (!p.getBoolean(Launcher.PREF_PANEL, true) || MewPanel.findSecondDisplay(a) == null || !GameImporter.knownBuild(Launcher.gameDir(a))) return false;
+        if (!p.getBoolean(Launcher.PREF_PANEL, true) || MewPanel.findSecondDisplay(a) == null) return false;
         String s = panelStamp(a);
         return !read(new File(MewPanel.dir(a), "stamp")).equals(s) && !s.equals(p.getString(PREF_PANEL_FAILED, ""));
     }

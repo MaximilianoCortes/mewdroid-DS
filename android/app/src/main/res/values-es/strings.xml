@@ -3,6 +3,12 @@
     <string name="app_name">MewDroid Duo</string>
     <string name="tagline">Port no oficial de Mewgenics para Android, con segunda pantalla opcional.</string>
 
+    <string name="row_branch">Rama del juego</string>
+    <string name="branch_default">Estable</string>
+    <string name="branch_beta">Beta</string>
+    <string name="row_branch_default_help">Perfil estable (files/game y files/user).</string>
+    <string name="row_branch_beta_help">Perfil Beta aislado (files/game_beta y files/user_beta). Auto-push a Steam Cloud bloqueado.</string>
+    <string name="panel_beta_degraded">Build Beta/personalizada: la segunda pantalla funciona en modo seguro degradado.</string>
     <string name="row_language">Idioma</string>
     <string name="row_fps">Fotogramas por segundo</string>
     <string name="row_fps_help">Se recomienda 30: va estable, se calienta menos y gasta menos batería.</string>

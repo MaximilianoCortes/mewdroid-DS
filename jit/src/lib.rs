@@ -374,9 +374,11 @@ pub unsafe extern "C" fn w64_jit_init(
     }
     let eng = engine();
     let pe = MappedPe::from_memory(image_base, image_bytes, image_size);
+    memory::expand_guest_image_bounds(pe.base, pe.base.saturating_add(pe.size as u64));
     let pe_sha16 = code_sha16(&pe);
 
     eng.nt_table.clear();
+    memory::set_guest_image_bounds(pe.base, pe.base.saturating_add(pe.size as u64));
     call_table_init(pe.code_lo, pe.code_hi);
     let cache_dir_str = if !cache_dir.is_null() {
         CStr::from_ptr(cache_dir).to_str().unwrap_or("")
@@ -424,6 +426,7 @@ pub unsafe extern "C" fn w64_jit_add_image(
     }
     let eng = engine();
     let pe = MappedPe::from_memory(image_base, image_bytes, image_size);
+    memory::expand_guest_image_bounds(pe.base, pe.base.saturating_add(pe.size as u64));
     eprintln!(
         "[jit] add_image base=0x{:x} size=0x{:x} code=0x{:x}..0x{:x} pdata={} eh={}",
         pe.base,

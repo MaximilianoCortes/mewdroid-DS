@@ -69,6 +69,7 @@ public class MewActivity extends SDLActivity {
     }
 
     @Override protected void onCreate(Bundle b) {
+        branchEnv();
         if (MewPanel.displayFor(this) != null) GameSettings.endTurnKey(Launcher.userDir(this));
         boolean perf = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).getBoolean(Launcher.PREF_PERF, false);
         perfEnv(perf);   // before SDL starts the game thread, which reads them once
@@ -92,6 +93,17 @@ public class MewActivity extends SDLActivity {
         }
         if (mLayout != null && gameFrames() == 0) mLayout.addView(new LoadingView(this), new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void branchEnv() {
+        try {
+            android.system.Os.setenv("W64_BRANCH", GameProfile.activeBranch(this), true);
+            android.system.Os.setenv("W64_IS_BETA", GameProfile.isBetaOrCustomBuild(this) ? "1" : "0", true);
+            String sha = GameProfile.exeSha256(this);
+            if (!sha.isEmpty()) android.system.Os.setenv("W64_EXE_SHA256", sha, true);
+        } catch (Exception e) {
+            Log.w("mew", "setenv branchEnv", e);
+        }
     }
 
     /**

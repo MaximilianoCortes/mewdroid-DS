@@ -2727,7 +2727,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 if matches!(ins.op0_kind(), OpKind::NearBranch64 | OpKind::NearBranch32 | OpKind::NearBranch16) {
                     let t = ins.near_branch_target();
                     let tv = self.b.ins().iconst(types::I64, t as i64);
-                    self.emit_call_ex(tv, next_pc, (0x14000_0000..0x20000_0000).contains(&t));
+                    self.emit_call_ex(tv, next_pc, t >= self.code.0 && t < self.code.1);
                 } else {
                     let tv = self.read_op(ins, 0, 8);
                     self.emit_call_ex(tv, next_pc, false);

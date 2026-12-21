@@ -6,6 +6,7 @@
  */
 #define _GNU_SOURCE
 #include "w64.h"
+#include "mew_scan.h"
 #include <fcntl.h>
 #include <SDL3/SDL.h>
 #include <android/log.h>
@@ -178,16 +179,13 @@ static void *vol_thread(void *arg)
  *   (−1 = sin límite; en los volcados: −1 en el queso y la pata de gato, 1 en la bomba pequeña, de un uso).
  * Los personajes del combate van seguidos cada 0xEE0 bytes. Todo se lee con process_vm_readv: si algo ya
  * no existe, la lectura falla y se devuelve vacío en vez de romper el juego. */
-#define CH_VT 0x140f12b58ull
 #define CH_STRIDE 0xEE0
-#define PB_VT 0x140f8aac8ull   /* glaiel::PlayerBrain */
-#define CUERPO_VT 0x140f787a0ull   /* estado «cuerpo» de un abatido: +0x5c golpes que le quedan */
 static volatile uint64_t g_cur_unit;
 static volatile int g_turns;
 
 static uint64_t rd_q(uint64_t a) { uint64_t v = 0; return vol_read(a, &v, 8) ? v & 0x00FFFFFFFFFFFFFFull : 0; }
 static int rd_i(uint64_t a, int *v) { return vol_read(a, v, 4); }
-static int is_char(uint64_t a) { uint64_t v = 0; return a && vol_read(a, &v, 8) && v == CH_VT; }
+static int is_char(uint64_t a) { uint64_t v = 0; return a && mew_syms.vt_character && vol_read(a, &v, 8) && v == mew_syms.vt_character; }
 static int rd_str(uint64_t a, char *dst, size_t cap)
 {
     uint64_t sz = 0, cp = 0;
@@ -266,7 +264,8 @@ static struct { uint64_t h; int off; } g_bot[48]; static int g_nbot, g_finoff;
 static void leer_botones(uint64_t u)
 {
     g_nbot = 0; g_finoff = -1;
-    uint64_t m = unico(u, T_COMBATMENU, 0x141120d40ull), a = m ? rd_q(m + 0xf0) : 0, z = m ? rd_q(m + 0xf8) : 0, tab = m ? rd_q(m + 0x128) : 0;
+    uint64_t m = mew_syms.vt_combat_menu ? unico(u, T_COMBATMENU, mew_syms.vt_combat_menu) : 0;
+    uint64_t a = m ? rd_q(m + 0xf0) : 0, z = m ? rd_q(m + 0xf8) : 0, tab = m ? rd_q(m + 0x128) : 0;
     uint8_t fo = 0; if (m && vol_read(m + 0x143, &fo, 1)) g_finoff = fo != 0;
     for (; a && tab && a < z && g_nbot < 48; a += 8) {
         uint64_t bt = rd_q(a); int es = 0, k = -1, tipo = 0, st = 0;
@@ -298,8 +297,8 @@ static int hostil(uint64_t u)
 {
     int16_t f = 0; uint8_t amigo = 0;
     if (!vol_read(u + 0x350, &f, 2)) return 0;
-    if ((uint16_t)f > 0xd) return f != 1;
-    vol_read(0x1413c455eull + (uint64_t)f, &amigo, 1);
+    if ((uint16_t)f > 0xd || !mew_syms.va_faction_table) return f != 1;
+    vol_read(mew_syms.va_faction_table + (uint64_t)f, &amigo, 1);
     return !amigo;
 }
 static int le_toca(uint64_t c)
@@ -331,13 +330,13 @@ static void hab_json(jbuf *b, uint64_t u, uint64_t h)
  * RTTI: «.?AVBruise@glaiel@@»). El icono sale de una tabla del juego (unordered_map en 0x1413c48b0: lista en +8, tamaño
  * en +0x10; nodo: clave std::string en +0x10, fotograma de StatusIcon en +0x30, −1 = no se enseña), que se lee una vez.
  * Sacado del ejecutable: todos comparten el método 28 («mi icono»), que busca su nombre ahí (0x1404933e0). */
-#define EST_TABLA 0x1413c48b0ull
 typedef struct { uint64_t vt; int ic; char id[48]; } est_clase;
 static int est_icono(const char *id)
 {
     static struct { char id[48]; int ic; } *tab; static int n = -1;
+    if (!mew_syms.va_est_tabla) return -1;
     if (n < 0) {
-        uint64_t cab = rd_q(EST_TABLA + 8), tam = rd_q(EST_TABLA + 0x10);
+        uint64_t cab = rd_q(mew_syms.va_est_tabla + 8), tam = rd_q(mew_syms.va_est_tabla + 0x10);
         if (!cab || !tam || tam > 4096) return -2;   /* aún sin rellenar: se vuelve a mirar */
         tab = calloc((size_t)tam, sizeof *tab); n = 0;
         for (uint64_t x = rd_q(cab); tab && x && x != cab && n < (int)tam; x = rd_q(x)) {
@@ -354,10 +353,10 @@ static const est_clase *est_de(uint64_t vt)
 {
     static est_clase cl[512]; static int n;
     for (int i = 0; i < n; i++) if (cl[i].vt == vt) return &cl[i];
-    if (n == 512 || vt < 0x140000000ull || vt >= 0x142000000ull) return NULL;
+    if (n == 512 || vt < w64_image_base || vt >= w64_image_base + w64_image_size) return NULL;
     int td = 0; char nom[80] = "";
     uint64_t col = rd_q(vt - 8);
-    if (!col || !rd_i(col + 0xc, &td) || !vol_read(0x140000000ull + (uint64_t)(uint32_t)td + 0x10, nom, sizeof nom - 1)) return NULL;
+    if (!col || !rd_i(col + 0xc, &td) || !vol_read(w64_image_base + (uint64_t)(uint32_t)td + 0x10, nom, sizeof nom - 1)) return NULL;
     char *fin = strchr(nom, '@');
     if (strncmp(nom, ".?AV", 4) || !fin || fin - nom - 4 >= (long)sizeof cl[0].id) return NULL;
     *fin = 0; cl[n].vt = vt; strcpy(cl[n].id, nom + 4);
@@ -410,7 +409,7 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         for (int k = 0; ab && est && k < 16; k++) {
             uint64_t x = rd_q(est + 8 * (uint64_t)k);
             if (!vol_ptr(x)) break;
-            if (rd_q(x) == CUERPO_VT && rd_q(x + 0x38) == u) { rd_i(x + 0x5c, &cu[0]); break; }
+            if (mew_syms.vt_corpse_status && rd_q(x) == mew_syms.vt_corpse_status && rd_q(x + 0x38) == u) { rd_i(x + 0x5c, &cu[0]); break; }
         }
         jb(b, ",\"ab\":%d,\"fin\":%d,\"cu\":[%d,%d]", ab == 1, fin == 1, cu[0], cu[1]);
     }
@@ -446,7 +445,7 @@ static void unit_json(jbuf *b, uint64_t u, int full)
          * deja «preparado» (se ilumina el retrato) con "sel" en "no", y la segunda lo usa. Ese estado es
          * PlayerBrain+0x3f8 (1 = preparado): "prep". Sacado comparando volcados con y sin algo preparado (18-dic). */
         uint64_t br = rd_q(u + 0x68), vt = 0;
-        if (br && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == PB_VT && rd_q(br + 0x38) == u) {
+        if (br && mew_syms.vt_player_brain && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == mew_syms.vt_player_brain && rd_q(br + 0x38) == u) {
             uint64_t s = rd_q(br + 0x3d8);
             int prep = 0; rd_i(br + 0x3f8, &prep);
             jb(b, ",\"prep\":%d", prep == 1);
@@ -478,10 +477,11 @@ static jstring sin_combate(int por)
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, jclass c)
 {
     (void)c;
+    if (!mew_syms.panel_mem_ok) return NULL;
     uint64_t u = asa_viva(&g_uni) && is_char(g_uni.p) ? g_uni.p : 0;
     if (g_saliendo) return sin_combate(1);
-    if (!asa_viva(&g_nivel)) asa_pon(&g_nivel, u ? unico(u, T_LEVEL, 0x141120f10ull) : 0);
-    uint64_t nv = g_nivel.p, tc = nv ? unico(nv, T_TURNCONTROL, 0x1411212b0ull) : 0;
+    if (!asa_viva(&g_nivel)) asa_pon(&g_nivel, (u && mew_syms.vt_level) ? unico(u, T_LEVEL, mew_syms.vt_level) : 0);
+    uint64_t nv = g_nivel.p, tc = (nv && mew_syms.vt_turn_control) ? unico(nv, T_TURNCONTROL, mew_syms.vt_turn_control) : 0;
     if (!nv) return sin_combate(2);                                   /* el nivel ya no existe: no hay combate */
     if (!u) u = tc ? rd_q(tc + 0x68) : 0;                   /* quien empezó el turno ya no existe: el personaje actual del gestor */
     if (!is_char(u)) return sin_combate(3);
@@ -574,7 +574,7 @@ static const char *rtti(uint64_t o)
     static char nombre[80];
     if (!col || !rd_i(col + 12, &td) || td <= 0 || td > 0x4000000) return "?";
     memset(nombre, 0, sizeof nombre);
-    if (!vol_read(0x140000000ull + (uint64_t)td + 0x10, nombre, sizeof nombre - 1)) return "?";
+    if (!vol_read(w64_image_base + (uint64_t)td + 0x10, nombre, sizeof nombre - 1)) return "?";
     return nombre;
 }
 
@@ -583,7 +583,7 @@ void mew_housecat_hook(uint64_t hc)
     if (!hc) return;
     g_hc_tick++;
     uint64_t a = hc & 0x00FFFFFFFFFFFFFFull;
-    if (!asa_viva(&g_casa)) { asa_pon(&g_casa, unico(a, T_HOUSE, 0x140f10158ull)); w64_log("[casa] %s", g_casa.p ? "cargada" : "sin objeto House"); }
+    if (!asa_viva(&g_casa) && mew_syms.vt_house) { asa_pon(&g_casa, unico(a, T_HOUSE, mew_syms.vt_house)); w64_log("[casa] %s", g_casa.p ? "cargada" : "sin objeto House"); }
     uint64_t id = *(uint64_t *)(uintptr_t)(a + 0x80), cont = *(uint64_t *)(uintptr_t)(a + 0xe8);
     if ((cont & 0x00FFFFFFFFFFFFFFull) == g_box_ptr) cont = 0;
     if (cont && cont != g_sala) {
@@ -675,7 +675,7 @@ void mew_nulo(uint64_t fn, uint64_t rsp)
     char t[640] = ""; size_t l = 0; int k = 0;
     for (int i = 0; i < 400 && k < 24; i++) {
         uint64_t v = rd_q(rsp + 8ull * (uint64_t)i);
-        if (v > 0x140001000ull && v < 0x140dc0000ull) { l += (size_t)snprintf(t + l, sizeof t - l, " %llx", (unsigned long long)v); k++; }
+        if (mew_in_text(v)) { l += (size_t)snprintf(t + l, sizeof t - l, " %llx", (unsigned long long)v); k++; }
     }
     w64_log("[nulo] %llx sin objeto: se omite (antes cerraba el juego); pila:%s", (unsigned long long)fn, t);
 }
@@ -715,7 +715,6 @@ static int ev_nombre(char *out, int max)
  * El gato (glaiel::CatData) sale de la base de gatos: [0x1413dac30]+0x598, lista en +0xf0 (nodo: +0x10 número,
  * +0x18 CatData). En él, +0x8 la lista de «jubiladísimo», +0x7a8 vida, +0x7ac «ha caído» y +0xbf8 sus indicadores: el bit 1 es «jubilado» (lo que mira el
  * juego para ponerle [img:retired] delante del nombre, 0x1401faf3c). Día actual: [0x1413dac30]+0x580. */
-#define DIRECTOR 0x1413dac30ull
 typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino, jub, ultra; } gato_real;
 typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; struct { char k[24]; double v; } e[16]; } sala_real;
 static pthread_mutex_t g_gr_mx = PTHREAD_MUTEX_INITIALIZER;
@@ -729,7 +728,7 @@ static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, 
     c2.rcx = a; c2.rdx = b; c2.r8 = d; c2.r9 = e;
     c2.rsp = ((c->rsp - 0x2000ull) & ~0xFull) - 8ull;       /* como tras una llamada: rsp % 16 == 8 */
     memset((void *)(uintptr_t)c2.rsp, 0, 0x60);             /* quinto argumento (+0x28) = 0 */
-    *(uint64_t *)(uintptr_t)c2.rsp = 0x1400AE7C0ull;
+    *(uint64_t *)(uintptr_t)c2.rsp = mew_syms.va_box_hook ? mew_syms.va_box_hook : w64_entry;
     dispatch(&c2, fn);
     return c2.rax;
 }
@@ -738,8 +737,8 @@ void mew_frame_hook(CPU *c)
     static int cur, n, ns; static uint64_t espera;
     uint64_t ya = vol_now_ms();
     if (g_saliendo || ya - g_gr_pide > 1500) { cur = n = 0; espera = 0; return; }
-    if (ya < espera || w64_image_size != 22495232u) return;
-    asa dir; dir.p = rd_q(DIRECTOR); dir.s = 0; vol_read(DIRECTOR + 8, (void *)&dir.s, 8);
+    if (ya < espera || !mew_syms.panel_mem_ok || !mew_syms.va_director) return;
+    asa dir; dir.p = rd_q(mew_syms.va_director); dir.s = 0; vol_read(mew_syms.va_director + 8, (void *)&dir.s, 8);
     uint64_t db = asa_viva(&dir) ? rd_q(dir.p + 0x598) : 0, fin = db ? rd_q(db + 0xf0) : 0;
     if (!fin) { cur = n = 0; return; }
     uint64_t pila = (c->rsp - 0x1000ull) & ~0xFull, menos1 = pila, sal = pila + 0x40;
@@ -754,11 +753,11 @@ void mew_frame_hook(CPU *c)
         gato_real *r = &g_gr[1][n++]; hechos++;
         r->id = *(int64_t *)(uintptr_t)(x + 0x10);
         memset((void *)(uintptr_t)menos1, 0xff, 28); memset((void *)(uintptr_t)sal, 0, 28);
-        llamar(c, 0x1400c1820ull, g, sal, menos1, 1);
+        if (mew_syms.va_cat_stats) llamar(c, mew_syms.va_cat_stats, g, sal, menos1, 1);
         memcpy(r->st, (void *)(uintptr_t)sal, 28);
         memset((void *)(uintptr_t)menos1, 0xff, 28);
-        r->mx = (int)llamar(c, 0x1400c2360ull, g, menos1, 0, 0);
-        r->nino = (uint8_t)llamar(c, 0x1400d3130ull, g, 0, 0, 0) != 0;
+        r->mx = mew_syms.va_cat_maxhp ? (int)llamar(c, mew_syms.va_cat_maxhp, g, menos1, 0, 0) : 0;
+        r->nino = mew_syms.va_cat_iskitten ? ((uint8_t)llamar(c, mew_syms.va_cat_iskitten, g, 0, 0, 0) != 0) : 0;
         r->hp = *(int *)(uintptr_t)(g + 0x7a8); r->ab = *(uint8_t *)(uintptr_t)(g + 0x7ac) != 0;
         r->jub = (*(uint8_t *)(uintptr_t)(g + 0xbf8) >> 1) & 1;
         /* jubiladísimo: lo que mira 0x1400aec00 para defender la casa, algún byte < 9 en la lista CatData+0x8 ({cap, n, datos}) */
@@ -768,16 +767,16 @@ void mew_frame_hook(CPU *c)
     }
     if (x && x != fin && n < 512) return;                   /* quedan gatos para el siguiente fotograma */
     ns = 0;
-    if (asa_viva(&g_casa)) {
+    if (asa_viva(&g_casa) && mew_syms.vt_furniture_grid && mew_syms.va_room_effects && mew_syms.va_room_comfort) {
         int k; uint64_t d = lista_de(mundo_de(g_casa.p), T_FURNITUREGRID, &k);
         for (int q = 0; q < k && ns < 16; q++) {
             uint64_t h = rd_q(d + 8 * (uint64_t)q);
-            if (!h || rd_q(h) != 0x140efcde8ull) continue;
+            if (!h || rd_q(h) != mew_syms.vt_furniture_grid) continue;
             sala_real *s = &g_sr[1][ns++]; memset(s, 0, sizeof *s); s->p = h;
-            uint64_t v = llamar(c, 0x1402eabe0ull, h, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull;
+            uint64_t v = llamar(c, mew_syms.va_room_effects, h, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull;
             for (uint64_t e = v ? rd_q(v) : 0, z = v ? rd_q(v + 8) : 0; e && e < z && s->n < 16; e += 0x28)
                 if (rd_str(e, s->e[s->n].k, sizeof s->e[0].k) && vol_read(e + 0x20, &s->e[s->n].v, 8)) s->n++;
-            llamar(c, 0x1402ea8c0ull, h, 0, 0, 0);
+            llamar(c, mew_syms.va_room_comfort, h, 0, 0, 0);
             rd_str(h + 0x40, s->hab, sizeof s->hab);           /* «Attic», «Floor1_Large»… */
             double co = 0; vol_read(h + 0x120, &co, 8); rd_i(h + 0x6c, &s->gatos);
             co = co * 10 - 10; s->comodidad = (int)(co < 0 ? co - .5 : co + .5);
@@ -847,8 +846,9 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e,
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativePartida(JNIEnv *e, jclass c)
 {
     (void)c;
-    char n[64]; asa dir; dir.p = rd_q(DIRECTOR); dir.s = 0; vol_read(DIRECTOR + 8, (void *)&dir.s, 8);
-    if (w64_image_size != 22495232u || !asa_viva(&dir) || !rd_str(dir.p + 0x548, n, sizeof n) || !n[0] || !strcmp(n, "test00.sav")) return NULL;
+    if (!mew_syms.panel_mem_ok || !mew_syms.va_director) return NULL;
+    char n[64]; asa dir; dir.p = rd_q(mew_syms.va_director); dir.s = 0; vol_read(mew_syms.va_director + 8, (void *)&dir.s, 8);
+    if (!asa_viva(&dir) || !rd_str(dir.p + 0x548, n, sizeof n) || !n[0] || !strcmp(n, "test00.sav")) return NULL;
     return (*e)->NewStringUTF(e, n);
 }
 
