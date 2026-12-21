@@ -66,12 +66,13 @@ public class Launcher extends Activity {
             BRASS_DARK = 0xFFB98A33, SMOKE = 0xFF9CC2B8, PAPER = 0xFFF2EBDD, ALERT = 0xFFF5B08F;
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
 
-    private TextView status, saveStatus, dataInfo, play, importBtn, clearJitBtn, steamStatus;
+    private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus;
     private ProgressBar bar;
     private ScrollView pages;
     private int page = PAGE_MAIN;
     private Typeface display, body, strong;
     private GameImporter importer;
+    private boolean depotDownloading = false;
     private int pendingExportSlot = 0;
     private boolean gameLaunched = false;
     private boolean launching = false;
@@ -219,6 +220,10 @@ public class Launcher extends Activity {
         importBtn = button(R.string.btn_import_data, v -> pickFolder());
         importBtn.setVisibility(View.GONE);
         col.addView(importBtn, wrap(10));
+
+        steamDlBtn = button(R.string.btn_download_steam, v -> startSteamDepotDownload());
+        steamDlBtn.setVisibility(View.GONE);
+        col.addView(steamDlBtn, wrap(8));
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -416,8 +421,12 @@ public class Launcher extends Activity {
         dataInfo = note("");
         p.addView(dataInfo);
         TextView again = button(R.string.btn_import_data, v -> pickFolder());
-        if (BuildConfig.LAZY_JIT) clearJitBtn = button(R.string.btn_clear_jit, v -> clearJitCache());
-        p.addView(clearJitBtn == null ? buttons(again) : buttons(again, clearJitBtn));
+        TextView dlSteam = button(R.string.btn_download_steam, v -> startSteamDepotDownload());
+        p.addView(buttons(again, dlSteam));
+        if (BuildConfig.LAZY_JIT) {
+            clearJitBtn = button(R.string.btn_clear_jit, v -> clearJitCache());
+            p.addView(buttons(clearJitBtn));
+        }
         p.addView(note(getString(R.string.help_footer, importDir(this).getAbsolutePath(),
                 obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/" + getPackageName())));
 
@@ -746,9 +755,10 @@ public class Launcher extends Activity {
 
     private void refresh() {
         boolean ok = GameImporter.installed(gameDir(this));
-        play.setEnabled(ok);
-        play.setAlpha(ok ? 1f : 0.4f);
-        importBtn.setVisibility(ok ? View.GONE : View.VISIBLE);
+        play.setEnabled(ok && !depotDownloading);
+        play.setAlpha(ok && !depotDownloading ? 1f : 0.4f);
+        importBtn.setVisibility(ok || depotDownloading ? View.GONE : View.VISIBLE);
+        if (steamDlBtn != null) steamDlBtn.setVisibility(ok || depotDownloading ? View.GONE : View.VISIBLE);
         if (!ok) say(getString(R.string.status_no_data), true);
         else {
             String note = null;
@@ -771,6 +781,8 @@ public class Launcher extends Activity {
         if (!GameImporter.installed(gameDir(this))) { dataInfo.setText(R.string.status_no_data); return; }
         String msg = getString(R.string.status_data_found, new File(gameDir(this), "resources.gpak").length() / 1e9,
                 getString(gameDir(this).equals(importDir(this)) ? R.string.source_imported : R.string.source_plum_hub));
+        String depotMeta = ch.plum.mewgenics.steam.SteamDepotDownloader.installedMeta(gameDir(this));
+        if (depotMeta != null) msg += "\nSteam Depot: " + depotMeta;
         if (BuildConfig.LAZY_JIT) msg += "\n" + (cache > 0 ? getString(R.string.status_jit_cache_ready, cache / 1e6) : getString(R.string.status_jit_first_run));
         dataInfo.setText(msg);
     }
@@ -894,6 +906,52 @@ public class Launcher extends Activity {
         } catch (Exception e) {
             say(getString(R.string.status_log_export_failed, String.valueOf(e.getMessage())), true);
         }
+    }
+
+    private void startSteamDepotDownload() {
+        if (depotDownloading) {
+            ch.plum.mewgenics.steam.SteamDepotDownloader.INSTANCE.cancelCurrentDownload();
+            return;
+        }
+        ch.plum.mewgenics.steam.SteamUiController.openDepotDownloader(
+                this,
+                prog -> {
+                    if (!depotDownloading) {
+                        depotDownloading = true;
+                        play.setEnabled(false);
+                        play.setAlpha(0.4f);
+                        if (importBtn != null) importBtn.setVisibility(View.GONE);
+                        if (steamDlBtn != null) steamDlBtn.setVisibility(View.GONE);
+                        bar.setVisibility(View.VISIBLE);
+                        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                    long tot = prog.getTotalBytes();
+                    bar.setProgress(tot > 0 ? (int) (prog.getDoneBytes() * 1000L / tot) : 0);
+                    String spd = prog.getBytesPerSec() > 0 ? getString(R.string.status_speed, prog.getBytesPerSec() / 1e6) : "";
+                    if (tot > 0) {
+                        say(prog.getStage() + " " + prog.getCurrentFile() + " · "
+                                + String.format(java.util.Locale.US, "%.2f / %.2f GB", prog.getDoneBytes() / 1e9, tot / 1e9)
+                                + spd, false);
+                    } else {
+                        say(prog.getStage(), false);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                },
+                res -> {
+                    depotDownloading = false;
+                    bar.setVisibility(View.GONE);
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    refresh();
+                    if (!res.getOk()) {
+                        say(res.getMessage(), true);
+                    } else if (Prepare.needed(this)) {
+                        say(res.getMessage(), false);
+                        prepare(false);
+                    } else {
+                        say(res.getMessage(), false);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                });
     }
 
     private void pickFolder() {

@@ -80,6 +80,116 @@ object SteamUiController {
         }
     }
 
+    /**
+     * Opens the Steam Depot Downloader / Branch Picker dialog. Lets the user pick `public`
+     * (installed to `files/game`) or any Steam Beta branch (installed to `files/game_beta`,
+     * with optional password prompt) and performs resumable chunk-level delta download/patching.
+     */
+    @JvmStatic
+    fun openDepotDownloader(
+        activity: Activity,
+        onProgress: (DepotDownloadProgress) -> Unit,
+        onComplete: (DepotDownloadResult) -> Unit
+    ) {
+        if (!SteamSessionStore.isLoggedIn(activity)) {
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.steam_depot_title)
+                .setMessage(R.string.steam_depot_need_login)
+                .setPositiveButton(R.string.steam_btn_sign_in) { _, _ ->
+                    openAccountDialog(activity) {
+                        if (SteamSessionStore.isLoggedIn(activity)) {
+                            openDepotDownloader(activity, onProgress, onComplete)
+                        }
+                    }
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+            return
+        }
+
+        val loading = AlertDialog.Builder(activity)
+            .setTitle(R.string.steam_depot_title)
+            .setMessage(R.string.steam_depot_fetching_branches)
+            .setCancelable(false)
+            .show()
+
+        scope.launch {
+            val (branches, err) = SteamDepotDownloader.fetchBranches(activity.applicationContext)
+            if (activity.isFinishing) return@launch
+            loading.dismiss()
+
+            if (err != null || branches.isEmpty()) {
+                AlertDialog.Builder(activity)
+                    .setTitle(R.string.steam_depot_title)
+                    .setMessage(err ?: activity.getString(R.string.steam_depot_no_branches))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                return@launch
+            }
+
+            val labels = branches.map { br ->
+                val tag = if (br.name.equals("public", ignoreCase = true)) "Default" else "Beta"
+                val lock = if (br.pwdRequired) " 🔒" else ""
+                val desc = if (br.description.isNotBlank()) " — ${br.description}" else ""
+                "${br.name} [$tag$lock] (build ${br.buildId})$desc"
+            }.toTypedArray()
+
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.steam_depot_pick_branch)
+                .setItems(labels) { _, which ->
+                    val chosen = branches[which]
+                    if (chosen.pwdRequired) {
+                        promptBetaPasswordAndDownload(activity, chosen, onProgress, onComplete)
+                    } else {
+                        startDepotDownload(activity, chosen.name, null, onProgress, onComplete)
+                    }
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+        }
+    }
+
+    private fun promptBetaPasswordAndDownload(
+        activity: Activity,
+        branch: SteamBranchInfo,
+        onProgress: (DepotDownloadProgress) -> Unit,
+        onComplete: (DepotDownloadResult) -> Unit
+    ) {
+        val input = EditText(activity).apply {
+            hint = activity.getString(R.string.steam_depot_beta_pwd_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(branch.name)
+            .setMessage(R.string.steam_depot_beta_pwd_prompt)
+            .setView(input)
+            .setPositiveButton(R.string.btn_download_steam) { _, _ ->
+                startDepotDownload(activity, branch.name, input.text.toString().trim(), onProgress, onComplete)
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun startDepotDownload(
+        activity: Activity,
+        branchName: String,
+        password: String?,
+        onProgress: (DepotDownloadProgress) -> Unit,
+        onComplete: (DepotDownloadResult) -> Unit
+    ) {
+        scope.launch {
+            val res = SteamDepotDownloader.downloadOrUpdate(
+                ctx = activity.applicationContext,
+                branchName = branchName,
+                branchPassword = password,
+                onProgress = { prog -> scope.launch { onProgress(prog) } }
+            )
+            if (!activity.isFinishing) {
+                onComplete(res)
+            }
+        }
+    }
+
     private fun showSignInMethodPicker(activity: Activity, onChanged: Runnable) {
         val options = arrayOf(
             activity.getString(R.string.steam_login_qr),

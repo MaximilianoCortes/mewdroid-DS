@@ -36,6 +36,14 @@
     <string name="steam_guard_email_title">Steam Guard Email Code</string>
     <string name="steam_guard_email_prompt">Enter the verification code sent to %1$s.</string>
     <string name="steam_guard_approve_mobile">Please approve this sign-in in the Steam Mobile App…</string>
+    <string name="btn_download_steam">Download / Update from Steam</string>
+    <string name="steam_depot_title">Steam Depot Downloader</string>
+    <string name="steam_depot_need_login">Sign in to your Steam account first to download or update Mewgenics directly.</string>
+    <string name="steam_depot_fetching_branches">Fetching available Steam branches…</string>
+    <string name="steam_depot_no_branches">No Steam branches available for this account.</string>
+    <string name="steam_depot_pick_branch">Select Steam branch to download / update</string>
+    <string name="steam_depot_beta_pwd_hint">Beta access code</string>
+    <string name="steam_depot_beta_pwd_prompt">This Steam beta branch requires a beta access password.</string>
     <string name="row_language">Language</string>
     <string name="row_fps">Frames per second</string>
     <string name="row_fps_help">30 is recommended: steady, cooler and easier on the battery.</string>

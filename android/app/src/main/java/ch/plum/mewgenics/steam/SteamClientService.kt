@@ -99,6 +99,8 @@ object SteamClientService {
 
     fun isLoggedOn(): Boolean = loggedOn && connected && client != null
 
+    internal fun rawClient(): SteamClient? = if (loggedOn && connected) client else null
+
     fun currentCellId(): Int = cellId.get()
 
     fun getCloudService(): Cloud? {
