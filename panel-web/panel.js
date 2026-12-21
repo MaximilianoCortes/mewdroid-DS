@@ -1379,11 +1379,19 @@ aplicarAjustes(); despertar(); fuera();
 
   const syncCleanHudBtn = () => {
     const b = $("#tpCleanHud");
-    if (!b) return;
-    let on = false;
-    try { on = !!(MEW.cleanHudState && MEW.cleanHudState()); } catch (e) {}
-    b.classList.toggle("on", on);
-    b.textContent = on ? "HUD limpio: ON" : "HUD limpio: OFF";
+    if (b) {
+      let on = false;
+      try { on = !!(MEW.cleanHudState && MEW.cleanHudState()); } catch (e) {}
+      b.classList.toggle("on", on);
+      b.textContent = on ? "Sin HUD: ON" : "Sin HUD: OFF";
+    }
+    const z = $("#tpAutoZoom");
+    if (z) {
+      let zon = false;
+      try { zon = !!(MEW.combatZoomState && MEW.combatZoomState()); } catch (e) {}
+      z.classList.toggle("on", zon);
+      z.textContent = zon ? "Auto-zoom: ON" : "Auto-zoom: OFF";
+    }
   };
 
   const renderSteamHud = () => {
@@ -1432,6 +1440,7 @@ aplicarAjustes(); despertar(); fuera();
   $("#tpZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
   $("#tpZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
   $("#tpCleanHud")?.addEventListener("click", () => { vibrar(12); try { if (MEW.cleanHudToggle) MEW.cleanHudToggle(); } catch (e) {} syncCleanHudBtn(); });
+  $("#tpAutoZoom")?.addEventListener("click", () => { vibrar(12); try { if (MEW.combatZoomToggle) MEW.combatZoomToggle(); } catch (e) {} syncCleanHudBtn(); });
 
   const pad = $("#tpPad");
   if (pad) {

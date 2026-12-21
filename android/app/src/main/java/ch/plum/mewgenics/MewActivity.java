@@ -46,6 +46,7 @@ public class MewActivity extends SDLActivity {
     private boolean resumed;
     private boolean thorControlsEnabled = true;
     private boolean cleanTopHudEnabled = false;
+    private boolean combatZoomEnabled = false;
     private boolean cleanHudApplied = false;
     private boolean combatZoomed = false;
     /** La segunda pantalla puede aparecer o irse con el juego abierto (funda, cable, plegado). */
@@ -101,6 +102,9 @@ public class MewActivity extends SDLActivity {
         cleanTopHudEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_CLEAN_TOP_HUD)
                 ? getIntent().getBooleanExtra(Launcher.PREF_CLEAN_TOP_HUD, false)
                 : prefs.getBoolean(Launcher.PREF_CLEAN_TOP_HUD, false);
+        combatZoomEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_COMBAT_ZOOM)
+                ? getIntent().getBooleanExtra(Launcher.PREF_COMBAT_ZOOM, false)
+                : prefs.getBoolean(Launcher.PREF_COMBAT_ZOOM, false);
         keepBarsHidden();
         applyRenderScale(renderMode);
         syncDisplayRefreshRate(MewPanel.displayFor(this) != null);
@@ -466,21 +470,22 @@ public class MewActivity extends SDLActivity {
     }
 
     /**
-     * Optional experimental "Clean Top Screen + Combat Auto-Zoom" (OFF by default).
-     * Active ONLY during combat while the second screen is visible and pause is closed:
-     * crops the redundant bottom ability bar via top-anchored HWC framing (preserving exact touch
-     * mapping) and sends +2 native engine zoom ticks once per combat.
+     * Independent optional experimental options (both OFF by default):
+     *  - cleanTopHudEnabled: hides redundant bottom combat HUD on top display via top-anchored HWC framing.
+     *  - combatZoomEnabled: sends +2 native engine zoom ticks once per combat start while second screen is active.
      */
     void onPanelCombatState(boolean inCombat) {
-        boolean want = cleanTopHudEnabled && panel != null && panel.isShowing() && inCombat;
-        if (want && !combatZoomed) {
+        boolean panelUp = panel != null && panel.isShowing();
+        boolean wantClean = cleanTopHudEnabled && panelUp && inCombat;
+        boolean wantZoom = combatZoomEnabled && panelUp && inCombat;
+        if (wantZoom && !combatZoomed) {
             combatZoomed = true;
             safeInjectMouseWheel(1.0f);
             ui.postDelayed(() -> safeInjectMouseWheel(1.0f), 110);
         } else if (!inCombat) {
             combatZoomed = false;
         }
-        applyCleanTopHud(want);
+        applyCleanTopHud(wantClean);
     }
 
     private void applyCleanTopHud(boolean active) {
@@ -501,6 +506,15 @@ public class MewActivity extends SDLActivity {
     }
 
     boolean panelIsCleanHud() { return cleanTopHudEnabled; }
+
+    boolean panelToggleCombatZoom() {
+        combatZoomEnabled = !combatZoomEnabled;
+        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(Launcher.PREF_COMBAT_ZOOM, combatZoomEnabled).apply();
+        return combatZoomEnabled;
+    }
+
+    boolean panelIsCombatZoom() { return combatZoomEnabled; }
     void safeInjectMouseRel(float dx, float dy) { try { nativeInjectMouseRel(dx, dy); } catch (Throwable ignored) { } }
     void safeInjectMouseClick(int btn)          { try { nativeInjectMouseClick(btn); } catch (Throwable ignored) { } }
     void safeInjectMouseWheel(float dy)         { try { nativeInjectMouseWheel(dy); } catch (Throwable ignored) { } }

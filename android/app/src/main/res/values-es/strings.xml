@@ -74,8 +74,10 @@
     <string name="touch_pill_label">Botones de ratón en pantalla</string>
     <string name="thor_controls_label">Atajos físicos del panel (L1/R1/L2/R2)</string>
     <string name="thor_controls_help">Con la segunda pantalla activa: L1/R1 recorren cartas de combate, L2/R2 cambian vistas del panel inferior (Combate, Trackpad, Steam HUD).</string>
-    <string name="clean_top_hud_label">Experimental: Pantalla superior limpia + Zoom</string>
-    <string name="clean_top_hud_help">Desactivado por defecto. Con la segunda pantalla activa en combate, oculta la barra inferior redundante arriba y acerca la cámara al tablero.</string>
+    <string name="clean_top_hud_label">Experimental: Ocultar UI repetida arriba</string>
+    <string name="clean_top_hud_help">Desactivado por defecto. Con la segunda pantalla activa en combate, oculta la barra inferior redundante en la pantalla superior.</string>
+    <string name="combat_zoom_label">Experimental: Auto-zoom en combate</string>
+    <string name="combat_zoom_help">Desactivado por defecto. Acerca automáticamente la cámara del juego al entrar a combate cuando la segunda pantalla está activa.</string>
 
     <string name="btn_play">Jugar</string>
     <string name="btn_import_data">Importar los archivos del juego</string>

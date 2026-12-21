@@ -74,8 +74,10 @@
     <string name="touch_pill_label">Mouse buttons on screen</string>
     <string name="thor_controls_label">Controller panel shortcuts (L1/R1/L2/R2)</string>
     <string name="thor_controls_help">When the second screen is active: L1/R1 cycle combat cards, L2/R2 switch bottom panel views (Combat, Trackpad, Steam HUD).</string>
-    <string name="clean_top_hud_label">Experimental: Clean Top Screen + Combat Zoom</string>
-    <string name="clean_top_hud_help">OFF by default. While the second screen is active in combat, hides the redundant bottom HUD bar on the top screen and zooms the battlefield in.</string>
+    <string name="clean_top_hud_label">Experimental: Hide redundant top HUD</string>
+    <string name="clean_top_hud_help">OFF by default. While the second screen is active in combat, hides the duplicated bottom ability bar on the top screen.</string>
+    <string name="combat_zoom_label">Experimental: Combat auto-zoom</string>
+    <string name="combat_zoom_help">OFF by default. Automatically zooms the in-game camera into the battlefield when combat starts with the second screen active.</string>
 
     <string name="btn_play">Play</string>
     <string name="btn_import_data">Import game data</string>

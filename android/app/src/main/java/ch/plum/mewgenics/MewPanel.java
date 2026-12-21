@@ -330,13 +330,22 @@ final class MewPanel extends Presentation {
             act.safeInjectMouseWheel(dy);
         }
 
-        /** Toggle optional experimental Clean Top Screen + Combat Auto-Zoom live. */
+        /** Toggle optional experimental Clean Top Screen live. */
         @JavascriptInterface public boolean cleanHudToggle() {
             return act.panelToggleCleanHud();
         }
 
         @JavascriptInterface public boolean cleanHudState() {
             return act.panelIsCleanHud();
+        }
+
+        /** Toggle optional experimental Combat Auto-Zoom live. */
+        @JavascriptInterface public boolean combatZoomToggle() {
+            return act.panelToggleCombatZoom();
+        }
+
+        @JavascriptInterface public boolean combatZoomState() {
+            return act.panelIsCombatZoom();
         }
 
         /** JSON snapshot of Steam account, Cloud status, and unlocked achievements for bottom HUD. */
