@@ -70,6 +70,8 @@ android {
 
 dependencies {
     implementation("in.dragonbra:javasteam:1.8.0")
+    implementation("com.github.luben:zstd-jni:1.5.7-2@aar")
+    implementation("org.tukaani:xz:1.10")
     implementation("com.google.protobuf:protobuf-java:4.31.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

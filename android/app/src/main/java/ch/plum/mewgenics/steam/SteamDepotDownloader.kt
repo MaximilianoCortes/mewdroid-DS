@@ -423,9 +423,9 @@ object SteamDepotDownloader {
             }
         } catch (e: CancellationException) {
             DepotDownloadResult(false, "Download cancelled. Progress was kept for resume.")
-        } catch (e: Exception) {
-            val msg = e.cause?.message ?: e.message ?: "Depot download failed"
-            Log.w(TAG, "downloadOrUpdate failed: $msg", e)
+        } catch (t: Throwable) {
+            val msg = t.cause?.message ?: t.message ?: "Depot download failed (${t.javaClass.simpleName})"
+            Log.w(TAG, "downloadOrUpdate failed: $msg", t)
             DepotDownloadResult(false, msg)
         }
     }
@@ -477,7 +477,7 @@ object SteamDepotDownloader {
         serverIdx: AtomicInteger
     ): ByteArray {
         val dest = ByteArray(chunk.uncompressedLength)
-        var lastErr: Exception? = null
+        var lastErr: Throwable? = null
         for (attempt in 0 until MAX_CHUNK_RETRIES) {
             if (activeCancel.get()) throw CancellationException("Cancelled")
             val srv = servers[(serverIdx.getAndIncrement() and 0x7fffffff) % servers.size]
@@ -488,8 +488,10 @@ object SteamDepotDownloader {
                     return dest
                 }
                 lastErr = IllegalStateException("Short chunk read: $n != ${chunk.uncompressedLength}")
-            } catch (e: Exception) {
-                lastErr = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                lastErr = t
             }
         }
         throw IllegalStateException("Chunk download failed after $MAX_CHUNK_RETRIES retries: ${lastErr?.message}", lastErr)
