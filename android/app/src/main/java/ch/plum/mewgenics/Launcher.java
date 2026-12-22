@@ -12,7 +12,9 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -132,21 +134,21 @@ public class Launcher extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setBackground(new ParchmentBg());
+        root.setBackground(new MewMoodyBg());
         root.setOnApplyWindowInsetsListener((v, in) -> {
             Rect r = insets(in);
             v.setPadding(r.left, r.top, r.right, r.bottom);
             return in;
         });
-        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
+        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f));
 
         pages = new ScrollView(this);
         pages.setFillViewport(true);
         pages.setVerticalScrollBarEnabled(false);
-        pages.setBackground(new TornPaper());
-        pages.setElevation(dp(6));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f);
-        lp.setMargins(dp(4), dp(14), dp(18), dp(14));
+        pages.setBackground(new MewTornSheet());
+        pages.setRotation(-0.35f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f);
+        lp.setMargins(dp(4), dp(14), dp(22), dp(14));
         root.addView(pages, lp);
         setContentView(root);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -179,55 +181,56 @@ public class Launcher extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
         boolean low = getResources().getConfiguration().screenHeightDp < 420;
-        col.setPadding(dp(20), dp(low ? 8 : 14), dp(18), dp(low ? 8 : 16));
+        col.setPadding(dp(20), dp(low ? 8 : 14), dp(14), dp(low ? 8 : 16));
 
-        // Top: hand-lettered "MEWDROID DS!" paw-print title
+        // Top: hand-lettered "MEWDROID DS!" paw-print title floating over the dark misty backdrop
         ImageView titleLogo = new ImageView(this);
         titleLogo.setImageResource(R.drawable.mew_title_logo);
         titleLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         titleLogo.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 56 : 76));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 56 : 78));
         col.addView(titleLogo, tlp);
 
-        // Center: transparent Charcoal Cat-Eared DS logo with both cats!
+        // Center: transparent Charcoal Cat-Eared DS emblem with both cats (no frame box!)
         ImageView emblem = new ImageView(this);
         emblem.setImageResource(R.drawable.mew_ds_emblem);
         emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);
         emblem.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 150 : 215));
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 150 : 210));
         elp.topMargin = dp(low ? 4 : 8);
         elp.bottomMargin = dp(low ? 6 : 12);
         col.addView(emblem, elp);
 
-        // Bottom: Authentic Mewgenics hand-drawn ink Play slab with paw print & corner triangle accent!
-        play = text(getString(R.string.btn_play), low ? 26 : 32, display, INK);
+        // Bottom: Authentic borderless in-game Mewgenics hand-lettered white "🐾 Jugar" (NO box!)
+        play = text(getString(R.string.btn_play), low ? 34 : 44, display, 0xFFF8F6EE);
         play.setGravity(Gravity.CENTER);
-        play.setPadding(dp(18), dp(6), dp(22), dp(8));
+        play.setPadding(dp(12), dp(4), dp(18), dp(6));
+        play.setShadowLayer(dp(4), dp(2), dp(3), 0xFF0A0908);
+        play.setTextColor(new ColorStateList(
+                new int[][] { { android.R.attr.state_pressed }, { android.R.attr.state_focused }, { } },
+                new int[] { 0xFFFFE07D, 0xFFFFFFFF, 0xFFF5F2E8 }));
         android.graphics.drawable.Drawable paw = getDrawable(R.drawable.ic_mew_paw);
         if (paw != null) {
-            int ps = dp(low ? 24 : 28);
+            int ps = dp(low ? 28 : 34);
             paw.setBounds(0, 0, ps, ps);
             play.setCompoundDrawables(paw, null, null, null);
             play.setCompoundDrawablePadding(dp(10));
         }
-        StateListDrawable playBg = new StateListDrawable();
-        playBg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS_DARK, INK, true, true));
-        playBg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(BRASS, MOSS, true, true));
-        playBg.addState(new int[0], new MewButtonDrawable(BRASS, INK, true, true));
-        play.setBackground(playBg);
+        play.setBackground(null);
         play.setFocusable(true);
         play.setOnClickListener(v -> { if (Prepare.needed(this)) prepare(true); else startGame(); });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 54 : 64));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         col.addView(play, plp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(INK));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+        bar.setProgressTintList(ColorStateList.valueOf(BRASS));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x66000000));
         bar.setVisibility(View.GONE);
         col.addView(bar, below(8));
 
-        status = text("", 13.5f, body, SMOKE);
+        status = text("", 13.5f, body, 0xFFEBE8DE);
+        status.setShadowLayer(dp(2), dp(1), dp(1), 0xFF0A0908);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
         status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -269,25 +272,32 @@ public class Launcher extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout p = column();
         p.setGravity(Gravity.CENTER_VERTICAL);
-        p.setPadding(dp(12), dp(10), dp(14), dp(14));
+        p.setPadding(dp(20), dp(18), dp(22), dp(20));
 
-        TextView hdr = text(getString(R.string.shortcut_options), 28, display, INK);
-        hdr.setPadding(dp(14), dp(2), dp(14), dp(4));
+        // Clean in-game Mewgenics sheet header ("Opciones" — identical to "Ajustes de juego" in media_1797931195698!)
+        TextView hdr = text(getString(R.string.shortcut_options), 26, strong, INK);
+        hdr.setPadding(dp(10), dp(0), dp(10), dp(8));
         p.addView(hdr);
-        View thickLine = new View(this);
-        thickLine.setBackgroundColor(INK);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2));
-        tlp.setMargins(dp(14), 0, dp(14), dp(4));
-        p.addView(thickLine, tlp);
 
-        // Zebra-striped Mewgenics paper rows (alternating crisp white strips & warm paper, like in-game Ajustes!)
-        View r0 = stackedRow(getString(R.string.row_branch),
-                getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
-                branchPicker());
-        r0.setBackgroundColor(0xFFFAF8F2);
-        p.addView(r0);
-        p.addView(line());
+        // Alternating clean white/shaded Mewgenics paper strips (NO harsh divider lines, NO boxy yellow buttons!)
+        final int STRIP_LIGHT = 0xD8FFFFFF;
+        final int STRIP_CLEAR = 0x00000000;
 
+        // 1. Branch: 🐾 Estable 🐾 / 🐾 Beta 🐾
+        boolean isBeta = GameProfile.isBetaBranch(this);
+        Runnable toggleBranch = () -> {
+            GameProfile.setBranch(this, isBeta ? GameProfile.BRANCH_DEFAULT : GameProfile.BRANCH_BETA);
+            recreate();
+        };
+        LinearLayout branchRow = row(
+                getString(R.string.row_branch),
+                getString(isBeta ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
+                pawStepper(getString(isBeta ? R.string.branch_beta : R.string.branch_default), toggleBranch, toggleBranch),
+                v -> toggleBranch.run());
+        branchRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        p.addView(branchRow);
+
+        // 2. Steam Account & Cloud
         steamStatus = text(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this), 13, body, SMOKE);
         LinearLayout steamRow = row(getString(R.string.row_steam), null, arrow(0),
                 v -> ch.plum.mewgenics.steam.SteamUiController.openAccountDialog(this, () -> {
@@ -295,19 +305,42 @@ public class Launcher extends Activity {
                     refresh();
                 }));
         ((LinearLayout) steamRow.getChildAt(0)).addView(steamStatus);
+        steamRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(steamRow);
-        p.addView(line());
 
-        TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, MOSS);
-        LinearLayout langRow = row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE));
-        langRow.setBackground(stripedRowStates(0xFFFAF8F2));
+        // 3. Language: 🐾 Español 🐾
+        LinearLayout langRow = row(
+                getString(R.string.row_language), null,
+                pawStepper(GameSettings.name(GameSettings.language(userDir(this))), () -> show(PAGE_LANGUAGE), () -> show(PAGE_LANGUAGE)),
+                v -> show(PAGE_LANGUAGE));
+        langRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(langRow);
-        p.addView(line());
 
-        View r3 = stackedRow(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker());
-        p.addView(r3);
-        p.addView(line());
+        // 4. FPS: 🐾 60 🐾 (cycles 30 / 60 / 120 cleanly with left/right paw prints!)
+        final int[] caps = { 30, 60, 120 };
+        final TextView fpsVal = text(frameCap(), 17, strong, INK);
+        fpsVal.setGravity(Gravity.CENTER);
+        fpsVal.setMinWidth(dp(58));
+        Runnable stepPrevFps = () -> {
+            String cur = frameCap();
+            int idx = cur.equals("120") ? 1 : (cur.equals("60") ? 0 : 2);
+            String nv = String.valueOf(caps[idx]);
+            GameSettings.put(userDir(this), GameSettings.FRAME_CAP, nv);
+            fpsVal.setText(nv);
+        };
+        Runnable stepNextFps = () -> {
+            String cur = frameCap();
+            int idx = cur.equals("30") ? 1 : (cur.equals("60") ? 2 : 0);
+            String nv = String.valueOf(caps[idx]);
+            GameSettings.put(userDir(this), GameSettings.FRAME_CAP, nv);
+            fpsVal.setText(nv);
+        };
+        LinearLayout fpsRow = row(getString(R.string.row_fps), getString(R.string.row_fps_help),
+                pawStepperView(fpsVal, stepPrevFps, stepNextFps), v -> stepNextFps.run());
+        fpsRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(fpsRow);
 
+        // 5. Second screen toggle (hand-drawn Mewgenics checkbox!)
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             boolean game = GameImporter.installed(gameDir(this));
@@ -315,16 +348,49 @@ public class Launcher extends Activity {
                     : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_beta_degraded
                     : !BuildConfig.LAZY_JIT && !MewPanel.installed(this) ? R.string.panel_push : R.string.row_panel_help;
             View r4 = toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL);
-            r4.setBackground(stripedRowStates(0xFFFAF8F2));
+            r4.setBackground(stripedRowStates(STRIP_CLEAR));
             p.addView(r4);
-            p.addView(line());
         }
-        p.addView(toggleRow(R.string.row_direct, getString(R.string.row_direct_help), prefs.getBoolean(PREF_SKIP_MENU, false), true, PREF_SKIP_MENU));
-        p.addView(line());
+
+        // 6. Direct to game toggle
+        View r5 = toggleRow(R.string.row_direct, getString(R.string.row_direct_help), prefs.getBoolean(PREF_SKIP_MENU, false), true, PREF_SKIP_MENU);
+        r5.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(r5);
+
+        // 7. More options
         LinearLayout moreRow = row(getString(R.string.row_more), getString(R.string.row_more_help), arrow(0), v -> show(PAGE_MORE));
-        moreRow.setBackground(stripedRowStates(0xFFFAF8F2));
+        moreRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(moreRow);
         return p;
+    }
+
+    /** In-game Mewgenics paw-flanked value stepper ("🐾 Español 🐾" / "🐾 60 🐾"). */
+    private View pawStepper(String value, Runnable onPrev, Runnable onNext) {
+        TextView tv = text(value, 17, strong, INK);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMinWidth(dp(74));
+        return pawStepperView(tv, onPrev, onNext);
+    }
+
+    private View pawStepperView(TextView valueView, Runnable onPrev, Runnable onNext) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView leftPaw = new ImageView(this);
+        leftPaw.setImageResource(R.drawable.ic_mew_paw_dark);
+        leftPaw.setRotation(180f);
+        leftPaw.setPadding(dp(4), dp(4), dp(6), dp(4));
+        leftPaw.setOnClickListener(v -> onPrev.run());
+        l.addView(leftPaw, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+        l.addView(valueView);
+
+        ImageView rightPaw = new ImageView(this);
+        rightPaw.setImageResource(R.drawable.ic_mew_paw_dark);
+        rightPaw.setPadding(dp(6), dp(4), dp(4), dp(4));
+        rightPaw.setOnClickListener(v -> onNext.run());
+        l.addView(rightPaw, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        return l;
     }
 
     private View branchPicker() {
@@ -595,12 +661,12 @@ public class Launcher extends Activity {
     private TextView button(int label, View.OnClickListener click) {
         TextView t = text(getString(label), 15, strong, INK);
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(48));
-        t.setPadding(dp(14), dp(6), dp(14), dp(8));
+        t.setMinHeight(dp(44));
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS, INK, true, false));
-        bg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(0xFFFAF8F2, MOSS, true, false));
-        bg.addState(new int[0], new MewButtonDrawable(0xFFFAF8F2, INK, false, false));
+        bg.addState(new int[] { android.R.attr.state_pressed }, new PencilButtonDrawable(0xFFE3E0D6, INK));
+        bg.addState(new int[] { android.R.attr.state_focused }, new PencilButtonDrawable(0xFFFFFFFF, INK));
+        bg.addState(new int[0], new PencilButtonDrawable(0xF5F6F5F0, 0xFF5A5854));
         t.setBackground(bg);
         t.setFocusable(true);
         t.setOnClickListener(click);
@@ -674,24 +740,138 @@ public class Launcher extends Activity {
         return s;
     }
 
-    /** Clean Mewgenics warm aged parchment canvas (no busy background behind the Charcoal DS emblem). */
-    private final class ParchmentBg extends Drawable {
+    /** Dark dimmed Mewgenics moody backdrop (matches the dimmed screen behind in-game Ajustes sheets!). */
+    private final class MewMoodyBg extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
-            c.drawColor(DOOR);
-            // Subtle warm hand-drawn paper border vignette
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x12000000);
-            int m = dp(7);
-            c.drawRect(b.left, b.top, b.right, b.top + m, p);
-            c.drawRect(b.left, b.bottom - m, b.right, b.bottom, p);
-            c.drawRect(b.left, b.top, b.left + m, b.bottom, p);
-            c.drawRect(b.right - m, b.top, b.right, b.bottom, p);
+            float cx = b.width() * 0.35f, cy = b.height() * 0.45f;
+            float rad = Math.max(b.width(), b.height()) * 0.85f;
+            p.setShader(new RadialGradient(cx, cy, Math.max(1f, rad),
+                    new int[] { 0xFF3E4741, 0xFF2B322E, 0xFF1A1F1C },
+                    new float[] { 0f, 0.58f, 1f }, Shader.TileMode.CLAMP));
+            c.drawRect(b, p);
+            p.setShader(null);
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(ColorFilter f) { }
         @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
+    /** Thin sketchy pencil-outlined Mewgenics paper button (like in-game Atrás / Ajustes de juego tabs). */
+    private final class PencilButtonDrawable extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final int fill, stroke;
+        PencilButtonDrawable(int fill, int stroke) { this.fill = fill; this.stroke = stroke; }
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float m = dp(2), j = dp(1);
+            path.reset();
+            path.moveTo(b.left + m, b.top + m + j);
+            path.lineTo(b.right - m, b.top + m);
+            path.lineTo(b.right - m - j, b.bottom - m);
+            path.lineTo(b.left + m + j, b.bottom - m - j);
+            path.close();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(fill);
+            c.drawPath(path, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1) * 1.6f);
+            p.setColor(stroke);
+            c.drawPath(path, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * Authentic borderless Mewgenics torn-paper sheet (matching in-game Ajustes!):
+     * Soft floating drop shadow, ragged hand-torn edges with small V-notches, subtle smoky watercolor
+     * smudges in corners, translucent masking tape strips — NO heavy black rectangle box border!
+     */
+    private final class MewTornSheet extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path sheet = new Path();
+
+        private void buildTornPath(float l, float t, float r, float b) {
+            float w = r - l, h = b - t, n = dp(7);
+            sheet.reset();
+            // Top ragged edge with a cute small paper tear notch near right
+            sheet.moveTo(l + dp(2), t + dp(3));
+            sheet.lineTo(l + w * 0.22f, t + dp(1));
+            sheet.lineTo(l + w * 0.48f, t + dp(3));
+            sheet.lineTo(l + w * 0.78f, t + dp(1));
+            sheet.lineTo(l + w * 0.84f, t + dp(2));
+            sheet.lineTo(l + w * 0.86f, t + n * 1.4f);   // little V-notch tear like in-game Mewgenics paper!
+            sheet.lineTo(l + w * 0.88f, t + dp(2));
+            sheet.lineTo(r - dp(2), t + dp(4));
+            // Right edge (gently uneven paper cut)
+            sheet.lineTo(r, t + h * 0.35f);
+            sheet.lineTo(r - dp(2), t + h * 0.68f);
+            sheet.lineTo(r - dp(1), b - dp(3));
+            // Bottom ragged edge with tiny notch
+            sheet.lineTo(l + w * 0.72f, b - dp(1));
+            sheet.lineTo(l + w * 0.42f, b - dp(3));
+            sheet.lineTo(l + w * 0.24f, b - dp(2));
+            sheet.lineTo(l + w * 0.22f, b - n * 1.2f);
+            sheet.lineTo(l + w * 0.20f, b - dp(2));
+            sheet.lineTo(l + dp(1), b - dp(4));
+            // Left edge
+            sheet.lineTo(l + dp(3), t + h * 0.62f);
+            sheet.lineTo(l, t + h * 0.28f);
+            sheet.close();
+        }
+
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float sh = dp(7);
+            float l = b.left + dp(4), t = b.top + dp(4), r = b.right - sh, bt = b.bottom - sh;
+
+            // Soft layered paper drop shadow
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x28000000);
+            buildTornPath(l + sh, t + sh, r + sh, bt + sh);
+            c.drawPath(sheet, p);
+            p.setColor(0x38000000);
+            buildTornPath(l + sh * 0.55f, t + sh * 0.55f, r + sh * 0.55f, bt + sh * 0.55f);
+            c.drawPath(sheet, p);
+
+            // Off-white matte Mewgenics paper sheet
+            p.setColor(0xFFECEBE6);
+            buildTornPath(l, t, r, bt);
+            c.drawPath(sheet, p);
+
+            // Subtle smoky watercolor corner smudges inside the paper (exact in-game Mewgenics look!)
+            c.save();
+            c.clipPath(sheet);
+            p.setShader(new RadialGradient(r - dp(24), t + dp(24), dp(140),
+                    0x2A8A8882, 0x008A8882, Shader.TileMode.CLAMP));
+            c.drawRect(l, t, r, bt, p);
+            p.setShader(new RadialGradient(l + dp(30), bt - dp(24), dp(160),
+                    0x248A8882, 0x008A8882, Shader.TileMode.CLAMP));
+            c.drawRect(l, t, r, bt, p);
+            p.setShader(null);
+            c.restore();
+
+            // Subtle translucent masking tape piece holding the left-top edge (signature Mewgenics touch!)
+            p.setColor(0x55FFFFFF);
+            c.save();
+            c.rotate(-4f, l + dp(18), t + dp(70));
+            c.drawRect(l - dp(6), t + dp(56), l + dp(24), t + dp(74), p);
+            c.restore();
+
+            // Very subtle delicate paper edge line (NOT a heavy cartoon box!)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1));
+            p.setColor(0x301A1614);
+            buildTornPath(l, t, r, bt);
+            c.drawPath(sheet, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** Authentic Mewgenics hand-drawn ink button / tab: subtly crooked ink polygon, comic drop shadow & corner triangle! */
@@ -993,7 +1173,7 @@ public class Launcher extends Activity {
     /** A line under Play: only problems and the result of what was just done. */
     private void say(String msg, boolean alert) {
         status.setText(msg);
-        status.setTextColor(alert ? ALERT : SMOKE);
+        status.setTextColor(alert ? 0xFFFFA090 : 0xFFEBE8DE);
         status.setVisibility(msg == null || msg.isEmpty() ? View.GONE : View.VISIBLE);
     }
 

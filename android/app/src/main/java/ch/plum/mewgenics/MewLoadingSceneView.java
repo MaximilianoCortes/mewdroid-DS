@@ -20,7 +20,6 @@ import android.view.View;
 final class MewLoadingSceneView extends View {
     private static final float VW = 1280f;
     private static final float VH = 720f;
-    private static final float LOOP_SEC = 8.4f;
 
     private static final int INK = 0xFF0E0C0B;
     private static final int FUR_WHITE = 0xFFF3EFE5;
@@ -79,7 +78,10 @@ final class MewLoadingSceneView extends View {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float t = ((SystemClock.uptimeMillis() - startMs) / 1000f) % LOOP_SEC;
+        float elapsed = (SystemClock.uptimeMillis() - startMs) / 1000f;
+        // Play the story ONCE cleanly (no restart loop!): once both cats enter the house (~7.4s),
+        // keep the cozy warm lit window & drifting chimney smoke alive until the game fades in.
+        float t = elapsed;
 
         // CENTER_CROP transform from virtual 1280x720 scene space to physical display
         float sc = Math.max((float) w / VW, (float) h / VH);
@@ -100,7 +102,7 @@ final class MewLoadingSceneView extends View {
         }
 
         // 2. Continuously drifting chimney smoke puffs (top of chimney at 930, 176)
-        drawChimneySmoke(c, (SystemClock.uptimeMillis() - startMs) / 1000f);
+        drawChimneySmoke(c, elapsed);
 
         // 3. House doorway animation (door opens at 5.7s..6.15s, stays open while cats enter, closes 7.25s..7.65s)
         float doorOpen = 0f;
@@ -108,10 +110,10 @@ final class MewLoadingSceneView extends View {
         else if (t >= 6.15f && t < 7.25f) doorOpen = 1f;
         else if (t >= 7.25f && t < 7.65f) doorOpen = 1f - smooth((t - 7.25f) / 0.40f);
 
-        // Warm cozy house window glow once cats start going inside
-        float winGlow = t >= 6.4f && t < 8.1f
-                ? (t < 6.8f ? smooth((t - 6.4f) / 0.4f) : (t > 7.75f ? 1f - smooth((t - 7.75f) / 0.35f) : 1f))
-                : 0f;
+        // Warm cozy house window glow stays lit (with gentle breathing flicker) once cats enter!
+        float winGlow = t < 6.4f ? 0f
+                : (t < 6.85f ? smooth((t - 6.4f) / 0.45f)
+                : 0.90f + 0.10f * (float) Math.sin((t - 6.85f) * 3.1f));
         drawHouseDoorAndWindow(c, doorOpen, winGlow);
 
         // 4. Story choreography for both cats!
