@@ -314,6 +314,7 @@ static void populate_known_1_1_21239(void)
     mew_syms.vt_turn_control   = 0x1411212b0ull;
     mew_syms.vt_house          = 0x140f10158ull;
     mew_syms.vt_furniture_grid = 0x140efcde8ull;
+    mew_syms.vt_tactics_test   = 0x140f0f4b8ull;
 
     /* Panel globals & guest helpers */
     mew_syms.va_director      = 0x1413dac30ull;
@@ -336,6 +337,7 @@ static void resolve_rtti_vtables(void)
     if ((vt = mew_rtti_find_vtable(".?AVTurnControl@glaiel@@")))   mew_syms.vt_turn_control   = vt;
     if ((vt = mew_rtti_find_vtable(".?AVHouse@glaiel@@")))         mew_syms.vt_house          = vt;
     if ((vt = mew_rtti_find_vtable(".?AVFurnitureGrid@glaiel@@"))) mew_syms.vt_furniture_grid = vt;
+    if ((vt = mew_rtti_find_vtable(".?AVTacticsTest@glaiel@@")))   mew_syms.vt_tactics_test   = vt;
 }
 
 /*

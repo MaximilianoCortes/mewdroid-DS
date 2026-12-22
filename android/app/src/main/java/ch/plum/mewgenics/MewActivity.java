@@ -32,6 +32,7 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetMiddleHold(boolean on);
     static native boolean nativeGetMiddleHold();
     static native void nativeSetDisplayRefresh(int hz);
+    static native void nativeSetCleanTopHud(boolean hide);
     static native void nativeInjectMouseRel(float dx, float dy);
     static native void nativeInjectMouseClick(int btn);
     static native void nativeInjectMouseWheel(float dy);
@@ -473,7 +474,8 @@ public class MewActivity extends SDLActivity {
 
     /**
      * Independent optional experimental options (both OFF by default):
-     *  - cleanTopHudEnabled: hides redundant bottom combat HUD on top display via top-anchored HWC framing.
+     *  - cleanTopHudEnabled: hides redundant combat HUD natively inside the engine (TacticsTest+0xb4:
+     *    CombatMenu, StatusMenu portrait, TurnOrderPortrait) with ZERO SurfaceView scaling/cropping!
      *  - combatZoomEnabled: sends +2 native engine zoom ticks once per combat start while second screen is active.
      */
     void onPanelCombatState(boolean inCombat) {
@@ -491,12 +493,13 @@ public class MewActivity extends SDLActivity {
     }
 
     private void applyCleanTopHud(boolean active) {
-        if (mSurface == null || active == cleanHudApplied) return;
+        if (active == cleanHudApplied) return;
         cleanHudApplied = active;
-        mSurface.setPivotX(mSurface.getWidth() * 0.5f);
-        mSurface.setPivotY(0f);
-        float s = active ? 1.15f : 1.0f;
-        mSurface.animate().scaleX(s).scaleY(s).setDuration(180).start();
+        try {
+            nativeSetCleanTopHud(active);
+        } catch (Throwable t) {
+            Log.w("Mewgenics", "nativeSetCleanTopHud: " + t);
+        }
     }
 
     boolean panelToggleCleanHud() {

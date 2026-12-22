@@ -57,6 +57,7 @@ typedef struct {
     uint64_t vt_turn_control;
     uint64_t vt_house;
     uint64_t vt_furniture_grid;
+    uint64_t vt_tactics_test;
 
     /* Panel globals and guest helper calls (valid when panel_mem_ok == 1) */
     uint64_t va_director;

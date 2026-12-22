@@ -255,6 +255,7 @@ static int hab_falta(uint64_t u, uint64_t h)
 #define T_HOUSE 0x446
 #define T_FURNITUREGRID 0x3ed
 #define T_HOUSECAT 0x448
+#define T_TACTICSTEST 0x7c7
 static uint64_t mundo_de(uint64_t comp) { uint64_t e = rd_q(comp + 0x18); return e ? rd_q(e + 8) : 0; }
 static uint64_t lista_de(uint64_t mundo, int tipo, int *n)
 {
@@ -279,6 +280,23 @@ typedef struct { volatile uint64_t p, s; } asa;
 static int asa_viva(const asa *a) { uint64_t s = 0; return a->p && vol_read(a->p - 8, &s, 8) && s == a->s; }
 static void asa_pon(asa *a, uint64_t p) { uint64_t s = 0; a->p = 0; if (p && vol_read(p - 8, &s, 8)) { a->s = s; a->p = p; } }
 static asa g_uni, g_nivel, g_casa, g_evento;   /* quien empezó turno, el combate, la casa y el evento de aventura */
+static volatile int g_clean_hud_want = 0;
+
+/* Native engine HUD toggle (glaiel::TacticsTest+0xb4): hides CombatMenu, StatusMenu (portrait),
+ * TurnOrderPortrait, and combat HUD bars directly inside the game engine without scaling or cropping! */
+static void apply_clean_hud_native(uint64_t comp)
+{
+    if (!comp || !mew_syms.panel_mem_ok || !mew_syms.vt_tactics_test) return;
+    uint64_t tt = unico(comp, T_TACTICSTEST, mew_syms.vt_tactics_test);
+    if (!tt) return;
+    uint8_t cur = 0;
+    if (!vol_read(tt + 0xb4, &cur, 1)) return;
+    uint8_t want = g_clean_hud_want ? 1 : 0;
+    if (cur != want) {
+        *(volatile uint8_t *)(uintptr_t)(tt + 0xb4) = want;
+        w64_log("[hud] native clean_top_hud=%u (TacticsTest=%#llx)", (unsigned)want, (unsigned long long)tt);
+    }
+}
 /* Botones del menú de combate (glaiel::CombatMenu): +0xf0/+0xf8 vector de botones; el botón lleva en +0x218 su casilla
  * (si +0x230 == 1) de la tabla +0x128 (0x58 bytes: tipo 1 = habilidad, en +8). El juego decide en 0x1402b1f23 si se
  * puede usar y deja el botón en +0x2f0 == 4 (apagado) si no: es el gris de arriba, con todas sus reglas.
@@ -509,6 +527,7 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
     if (!u) u = tc ? rd_q(tc + 0x68) : 0;                   /* quien empezó el turno ya no existe: el personaje actual del gestor */
     if (!is_char(u)) return sin_combate(3);
     sin_combate(0);
+    apply_clean_hud_native(nv ? nv : u);
     static char out[131072];
     leer_botones(u);
     jbuf b = { out, 0, sizeof out };
@@ -895,6 +914,14 @@ JNIEXPORT jboolean JNICALL Java_ch_plum_mewgenics_MewPanel_nativeInCombat(JNIEnv
     last_pausa = cur_pausa;
     if (paused) return JNI_FALSE;
     return asa_viva(&g_nivel) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetCleanTopHud(JNIEnv *e, jclass c, jboolean hide)
+{
+    (void)e; (void)c;
+    g_clean_hud_want = hide ? 1 : 0;
+    uint64_t ref = asa_viva(&g_nivel) ? g_nivel.p : (asa_viva(&g_uni) ? g_uni.p : 0);
+    if (ref) apply_clean_hud_native(ref);
 }
 
 /* {"casa":bool,"menu":veces que se ha abierto el título,"res":N,"id":ID,"caja":[ids de los gatos que hay en la caja] | null si no hay caja a la vista} */
