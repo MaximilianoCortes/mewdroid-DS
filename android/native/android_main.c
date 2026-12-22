@@ -456,10 +456,13 @@ static void unit_json(jbuf *b, uint64_t u, int full)
     }
     est_json(b, u);
     if (full) {
-        int st[14] = { 0 };
+        int st[14] = { 0 }, mr = 0, hr = 0;
         vol_read(u + 0x5a0, st, sizeof st);
-        jb(b, ",\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
-           st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
+        rd_i(u + 0x960, &mr); rd_i(u + 0x964, &hr);
+        if (mr < 0 || mr > 999) mr = 0;
+        if (hr < 0 || hr > 999) hr = 0;
+        jb(b, ",\"mr\":%d,\"hr\":%d,\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
+           mr, hr, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
         hab_json(b, u, rd_q(u + 0xd8));
         int n = 0; rd_i(u + 0xe8, &n);
         if (n < 0 || n > 8) n = 0;

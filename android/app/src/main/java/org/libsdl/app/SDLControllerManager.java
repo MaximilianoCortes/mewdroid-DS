@@ -20,6 +20,9 @@ import android.view.View;
 public class SDLControllerManager
 {
 
+    /** When true, gamepad D-Pad HAT axes are suppressed from SDL so the bottom DS panel owns the D-Pad cleanly. */
+    public static volatile boolean suppressHatToGame = false;
+
     public static native int nativeSetupJNI();
 
     public static native void nativeAddJoystick(int device_id, String name, String desc,
@@ -312,9 +315,13 @@ class SDLJoystickHandler_API16 extends SDLJoystickHandler {
                     SDLControllerManager.onNativeJoy(joystick.device_id, i, value);
                 }
                 for (int i = 0; i < joystick.hats.size() / 2; i++) {
-                    int hatX = Math.round(event.getAxisValue(joystick.hats.get(2 * i).getAxis(), actionPointerIndex));
-                    int hatY = Math.round(event.getAxisValue(joystick.hats.get(2 * i + 1).getAxis(), actionPointerIndex));
-                    SDLControllerManager.onNativeHat(joystick.device_id, i, hatX, hatY);
+                    if (SDLControllerManager.suppressHatToGame) {
+                        SDLControllerManager.onNativeHat(joystick.device_id, i, 0, 0);
+                    } else {
+                        int hatX = Math.round(event.getAxisValue(joystick.hats.get(2 * i).getAxis(), actionPointerIndex));
+                        int hatY = Math.round(event.getAxisValue(joystick.hats.get(2 * i + 1).getAxis(), actionPointerIndex));
+                        SDLControllerManager.onNativeHat(joystick.device_id, i, hatX, hatY);
+                    }
                 }
             }
         }

@@ -108,14 +108,60 @@ final class GameSettings {
         if (get(userDir, "prev_steam_language") == null) put(userDir, steamId, "prev_steam_language", "en");
     }
 
-    /** "End turn" has no key in the game, and the second screen needs one: F5 (SDL scancode 62). Before the first run
-     *  the lines do not exist yet; the game keeps the ones it finds and adds the rest. */
+    /** "End turn" has no key in the game, and the second screen needs one: F5 (SDL scancode 62).
+     *  Ensure the active Steam account's settings.txt (and any other profile under pref/) has F5 bound! */
     static void endTurnKey(File userDir) {
-        String pre = "zcontrolbinding_hendturn_", n = get(userDir, pre + "numbindings");
-        if (n != null && !"0".equals(n)) return;
-        boolean ok = put(userDir, pre + "0_buttonid", "62") && put(userDir, pre + "0_direction", "0")
-                && put(userDir, pre + "0_type", "1") && put(userDir, pre + "numbindings", "1");
-        Log.i("Mewgenics", ok ? "end turn key F5 added" : "end turn key not added");
+        endTurnKey(userDir, FAKE_ID);
+    }
+
+    static void endTurnKey(File userDir, String preferredSteamId) {
+        ensureEndTurnInFile(file(userDir, preferredSteamId));
+        File base = new File(userDir, "pref/Glaiel Games/Mewgenics");
+        File[] ids = base.listFiles();
+        if (ids != null) {
+            for (File id : ids) {
+                if (id.isDirectory()) {
+                    File f = new File(id, "settings.txt");
+                    if (f.isFile()) ensureEndTurnInFile(f);
+                }
+            }
+        }
+    }
+
+    private static void ensureEndTurnInFile(File f) {
+        String pre = "zcontrolbinding_hendturn_";
+        try {
+            String txt = f.isFile() ? read(f) : "";
+            for (String l : txt.split("\r?\n")) {
+                if (l.startsWith(pre + "numbindings ")) {
+                    String n = l.substring((pre + "numbindings ").length()).trim();
+                    if (!n.isEmpty() && !"0".equals(n)) return;
+                }
+            }
+            String eol = txt.contains("\r\n") ? "\r\n" : "\n";
+            StringBuilder out = new StringBuilder();
+            boolean f0 = false, f1 = false, f2 = false, fn = false;
+            for (String l : txt.split("\r?\n")) {
+                if (l.isEmpty()) continue;
+                if (l.startsWith(pre + "0_buttonid ")) { l = pre + "0_buttonid 62"; f0 = true; }
+                else if (l.startsWith(pre + "0_direction ")) { l = pre + "0_direction 0"; f1 = true; }
+                else if (l.startsWith(pre + "0_type ")) { l = pre + "0_type 1"; f2 = true; }
+                else if (l.startsWith(pre + "numbindings ")) { l = pre + "numbindings 1"; fn = true; }
+                out.append(l).append(eol);
+            }
+            if (!f0) out.append(pre).append("0_buttonid 62").append(eol);
+            if (!f1) out.append(pre).append("0_direction 0").append(eol);
+            if (!f2) out.append(pre).append("0_type 1").append(eol);
+            if (!fn) out.append(pre).append("numbindings 1").append(eol);
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;
+            File tmp = new File(dir, "settings.txt.tmp");
+            Files.write(tmp.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Log.i("Mewgenics", "end turn key F5 added to " + f.getAbsolutePath());
+        } catch (IOException e) {
+            Log.w("Mewgenics", "endTurnKey " + f + ": " + e);
+        }
     }
 
     /** Android's locale for a game language code. */

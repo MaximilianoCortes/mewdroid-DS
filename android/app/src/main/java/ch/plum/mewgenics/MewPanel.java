@@ -85,6 +85,30 @@ final class MewPanel extends Presentation {
         });
     }
 
+    void dpadMove(int dx, int dy) {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.dpadMove)mew.dpadMove(" + dx + "," + dy + ")", null);
+        });
+    }
+
+    void dpadConfirm() {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.dpadConfirm)mew.dpadConfirm()", null);
+        });
+    }
+
+    void dpadCancel() {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.dpadCancel)mew.dpadCancel()", null);
+        });
+    }
+
+    void dpadClear() {
+        ui.post(() -> {
+            if (web != null && ready) web.evaluateJavascript("if(window.mew&&mew.dpadClear)mew.dpadClear()", null);
+        });
+    }
+
     /** ¿Está el paquete del panel (files/panel/) copiado en el aparato? */
     static boolean installed(Context ctx) {
         return new File(dir(ctx), "index.html").isFile();
@@ -328,6 +352,11 @@ final class MewPanel extends Presentation {
         /** Trackpad / zoom buttons: native engine mouse wheel zoom. */
         @JavascriptInterface public void trackpadWheel(float dy) {
             act.safeInjectMouseWheel(dy);
+        }
+
+        /** Sync bottom-panel D-Pad focus state with MewActivity so A/B only target bottom menu while engaged. */
+        @JavascriptInterface public void setDpadFocus(boolean on) {
+            act.setPanelDpadEngaged(on);
         }
 
         /** Toggle optional experimental Clean Top Screen live. */

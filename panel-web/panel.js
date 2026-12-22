@@ -183,6 +183,7 @@ function nuevoCombate() {
 
 function nuevoTurnoDe(u) {
   enCombate = true;
+  if (mew.dpadClear) mew.dpadClear();
   panel.classList.remove("resumiendo", "equipando");
   elegida = armada = -1; manaAntes = -1;
   const a = vivo.ahora, mio = a.clave === "PLAYER_CAT_NAME";
@@ -219,6 +220,7 @@ function pintar() {
     tema(panel, cl.color, cl.fila); silueta(cl.id);
     cabecera(ficha);
     $("#mover").classList.toggle("gastado", !!a.mf); $("#fin").classList.toggle("gastado", !!vivo.tf);
+    pintarRegenFin(a);
     pintarMano();
   } else {
     const e = enemigoDe(a.clave) || { n: nombre || T`Enemigo`, d: "", ret: null, ab: [] };
@@ -366,28 +368,44 @@ function ponerEstados(el, q) {
   el.setAttribute("aria-label", T`Estados: ${dichosEst(q.es)}`);
   el.onclick = () => leerEstados(q);
 }
-// ----- pasivas y trastornos: cada uno en su casilla, con su dibujo y en el orden del juego -----
-// Van en la misma fila que los estados. El retrato grande del orden de turnos la parte en dos: cogen el lado pequeño si
-// caben enteras y, si no, el grande; huecosFila = [x, ancho] de lo que queda libre a cada lado.
+// ----- pasivas y trastornos: pastillas claras con ícono y nombre legible en la cabecera -----
+// Van en la misma fila que los estados. Si hay espacio (1-3 pasivas), muestran ícono + nombre visible;
+// tocándolas o pulsando A con la cruceta se abre la hoja completa con tarjetas grandes de alto contraste.
 let huecosFila = [[598, 632]];
-const ANCHO_PAS = 104;
-const casillaPas = p => `<span class="cas${p.mal ? " mal" : ""}">${p.ic ? `<img src="${p.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(p.nombre)}</span>`}${p.mas ? "<b>+</b>" : ""}</span>`;
+const casillaPas = (p, conNom = false) => `<span class="cas${p.mal ? " mal" : ""}${conNom ? " con-nom" : ""}"><span class="cas-ic">${p.ic ? `<img src="${p.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(p.nombre)}</span>`}${p.mas ? "<b>+</b>" : ""}</span>${conNom ? `<span class="pas-nom">${esc(p.nombre)}${p.mas ? "+" : ""}</span>` : ""}</span>`;
 function ponerPasivas(q) {
   const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), lados = [[598, Math.max(0, der - 130 - 598)], [der - 2, 1238 - der]];
-  const el = $("#pasivas"), l = q.pas || [], pide = l.length * ANCHO_PAS;
-  const caben = lados.filter(s => s[1] >= pide).sort((a, b) => a[1] - b[1]), s = caben[0] || (lados[0][1] >= lados[1][1] ? lados[0] : lados[1]);
-  // si los estados tienen que ir al mismo lado, se estrechan un poco para dejarles sitio a tres
+  const el = $("#pasivas"), l = q.pas || [];
+  const best = lados[0][1] >= lados[1][1] ? lados[0] : lados[1];
+  // Mostrar nombres visibles cuando hay 1..3 pasivas y al menos 135px por pasiva
+  const conNom = l.length > 0 && l.length <= 3 && Math.floor(best[1] / l.length) >= 135;
+  const anchoObj = conNom ? 226 : 96;
+  const pide = l.length * anchoObj;
+  const caben = lados.filter(s => s[1] >= pide).sort((a, b) => a[1] - b[1]), s = caben[0] || best;
   const otro = s === lados[0] ? lados[1][1] : lados[0][1], sitio = 64 * Math.min(3, conNombre(q.es).length), deja = otro >= sitio ? 0 : sitio + 8;
-  const ancho = l.length ? Math.min(ANCHO_PAS, Math.max(72, Math.floor((s[1] - deja) / l.length))) : 0, usa = ancho * l.length;
+  const minW = conNom ? 132 : 70;
+  const ancho = l.length ? Math.min(anchoObj, Math.max(minW, Math.floor((s[1] - deja) / l.length))) : 0, usa = ancho * l.length;
   huecosFila = lados.map(x => x === s ? [x[0] + usa + (usa ? 6 : 0), x[1] - usa - (usa ? 6 : 0)] : x);
-  const v = [s[0], ancho, l.map(p => p.id + p.nv)].join("|"); if (el.dataset.v === v) return;
+  const v = [s[0], ancho, conNom ? 1 : 0, l.map(p => p.id + p.nv)].join("|"); if (el.dataset.v === v) return;
   el.dataset.v = v; el.hidden = !l.length; el.style.left = s[0] + "px"; el.style.setProperty("--w", ancho - 6 + "px");
-  el.innerHTML = l.map(casillaPas).join(""); el.setAttribute("aria-label", T`Pasivas: ${l.map(p => p.nombre).join(", ")}`);
+  el.innerHTML = l.map(p => casillaPas(p, conNom)).join(""); el.setAttribute("aria-label", T`Pasivas: ${l.map(p => p.nombre).join(", ")}`);
 }
 $("#pasivas").onclick = () => { if (ficha && ficha.pas) leerPasivas(ficha); };
 function leerPasivas(q) {
-  abrirHoja({ nombre: T`Pasivas de ${q.nombre}`, completa: q.pas.length > 2, html: `<span class="lista-es lista-pas">${q.pas.map(p =>
-    `<span class="st">${casillaPas(p)}<span><b>${esc(p.nombre)}</b>${p.sub !== T`Pasiva` ? ` <em>${p.sub}</em>` : ""}<small>${textoJuego(p.desc)}</small></span></span>`).join("")}</span>` });
+  abrirHoja({ nombre: T`Pasivas de ${q.nombre}`, completa: q.pas.length > 1, html: `<span class="lista-es lista-pas">${q.pas.map(p =>
+    `<span class="st${p.mal ? " mal-card" : ""}">${casillaPas(p, false)}<span><b>${esc(p.nombre)}${p.mas ? "+" : ""}</b>${p.sub !== T`Pasiva` ? ` <em>${p.sub}</em>` : (p.mas ? ` <em>+</em>` : "")}<small>${textoJuego(p.desc)}</small></span></span>`).join("")}</span>` });
+}
+function pintarRegenFin(a) {
+  const fin = $("#fin"), rg = $("#finRegen");
+  if (!fin || !rg) return;
+  const mr = a && a.mr > 0 ? (a.mr | 0) : 0;
+  const hr = a && a.hr > 0 ? (a.hr | 0) : 0;
+  let html = "";
+  if (mr > 0) html += `<span class="rg rg-m">${dibujo("mana")}+${mr}</span>`;
+  if (hr > 0) html += `<span class="rg rg-h">${dibujo("vida")}+${hr}</span>`;
+  rg.innerHTML = html;
+  rg.hidden = !html;
+  fin.classList.toggle("con-regen", !!html);
 }
 function leerEstados(q) {
   abrirHoja({ nombre: T`Estados de ${q.nombre}`, completa: conNombre(q.es).length > 4, html: `<span class="lista-es">${conNombre(q.es).map(([k, n, f]) =>
@@ -432,19 +450,23 @@ const manoDe = g => [...g.cartas, ...g.objs];
 // apoyó en ellos.
 function alToque(b, fn) {
   let apoyado = false;
+  b._act = () => fn();
   b.addEventListener("pointerdown", () => { apoyado = true; });
   b.addEventListener("click", e => { if (!apoyado) return; apoyado = false; fn(e); });
 }
 function tocable(b, c, i, caro) {
   b.setAttribute("aria-label", `${c.esObj ? c.tipo + ": " : ""}${c.nombre}`);
+  b._act = () => {
+    if (caro) { vibrar([10, 40, 10]); b.classList.remove("no"); void b.offsetWidth; b.classList.add("no"); return false; }
+    vibrar(12); elegir(c, i); return true;
+  };
   let t = null, leyendo = false;
   b.addEventListener("pointerdown", e => { b.setPointerCapture(e.pointerId); leyendo = false;
     t = setTimeout(() => { leyendo = true; vibrar(8); leer(c.esObj ? { ...c, sub: c.rareza ? T`${c.tipo} ${c.rareza}` : c.tipo } : c, true); }, 380); });
   b.addEventListener("pointerup", () => {
     clearTimeout(t);
     if (leyendo) { cerrar(); return; }
-    if (caro) { vibrar([10, 40, 10]); b.classList.remove("no"); void b.offsetWidth; b.classList.add("no"); return; }
-    vibrar(12); elegir(c, i);
+    b._act();
   });
   b.addEventListener("pointercancel", () => { clearTimeout(t); if (leyendo) cerrar(); });
 }
@@ -588,7 +610,7 @@ function leerFicha(g) {
 }
 // tocar al gato de la ficha: reacciona
 function acariciar() { const c = $("#hoja .pose canvas"); if (c) c.onclick = e => { e.stopPropagation(); vibrar(10); actuar(c, ["swat", "hissing", "playfulRoll", "jumpFull", "buttWiggle", "licking"][azar(6)]); }; }
-function cerrar() { panel.classList.remove("leyendo"); }
+function cerrar() { panel.classList.remove("leyendo"); if (mew.dpadClear) mew.dpadClear(); }
 $("#velo").onclick = () => { cerrar(); cerrarAjustes(); }; $("#hoja").onclick = cerrar;
 
 // ----- turno del enemigo: su retrato colgado, qué hace y cómo está tu equipo -----
@@ -1339,6 +1361,7 @@ document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forE
 }));
 $("#listo").onclick = cerrarAjustes;
 { let t = null, largo = false; const p = $("#uPausa");
+  p._act = () => { vibrar(10); tecla("ESC"); };
   p.addEventListener("pointerdown", () => { largo = false; t = setTimeout(() => { largo = true; abrirAjustes(); }, 500); });
   p.addEventListener("pointerup", () => { clearTimeout(t); if (!largo) { vibrar(10); tecla("ESC"); } });
   p.addEventListener("pointercancel", () => clearTimeout(t)); }
@@ -1417,17 +1440,147 @@ aplicarAjustes(); despertar(); fuera();
     }
   };
 
+  let dpadEl = null;
+
+  const syncDpad = on => {
+    try { if (MEW.setDpadFocus) MEW.setDpadFocus(!!on); } catch (e) {}
+  };
+
+  const setFocusEl = el => {
+    if (dpadEl) dpadEl.classList.remove("thor-focus");
+    dpadEl = el || null;
+    if (dpadEl) dpadEl.classList.add("thor-focus");
+    syncDpad(!!dpadEl || panel.classList.contains("leyendo") || panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam"));
+  };
+
+  const visibleButtons = () => {
+    let sels = [];
+    if (panel.classList.contains("ds-trackpad")) {
+      sels = ["#tpClose", "#trackpad .tp-bar button"];
+    } else if (panel.classList.contains("ds-steam")) {
+      sels = ["#shClose"];
+    } else if (panel.classList.contains("apuntando")) {
+      sels = ["#mira .otra", "#usar", "#cancelar"];
+    } else if (!panel.classList.contains("enemigo")) {
+      sels = ["#sello", "#pasivas", "#estadosYo", "#orden .colgado", "#mano button", "#bolsa button", "#mover", "#fin", "#abajo .util"];
+    } else {
+      sels = ["#orden .colgado", "#estadosR"];
+    }
+    const out = [];
+    sels.forEach(s => document.querySelectorAll(s).forEach(el => {
+      if (el.hidden) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none") {
+        out.push(el);
+      }
+    }));
+    return out;
+  };
+
+  mew.dpadClear = () => { setFocusEl(null); syncDpad(false); };
+
+  mew.dpadMove = (dx, dy) => {
+    despertar();
+    // If info sheet (#hoja) is open, Up/Down scrolls its content cleanly!
+    if (panel.classList.contains("leyendo")) {
+      if (dy !== 0) $("#hDesc")?.scrollBy({ top: dy * 180, behavior: "smooth" });
+      syncDpad(true);
+      return;
+    }
+    if (panel.classList.contains("ds-steam") && dy !== 0) {
+      $("#shList")?.scrollBy({ top: dy * 180, behavior: "smooth" });
+      syncDpad(true);
+      return;
+    }
+    const list = visibleButtons();
+    if (!list.length) { mew.dpadClear(); return; }
+    if (!dpadEl || !document.contains(dpadEl) || !list.includes(dpadEl)) {
+      const start = document.querySelector("#mano button:not(.sin-mana)")
+        || document.querySelector("#mano button")
+        || document.querySelector("#bolsa button")
+        || document.querySelector("#usar, #cancelar")
+        || list[0];
+      setFocusEl(start);
+      vibrar(8);
+      return;
+    }
+    const cur = dpadEl.getBoundingClientRect();
+    const cx = cur.left + cur.width * 0.5, cy = cur.top + cur.height * 0.5;
+    let best = null, bestScore = Infinity;
+    for (const el of list) {
+      if (el === dpadEl) continue;
+      const r = el.getBoundingClientRect();
+      const ex = r.left + r.width * 0.5, ey = r.top + r.height * 0.5;
+      const vx = ex - cx, vy = ey - cy;
+      const primary = dx !== 0 ? vx * dx : vy * dy;
+      const cross = dx !== 0 ? Math.abs(vy) : Math.abs(vx);
+      if (primary <= 8) continue;
+      // Favor staying on the same row for Left/Right and same column for Up/Down
+      const score = primary + cross * (dx !== 0 ? 2.6 : 1.9);
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    // Horizontal wrap within the same visual band if at the left/right edge
+    if (!best && dx !== 0) {
+      let wrapEl = null, wrapScore = -Infinity;
+      for (const el of list) {
+        if (el === dpadEl) continue;
+        const r = el.getBoundingClientRect();
+        const ex = r.left + r.width * 0.5, ey = r.top + r.height * 0.5;
+        if (Math.abs(ey - cy) < Math.max(cur.height, r.height) * 0.65) {
+          const dist = -(ex - cx) * dx;
+          if (dist > wrapScore) { wrapScore = dist; wrapEl = el; }
+        }
+      }
+      best = wrapEl;
+    }
+    if (best) { setFocusEl(best); vibrar(8); }
+  };
+
+  mew.dpadConfirm = () => {
+    despertar();
+    if (panel.classList.contains("leyendo")) {
+      cerrar();
+      mew.dpadClear();
+      vibrar(10);
+      return;
+    }
+    if (!dpadEl || !document.contains(dpadEl)) { mew.dpadClear(); return; }
+    const target = dpadEl;
+    const keepPanelFocus = target.id === "pasivas" || target.id === "sello" || target.id === "estadosYo"
+      || target.classList.contains("colgado") || target.id === "uTrackpad" || target.id === "uSteam"
+      || panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam");
+    if (typeof target._act === "function") target._act();
+    else target.click();
+    if (!keepPanelFocus) {
+      // Combat action (card, Move, End Turn, Cancel) sent to game -> release A/B immediately back to top screen!
+      setFocusEl(null);
+      syncDpad(false);
+    } else {
+      syncDpad(true);
+    }
+  };
+
+  mew.dpadCancel = () => {
+    despertar();
+    vibrar(8);
+    if (panel.classList.contains("leyendo")) { cerrar(); mew.dpadClear(); return; }
+    if (panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam")) { setDsMode(0); mew.dpadClear(); return; }
+    if (panel.classList.contains("apuntando")) { soltarCarta(); mew.dpadClear(); return; }
+    mew.dpadClear();
+  };
+
   mew.cycleTab = dir => { vibrar(8); setDsMode(dsModeIdx + (dir < 0 ? -1 : 1)); };
   mew.cycleCard = dir => {
     if (dsModeIdx !== 0) setDsMode(0);
-    const btns = [...document.querySelectorAll("#mano button:not(.gastado)")];
+    const btns = [...document.querySelectorAll("#mano button:not(.sin-mana)")];
     if (!btns.length) return;
-    btns.forEach(b => b.classList.remove("thor-focus"));
     cardIdx = ((cardIdx + (dir < 0 ? -1 : 1)) % btns.length + btns.length) % btns.length;
     const target = btns[cardIdx];
-    target.classList.add("thor-focus");
-    target.click();
-    vibrar(10);
+    setFocusEl(target);
+    if (typeof target._act === "function") target._act();
+    else target.click();
+    setFocusEl(null);
+    syncDpad(false);
     despertar();
   };
 
