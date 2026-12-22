@@ -142,14 +142,21 @@ public class Launcher extends Activity {
         });
         root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f));
 
+        // Wrap the ScrollView INSIDE a padded TornSheet container so scrolled rows NEVER overflow
+        // the ragged top/bottom/side edges or V-notches of the torn paper sheet!
+        FrameLayout sheetWrap = new FrameLayout(this);
+        sheetWrap.setBackground(new MewTornSheet());
+        sheetWrap.setPadding(dp(16), dp(20), dp(22), dp(22));
+        sheetWrap.setClipToPadding(true);
+
         pages = new ScrollView(this);
         pages.setFillViewport(true);
         pages.setVerticalScrollBarEnabled(false);
-        pages.setBackground(new MewTornSheet());
-        pages.setRotation(-0.35f);
+        sheetWrap.addView(pages, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.62f);
-        lp.setMargins(dp(4), dp(14), dp(22), dp(14));
-        root.addView(pages, lp);
+        lp.setMargins(dp(4), dp(12), dp(18), dp(12));
+        root.addView(sheetWrap, lp);
         setContentView(root);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
@@ -201,14 +208,17 @@ public class Launcher extends Activity {
         elp.bottomMargin = dp(low ? 6 : 12);
         col.addView(emblem, elp);
 
-        // Bottom: Authentic borderless in-game Mewgenics hand-lettered white "🐾 Jugar" (NO box!)
-        play = text(getString(R.string.btn_play), low ? 34 : 44, display, 0xFFF8F6EE);
+        // Bottom: Authentic borderless in-game Mewgenics "🐾 JUGAR" with the EXACT SAME crisp
+        // thick black outline + warm white fill + Chewy font as "MEWDROID DS!" (zero blurry shadow!).
+        play = new OutlinedMewText(this);
+        play.setText(getString(R.string.btn_play).toUpperCase(java.util.Locale.getDefault()));
+        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, low ? 34 : 42);
+        play.setTypeface(display);
         play.setGravity(Gravity.CENTER);
         play.setPadding(dp(12), dp(4), dp(18), dp(6));
-        play.setShadowLayer(dp(4), dp(2), dp(3), 0xFF0A0908);
         play.setTextColor(new ColorStateList(
                 new int[][] { { android.R.attr.state_pressed }, { android.R.attr.state_focused }, { } },
-                new int[] { 0xFFFFE07D, 0xFFFFFFFF, 0xFFF5F2E8 }));
+                new int[] { 0xFFFFE07D, 0xFFFFFFFF, 0xFFF8F6EE }));
         android.graphics.drawable.Drawable paw = getDrawable(R.drawable.ic_mew_paw);
         if (paw != null) {
             int ps = dp(low ? 28 : 34);
@@ -277,12 +287,11 @@ public class Launcher extends Activity {
     private LinearLayout mainPage() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout p = column();
-        p.setGravity(Gravity.CENTER_VERTICAL);
-        p.setPadding(dp(20), dp(18), dp(22), dp(20));
+        p.setPadding(dp(6), dp(4), dp(6), dp(10));
 
-        // Clean in-game Mewgenics sheet header ("Opciones" — identical to "Ajustes de juego" in media_1797931195698!)
-        TextView hdr = text(getString(R.string.shortcut_options), 26, strong, INK);
-        hdr.setPadding(dp(10), dp(0), dp(10), dp(8));
+        // Clean in-game Mewgenics sheet header ("Opciones" — identical to "Ajustes de juego" in-game!)
+        TextView hdr = text(getString(R.string.shortcut_options), 25, strong, INK);
+        hdr.setPadding(dp(12), dp(2), dp(12), dp(6));
         p.addView(hdr);
 
         // Alternating clean white/shaded Mewgenics paper strips (NO harsh divider lines, NO boxy yellow buttons!)
@@ -583,7 +592,7 @@ public class Launcher extends Activity {
     /** A sub-page inside the Mewgenics torn-paper sheet with a paw-print Back header (like in-game Atrás). */
     private LinearLayout subPage(int title) {
         LinearLayout p = column();
-        p.setPadding(dp(20), dp(18), dp(22), dp(24));
+        p.setPadding(dp(6), dp(4), dp(6), dp(14));
         LinearLayout back = new LinearLayout(this);
         back.setGravity(Gravity.CENTER_VERTICAL);
         back.setPadding(dp(12), dp(6), dp(16), dp(6));
@@ -611,8 +620,8 @@ public class Launcher extends Activity {
     private LinearLayout row(String title, String help, View control, View.OnClickListener click) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(dp(60));
-        r.setPadding(dp(14), dp(9), dp(14), dp(9));
+        r.setMinimumHeight(dp(50));
+        r.setPadding(dp(12), dp(7), dp(12), dp(7));
         LinearLayout words = column();
         words.addView(text(title, 17, strong, PAPER));
         if (help != null) words.addView(text(help, 13, body, SMOKE));
@@ -768,6 +777,39 @@ public class Launcher extends Activity {
         s.addState(new int[] { android.R.attr.state_focused }, new PencilButtonDrawable(baseColor == 0 ? 0xCCF4F3EE : baseColor, INK));
         s.addState(new int[0], shape(baseColor, 0));
         return s;
+    }
+
+    /** TextView that paints a crisp solid jet-black Flash stroke outline matching the MEWDROID DS! title logo. */
+    private final class OutlinedMewText extends TextView {
+        OutlinedMewText(Context ctx) { super(ctx); }
+        @Override protected void onDraw(Canvas c) {
+            android.text.Layout lay = getLayout();
+            if (lay == null) { super.onDraw(c); return; }
+            android.text.TextPaint tp = getPaint();
+            c.save();
+            int textX = getTotalPaddingLeft();
+            int textY = (getHeight() - lay.getHeight()) / 2;
+            c.translate(textX, textY);
+            tp.setStyle(Paint.Style.STROKE);
+            tp.setStrokeJoin(Paint.Join.ROUND);
+            tp.setStrokeCap(Paint.Cap.ROUND);
+            tp.setStrokeWidth(dp(7));
+            tp.setColor(0xFF0E0C0B);
+            lay.draw(c);
+            tp.setStyle(Paint.Style.FILL);
+            tp.setColor(getCurrentTextColor());
+            lay.draw(c);
+            c.restore();
+
+            android.graphics.drawable.Drawable[] ds = getCompoundDrawables();
+            if (ds[0] != null) {
+                c.save();
+                int dy = (getHeight() - ds[0].getBounds().height()) / 2;
+                c.translate(getPaddingLeft(), dy);
+                ds[0].draw(c);
+                c.restore();
+            }
+        }
     }
 
     /** Dark dimmed Mewgenics moody backdrop (matches the dimmed screen behind in-game Ajustes sheets!). */
