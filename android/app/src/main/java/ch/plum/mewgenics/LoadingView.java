@@ -3,38 +3,37 @@ package ch.plum.mewgenics;
 import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.AnimationDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 /**
- * Covers the game until it runs: it loads for a while on a black screen. The bar follows the time the last start took,
- * and waits near the end if this one is slower. Touches go through to the game.
+ * Full-screen animated Mewgenics hillside loading scene:
+ * 60 FPS animated cats deciding to walk up the hill to the crooked house while the game loads,
+ * with the paw-print MEWDROID DS! logo top-left and a hand-inked Mewgenics progress bar at bottom.
  */
-final class LoadingView extends LinearLayout {
+final class LoadingView extends FrameLayout {
     private static final String PREF_LAST_START = "last_start_ms";
     private static final long FIRST_GUESS_MS = 25_000;
 
     private final Activity act;
-    private final ProgressBar bar;
-    private final AnimationDrawable catsAnim;
+    private final InkProgressBar bar;
     private final long t0 = SystemClock.elapsedRealtime(), expected;
     private boolean leaving;
     private int last, smooth, waited;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            // its first frames after loading take long and are black: wait until it runs smoothly
             int f = MewActivity.gameFrames();
             if (f > 0) {
                 smooth = last > 0 && f - last >= 2 ? smooth + 1 : 0;
@@ -42,9 +41,9 @@ final class LoadingView extends LinearLayout {
                 last = f;
             }
             float x = (float) (SystemClock.elapsedRealtime() - t0) / expected;
-            // straight up to 90 %, then slower and slower: it never says "done" before the game does
-            bar.setProgress((int) (1000 * (x < 0.9f ? x : 0.9f + 0.09f * (1 - (float) Math.exp(-(x - 0.9f) * 5)))));
-            postDelayed(this, 100);
+            float frac = x < 0.9f ? x : 0.9f + 0.09f * (1f - (float) Math.exp(-(x - 0.9f) * 5f));
+            bar.setFraction(frac);
+            postDelayed(this, 60);
         }
     };
 
@@ -52,43 +51,45 @@ final class LoadingView extends LinearLayout {
         super(a);
         act = a;
         expected = Math.max(2000, prefs().getLong(PREF_LAST_START, FIRST_GUESS_MS));
-        setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER);
-        setBackgroundColor(a.getColor(R.color.gatera_puerta));
 
-        FrameLayout heroBox = new FrameLayout(a);
-        GradientDrawable frame = new GradientDrawable();
-        frame.setColor(0xFFDCD2BC);
-        frame.setCornerRadius(dp(12));
-        frame.setStroke(dp(3), 0xFF1A1614);
-        heroBox.setBackground(frame);
-        heroBox.setPadding(dp(3), dp(3), dp(3), dp(3));
-        heroBox.setClipToOutline(true);
+        // 1. Full-screen 60 FPS animated hillside + both cats story scene!
+        addView(new MewLoadingSceneView(a),
+                new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        ImageView mark = new ImageView(a);
-        mark.setImageResource(R.drawable.mew_loading_anim);
-        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Drawable d = mark.getDrawable();
-        catsAnim = (d instanceof AnimationDrawable) ? (AnimationDrawable) d : null;
-        heroBox.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        addView(heroBox, new LayoutParams(dp(288), dp(192)));
-
+        // 2. Top-left hand-lettered MEWDROID DS! paw-print logo (right over the dark tree canopy)
         ImageView titleLogo = new ImageView(a);
         titleLogo.setImageResource(R.drawable.mew_title_logo);
-        titleLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        titleLogo.setScaleType(ImageView.ScaleType.FIT_START);
         titleLogo.setAdjustViewBounds(true);
-        LayoutParams np = new LayoutParams(dp(290), dp(74));
-        np.topMargin = dp(10);
-        addView(titleLogo, np);
+        LayoutParams tlp = new LayoutParams(dp(340), dp(92), Gravity.TOP | Gravity.START);
+        tlp.leftMargin = dp(20);
+        tlp.topMargin = dp(14);
+        addView(titleLogo, tlp);
 
-        bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(Launcher.INK));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFFB9AC92));
+        // 3. Bottom-center hand-inked Mewgenics progress bar + label
+        LinearLayout bottom = new LinearLayout(a);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView lbl = new TextView(a);
+        lbl.setText(R.string.status_loading);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        lbl.setTextColor(0xFFF8F6EE);
+        lbl.setShadowLayer(dp(3), dp(2), dp(2), 0xFF0E0C0B);
+        try {
+            lbl.setTypeface(Typeface.createFromAsset(a.getAssets(), "fonts/Pangolin-Regular.ttf"));
+        } catch (Throwable ignored) { }
+        bottom.addView(lbl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        bar = new InkProgressBar(a);
         bar.setContentDescription(a.getString(R.string.status_loading));
-        LayoutParams bp = new LayoutParams(dp(240), ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(18);
-        addView(bar, bp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(300), dp(22));
+        bp.topMargin = dp(6);
+        bottom.addView(bar, bp);
+
+        LayoutParams blp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        blp.bottomMargin = dp(24);
+        addView(bottom, blp);
     }
 
     private SharedPreferences prefs() { return act.getSharedPreferences(Launcher.PREFS, Activity.MODE_PRIVATE); }
@@ -97,23 +98,64 @@ final class LoadingView extends LinearLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (catsAnim != null) post(catsAnim::start);
         post(tick);
     }
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(tick);
-        if (catsAnim != null) catsAnim.stop();
         super.onDetachedFromWindow();
     }
 
     private void leave() {
         if (leaving) return;
         leaving = true;
-        bar.setProgress(1000);
+        bar.setFraction(1f);
         prefs().edit().putLong(PREF_LAST_START, SystemClock.elapsedRealtime() - t0).apply();
         ObjectAnimator fade = ObjectAnimator.ofFloat(this, ALPHA, 1f, 0f).setDuration(250);
         fade.start();
         postDelayed(() -> { if (getParent() != null) ((ViewGroup) getParent()).removeView(this); }, 300);
+    }
+
+    /** Chunky hand-inked Mewgenics progress bar (thick black ink frame + warm mustard fill + offset drop shadow). */
+    private final class InkProgressBar extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private float frac;
+
+        InkProgressBar(Activity a) { super(a); }
+
+        void setFraction(float f) {
+            frac = Math.max(0f, Math.min(1f, f));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float sh = dp(3), sw = dp(3), rad = dp(6);
+            // Offset drop shadow
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x880E0C0B);
+            r.set(sh, sh, w, h);
+            c.drawRoundRect(r, rad, rad, p);
+            // Paper track
+            float rw = w - sh, rh = h - sh;
+            p.setColor(0xFFEFECE4);
+            r.set(sw / 2f, sw / 2f, rw - sw / 2f, rh - sw / 2f);
+            c.drawRoundRect(r, rad, rad, p);
+            // Mustard fill
+            if (frac > 0.005f) {
+                float fillRight = Math.max(sw + rad, sw / 2f + (rw - sw) * frac);
+                p.setColor(0xFFE5B84B);
+                r.set(sw, sw, Math.min(rw - sw, fillRight), rh - sw);
+                c.drawRoundRect(r, rad * 0.5f, rad * 0.5f, p);
+            }
+            // Thick black ink border
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(sw);
+            p.setColor(0xFF0E0C0B);
+            r.set(sw / 2f, sw / 2f, rw - sw / 2f, rh - sw / 2f);
+            c.drawRoundRect(r, rad, rad, p);
+        }
     }
 }

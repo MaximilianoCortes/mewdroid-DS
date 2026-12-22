@@ -10,6 +10,7 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -129,32 +130,26 @@ public class Launcher extends Activity {
         body = assetFont("fonts/Pangolin-Regular.ttf", Typeface.NORMAL);
         strong = assetFont("fonts/Pangolin-Regular.ttf", Typeface.BOLD);
 
-        FrameLayout outer = new FrameLayout(this);
-        ImageView bg = new ImageView(this);
-        bg.setImageResource(R.drawable.mew_launcher_bg);
-        bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        outer.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setBackground(new ParchmentBg());
         root.setOnApplyWindowInsetsListener((v, in) -> {
             Rect r = insets(in);
             v.setPadding(r.left, r.top, r.right, r.bottom);
             return in;
         });
-        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.45f));
+        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
 
         pages = new ScrollView(this);
         pages.setFillViewport(true);
         pages.setVerticalScrollBarEnabled(false);
         pages.setBackground(new TornPaper());
         pages.setElevation(dp(6));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.55f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f);
         lp.setMargins(dp(4), dp(14), dp(18), dp(14));
         root.addView(pages, lp);
-        outer.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(outer);
-        outer.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        setContentView(root);
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
         show(b == null ? PAGE_MAIN : b.getInt("page", PAGE_MAIN));
@@ -182,57 +177,58 @@ public class Launcher extends Activity {
 
     private View leftSide(boolean swing) {
         LinearLayout col = column();
+        col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
         boolean low = getResources().getConfiguration().screenHeightDp < 420;
-        col.setPadding(dp(18), dp(low ? 6 : 12), dp(14), dp(low ? 10 : 18));
+        col.setPadding(dp(20), dp(low ? 8 : 14), dp(18), dp(low ? 8 : 16));
 
-        // Top-left: hand-lettered "MEWDROID DS!" title with paw print over the 'i' (just like Mewgenics main menu!)
+        // Top: hand-lettered "MEWDROID DS!" paw-print title
         ImageView titleLogo = new ImageView(this);
         titleLogo.setImageResource(R.drawable.mew_title_logo);
-        titleLogo.setScaleType(ImageView.ScaleType.FIT_START);
+        titleLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         titleLogo.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 66 : 92));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 56 : 76));
         col.addView(titleLogo, tlp);
 
-        // Open middle window so the Mewgenics hillside, crooked house, and your two cats stay clearly visible!
-        View spacer = new View(this);
-        col.addView(spacer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // Center: transparent Charcoal Cat-Eared DS logo with both cats!
+        ImageView emblem = new ImageView(this);
+        emblem.setImageResource(R.drawable.mew_ds_emblem);
+        emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        emblem.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 150 : 215));
+        elp.topMargin = dp(low ? 4 : 8);
+        elp.bottomMargin = dp(low ? 6 : 12);
+        col.addView(emblem, elp);
 
-        // Bottom-left over the dark mossy bush: Mewgenics-style bold white hand-lettered Play button with paw print!
-        play = text(getString(R.string.btn_play), low ? 30 : 38, display, 0xFFF8F6EE);
-        play.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        play.setPadding(dp(14), dp(6), dp(18), dp(6));
-        play.setShadowLayer(dp(3), dp(3), dp(3), INK);
+        // Bottom: Authentic Mewgenics hand-drawn ink Play slab with paw print & corner triangle accent!
+        play = text(getString(R.string.btn_play), low ? 26 : 32, display, INK);
+        play.setGravity(Gravity.CENTER);
+        play.setPadding(dp(18), dp(6), dp(22), dp(8));
         android.graphics.drawable.Drawable paw = getDrawable(R.drawable.ic_mew_paw);
         if (paw != null) {
-            int ps = dp(low ? 28 : 34);
+            int ps = dp(low ? 24 : 28);
             paw.setBounds(0, 0, ps, ps);
             play.setCompoundDrawables(paw, null, null, null);
             play.setCompoundDrawablePadding(dp(10));
         }
         StateListDrawable playBg = new StateListDrawable();
-        GradientDrawable pr = shape(0x55E5B84B, 10), fo = shape(0x38F8F6EE, 10), no = shape(0x28000000, 10);
-        pr.setStroke(dp(2), 0xFFF8F6EE);
-        fo.setStroke(dp(2), 0xFFF8F6EE);
-        no.setStroke(dp(2), 0x66F8F6EE);
-        playBg.addState(new int[] { android.R.attr.state_pressed }, pr);
-        playBg.addState(new int[] { android.R.attr.state_focused }, fo);
-        playBg.addState(new int[0], no);
+        playBg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS_DARK, INK, true, true));
+        playBg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(BRASS, MOSS, true, true));
+        playBg.addState(new int[0], new MewButtonDrawable(BRASS, INK, true, true));
         play.setBackground(playBg);
         play.setFocusable(true);
         play.setOnClickListener(v -> { if (Prepare.needed(this)) prepare(true); else startGame(); });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = dp(4);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 54 : 64));
         col.addView(play, plp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(BRASS));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x88110F0E));
+        bar.setProgressTintList(ColorStateList.valueOf(INK));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
         bar.setVisibility(View.GONE);
         col.addView(bar, below(8));
 
-        status = text("", 13.5f, body, 0xFFF5F1E6);
-        status.setShadowLayer(dp(2), dp(1), dp(1), INK);
+        status = text("", 13.5f, body, SMOKE);
+        status.setGravity(Gravity.CENTER_HORIZONTAL);
         status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(status, below(6));
@@ -245,7 +241,11 @@ public class Launcher extends Activity {
         steamDlBtn.setVisibility(View.GONE);
         col.addView(steamDlBtn, wrap(6));
 
-        return col;
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(col);
+        return sv;
     }
 
     // ---------------------------------------------------------------- right: the pages
@@ -280,10 +280,14 @@ public class Launcher extends Activity {
         tlp.setMargins(dp(14), 0, dp(14), dp(4));
         p.addView(thickLine, tlp);
 
-        p.addView(stackedRow(getString(R.string.row_branch),
+        // Zebra-striped Mewgenics paper rows (alternating crisp white strips & warm paper, like in-game Ajustes!)
+        View r0 = stackedRow(getString(R.string.row_branch),
                 getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
-                branchPicker()));
+                branchPicker());
+        r0.setBackgroundColor(0xFFFAF8F2);
+        p.addView(r0);
         p.addView(line());
+
         steamStatus = text(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this), 13, body, SMOKE);
         LinearLayout steamRow = row(getString(R.string.row_steam), null, arrow(0),
                 v -> ch.plum.mewgenics.steam.SteamUiController.openAccountDialog(this, () -> {
@@ -293,23 +297,33 @@ public class Launcher extends Activity {
         ((LinearLayout) steamRow.getChildAt(0)).addView(steamStatus);
         p.addView(steamRow);
         p.addView(line());
+
         TextView lang = text(GameSettings.name(GameSettings.language(userDir(this))), 17, strong, MOSS);
-        p.addView(row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE)));
+        LinearLayout langRow = row(getString(R.string.row_language), null, withArrow(lang), v -> show(PAGE_LANGUAGE));
+        langRow.setBackground(stripedRowStates(0xFFFAF8F2));
+        p.addView(langRow);
         p.addView(line());
-        p.addView(stackedRow(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker()));
+
+        View r3 = stackedRow(getString(R.string.row_fps), getString(R.string.row_fps_help), fpsPicker());
+        p.addView(r3);
         p.addView(line());
+
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             boolean game = GameImporter.installed(gameDir(this));
             int help = !second ? R.string.row_panel_none
                     : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_beta_degraded
                     : !BuildConfig.LAZY_JIT && !MewPanel.installed(this) ? R.string.panel_push : R.string.row_panel_help;
-            p.addView(toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL));
+            View r4 = toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL);
+            r4.setBackground(stripedRowStates(0xFFFAF8F2));
+            p.addView(r4);
             p.addView(line());
         }
         p.addView(toggleRow(R.string.row_direct, getString(R.string.row_direct_help), prefs.getBoolean(PREF_SKIP_MENU, false), true, PREF_SKIP_MENU));
         p.addView(line());
-        p.addView(row(getString(R.string.row_more), getString(R.string.row_more_help), arrow(0), v -> show(PAGE_MORE)));
+        LinearLayout moreRow = row(getString(R.string.row_more), getString(R.string.row_more_help), arrow(0), v -> show(PAGE_MORE));
+        moreRow.setBackground(stripedRowStates(0xFFFAF8F2));
+        p.addView(moreRow);
         return p;
     }
 
@@ -322,16 +336,14 @@ public class Launcher extends Activity {
         for (int i = 0; i < ids.length; i++) {
             final String target = ids[i];
             boolean on = target.equals(now);
-            b[i] = text(getString(labels[i]), 15, strong, INK);
+            b[i] = text(getString(labels[i]), 16, on ? display : strong, INK);
             b[i].setGravity(Gravity.CENTER);
-            b[i].setPadding(dp(12), 0, dp(12), 0);
+            b[i].setPadding(dp(12), 0, dp(12), dp(2));
             b[i].setFocusable(true);
             StateListDrawable bg = new StateListDrawable();
-            GradientDrawable f = shape(on ? BRASS : DOOR, 7), n = shape(on ? BRASS : DOOR, 7);
-            f.setStroke(dp(3), MOSS);
-            n.setStroke(dp(2), INK);
-            bg.addState(new int[] { android.R.attr.state_focused }, f);
-            bg.addState(new int[0], n);
+            bg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS_DARK, INK, on, false));
+            bg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(on ? BRASS : 0xFFFAF8F2, MOSS, on, false));
+            bg.addState(new int[0], new MewButtonDrawable(on ? BRASS : 0xFFEAE5D8, INK, on, false));
             b[i].setBackground(bg);
             b[i].setSelected(on);
             b[i].setOnClickListener(x -> {
@@ -340,7 +352,7 @@ public class Launcher extends Activity {
                     recreate();
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
             if (i > 0) lp.leftMargin = dp(8);
             seg.addView(b[i], lp);
         }
@@ -356,24 +368,24 @@ public class Launcher extends Activity {
             for (int i = 0; i < caps.length; i++) {
                 boolean on = String.valueOf(caps[i]).equals(now);
                 StateListDrawable bg = new StateListDrawable();
-                GradientDrawable f = shape(on ? BRASS : DOOR, 7), n = shape(on ? BRASS : DOOR, 7);
-                f.setStroke(dp(3), MOSS);
-                n.setStroke(dp(2), INK);
-                bg.addState(new int[] { android.R.attr.state_focused }, f);
-                bg.addState(new int[0], n);
+                bg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS_DARK, INK, on, false));
+                bg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(on ? BRASS : 0xFFFAF8F2, MOSS, on, false));
+                bg.addState(new int[0], new MewButtonDrawable(on ? BRASS : 0xFFEAE5D8, INK, on, false));
                 b[i].setBackground(bg);
+                b[i].setTypeface(on ? display : strong);
                 b[i].setTextColor(INK);
                 b[i].setSelected(on);
             }
         };
         for (int i = 0; i < caps.length; i++) {
             final String v = String.valueOf(caps[i]);
-            b[i] = text(v, 16, strong, PAPER);
+            b[i] = text(v, 17, strong, INK);
             b[i].setGravity(Gravity.CENTER);
+            b[i].setPadding(0, 0, 0, dp(2));
             b[i].setFocusable(true);
             b[i].setContentDescription(getString(R.string.fps_value, caps[i]));
             b[i].setOnClickListener(x -> { GameSettings.put(userDir(this), GameSettings.FRAME_CAP, v); paint.run(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
             if (i > 0) lp.leftMargin = dp(8);
             seg.addView(b[i], lp);
         }
@@ -419,19 +431,18 @@ public class Launcher extends Activity {
         final int[] modes = { 3, 0, 1, 2 };
         final int[] labels = { R.string.res_low, R.string.res_perf, R.string.res_std, R.string.res_full };
         final int[] helps = { R.string.res_low_help, R.string.res_perf_help, R.string.res_std_help, R.string.res_full_help };
-        final RadioButton[] dots = new RadioButton[modes.length];
+        final MewRadio[] dots = new MewRadio[modes.length];
         int cur = getRenderMode(prefs);
         for (int i = 0; i < modes.length; i++) {
             final int mode = modes[i], me = i;
-            dots[i] = new RadioButton(this);
-            dots[i].setButtonTintList(new ColorStateList(new int[][] { { android.R.attr.state_checked }, { } }, new int[] { MOSS, SMOKE }));
-            dots[i].setClickable(false);
-            dots[i].setFocusable(false);
+            dots[i] = new MewRadio(this);
             dots[i].setChecked(mode == cur);
-            p.addView(row(getString(labels[i]), getString(helps[i]), dots[i], v -> {
+            LinearLayout rr = row(getString(labels[i]), getString(helps[i]), dots[i], v -> {
                 prefs.edit().putInt(PREF_RENDER_MODE, mode).putBoolean(PREF_FULL_RES, mode == 2).apply();
                 for (int k = 0; k < dots.length; k++) dots[k].setChecked(k == me);
-            }));
+            });
+            if (i % 2 == 0) rr.setBackground(stripedRowStates(0xFFFAF8F2));
+            p.addView(rr);
         }
 
         p.addView(heading(R.string.hdr_touch));
@@ -527,20 +538,14 @@ public class Launcher extends Activity {
     }
 
     private View toggleRow(int title, String help, boolean on, boolean enabled, String pref) {
-        Switch s = new Switch(this);
-        int[][] st = { { android.R.attr.state_checked }, { } };
-        s.setThumbTintList(new ColorStateList(st, new int[] { BRASS, 0xFF7A6D5E }));
-        s.setTrackTintList(new ColorStateList(st, new int[] { MOSS, LINE }));
-        s.setChecked(on);
-        s.setClickable(false);
-        s.setFocusable(false);
-        LinearLayout r = row(getString(title), help, s, v -> {
-            s.toggle();
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(pref, s.isChecked()).apply();
+        MewCheckbox box = new MewCheckbox(this);
+        box.setChecked(on);
+        LinearLayout r = row(getString(title), help, box, v -> {
+            box.toggle();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(pref, box.isChecked()).apply();
         });
         if (!enabled) {
-            s.setEnabled(false);
-            s.setAlpha(0.4f);
+            box.setAlpha(0.35f);
             r.setOnClickListener(null);
             r.setClickable(false);
             r.setFocusable(false);
@@ -590,16 +595,12 @@ public class Launcher extends Activity {
     private TextView button(int label, View.OnClickListener click) {
         TextView t = text(getString(label), 15, strong, INK);
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(46));
-        t.setPadding(dp(14), dp(6), dp(14), dp(6));
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(14), dp(6), dp(14), dp(8));
         StateListDrawable bg = new StateListDrawable();
-        GradientDrawable pr = shape(BRASS, 7), fo = shape(PANEL, 7), no = shape(PANEL, 7);
-        pr.setStroke(dp(2), INK);
-        fo.setStroke(dp(3), MOSS);
-        no.setStroke(dp(2), INK);
-        bg.addState(new int[] { android.R.attr.state_pressed }, pr);
-        bg.addState(new int[] { android.R.attr.state_focused }, fo);
-        bg.addState(new int[0], no);
+        bg.addState(new int[] { android.R.attr.state_pressed }, new MewButtonDrawable(BRASS, INK, true, false));
+        bg.addState(new int[] { android.R.attr.state_focused }, new MewButtonDrawable(0xFFFAF8F2, MOSS, true, false));
+        bg.addState(new int[0], new MewButtonDrawable(0xFFFAF8F2, INK, false, false));
         t.setBackground(bg);
         t.setFocusable(true);
         t.setOnClickListener(click);
@@ -661,6 +662,188 @@ public class Launcher extends Activity {
         LinearLayout.LayoutParams lp = below(top);
         lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         return lp;
+    }
+
+    private StateListDrawable stripedRowStates(int baseColor) {
+        StateListDrawable s = new StateListDrawable();
+        GradientDrawable f = shape(baseColor, 4);
+        f.setStroke(dp(2), MOSS);
+        s.addState(new int[] { android.R.attr.state_pressed }, shape(DOOR, 4));
+        s.addState(new int[] { android.R.attr.state_focused }, f);
+        s.addState(new int[0], shape(baseColor, 0));
+        return s;
+    }
+
+    /** Clean Mewgenics warm aged parchment canvas (no busy background behind the Charcoal DS emblem). */
+    private final class ParchmentBg extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            c.drawColor(DOOR);
+            // Subtle warm hand-drawn paper border vignette
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x12000000);
+            int m = dp(7);
+            c.drawRect(b.left, b.top, b.right, b.top + m, p);
+            c.drawRect(b.left, b.bottom - m, b.right, b.bottom, p);
+            c.drawRect(b.left, b.top, b.left + m, b.bottom, p);
+            c.drawRect(b.right - m, b.top, b.right, b.bottom, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+    }
+
+    /** Authentic Mewgenics hand-drawn ink button / tab: subtly crooked ink polygon, comic drop shadow & corner triangle! */
+    private final class MewButtonDrawable extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final Path tri = new Path();
+        private final int fill, stroke;
+        private final boolean accentCorner, heavyShadow;
+
+        MewButtonDrawable(int fill, int stroke, boolean accentCorner, boolean heavyShadow) {
+            this.fill = fill;
+            this.stroke = stroke;
+            this.accentCorner = accentCorner;
+            this.heavyShadow = heavyShadow;
+        }
+
+        private void buildCrookedRect(Path out, float l, float t, float r, float b) {
+            float skew = dp(2);
+            out.reset();
+            out.moveTo(l + skew * 0.5f, t + skew * 0.4f);
+            out.quadTo((l + r) * 0.5f, t - skew * 0.35f, r - skew * 0.3f, t + skew * 0.2f);
+            out.quadTo(r + skew * 0.3f, (t + b) * 0.5f, r - skew * 0.6f, b - skew * 0.2f);
+            out.quadTo((l + r) * 0.5f, b + skew * 0.4f, l + skew * 0.3f, b - skew * 0.4f);
+            out.quadTo(l - skew * 0.25f, (t + b) * 0.5f, l + skew * 0.5f, t + skew * 0.4f);
+            out.close();
+        }
+
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float sh = dp(heavyShadow ? 4 : 2);
+            float sw = dp(heavyShadow ? 3 : 2);
+            float l = b.left + sw, t = b.top + sw, r = b.right - sh - sw * 0.5f, bt = b.bottom - sh - sw * 0.5f;
+
+            // Offset solid ink comic drop shadow
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(INK);
+            buildCrookedRect(path, l + sh, t + sh, r + sh, bt + sh);
+            c.drawPath(path, p);
+
+            // Hand-drawn crooked paper/mustard fill
+            p.setColor(fill);
+            buildCrookedRect(path, l, t, r, bt);
+            c.drawPath(path, p);
+
+            // Signature Mewgenics bottom-right dark corner triangle accent on active/primary buttons!
+            if (accentCorner) {
+                float ts = dp(heavyShadow ? 11 : 8);
+                tri.reset();
+                tri.moveTo(r - ts - dp(4), bt - dp(3));
+                tri.lineTo(r - dp(3), bt - ts - dp(3));
+                tri.lineTo(r - dp(3), bt - dp(3));
+                tri.close();
+                p.setColor(0xBB1A1614);
+                c.drawPath(tri, p);
+            }
+
+            // Thick hand-inked outline
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(sw);
+            p.setColor(stroke);
+            c.drawPath(path, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Authentic Mewgenics hand-drawn square checkbox with overflowing bold ink checkmark (identical to in-game Ajustes!). */
+    private final class MewCheckbox extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path box = new Path();
+        private final Path check = new Path();
+        private boolean checked;
+
+        MewCheckbox(Context ctx) {
+            super(ctx);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        boolean isChecked() { return checked; }
+        void setChecked(boolean c) { checked = c; invalidate(); }
+        void toggle() { checked = !checked; invalidate(); }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            setMeasuredDimension(dp(34), dp(34));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float l = dp(5), t = dp(7), r = dp(26), b = dp(28);
+            // Slightly hand-drawn crooked square box
+            box.reset();
+            box.moveTo(l, t + dp(1));
+            box.quadTo((l + r) * 0.5f, t - dp(1), r, t);
+            box.quadTo(r + dp(1), (t + b) * 0.5f, r - dp(1), b);
+            box.quadTo((l + r) * 0.5f, b + dp(1), l + dp(1), b - dp(1));
+            box.quadTo(l - dp(1), (t + b) * 0.5f, l, t + dp(1));
+            box.close();
+
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFAF8F2);
+            c.drawPath(box, p);
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(3));
+            p.setColor(INK);
+            c.drawPath(box, p);
+
+            if (checked) {
+                // Bold Mewgenics checkmark poking happily out the top-right corner!
+                check.reset();
+                check.moveTo(l + dp(4), t + dp(11));
+                check.lineTo(l + dp(10), b - dp(5));
+                check.lineTo(r + dp(5), t - dp(4));
+                p.setStrokeWidth(dp(4));
+                p.setColor(INK);
+                c.drawPath(check, p);
+            }
+        }
+    }
+
+    /** Authentic Mewgenics hand-drawn ink radio circle. */
+    private final class MewRadio extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean checked;
+
+        MewRadio(Context ctx) { super(ctx); }
+        void setChecked(boolean c) { checked = c; invalidate(); }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            setMeasuredDimension(dp(30), dp(30));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f, rad = dp(10);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFAF8F2);
+            c.drawCircle(cx, cy, rad, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(3));
+            p.setColor(INK);
+            c.drawCircle(cx, cy, rad, p);
+            if (checked) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(INK);
+                c.drawCircle(cx, cy, dp(5), p);
+            }
+        }
     }
 
     /** Torn off-white Mewgenics notebook sheet with hand-inked jet-black border and subtle corner doodle. */
@@ -810,7 +993,7 @@ public class Launcher extends Activity {
     /** A line under Play: only problems and the result of what was just done. */
     private void say(String msg, boolean alert) {
         status.setText(msg);
-        status.setTextColor(alert ? 0xFFFFA596 : 0xFFF5F1E6);
+        status.setTextColor(alert ? ALERT : SMOKE);
         status.setVisibility(msg == null || msg.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
