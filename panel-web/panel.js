@@ -1578,12 +1578,26 @@ aplicarAjustes(); despertar(); fuera();
 
     let pos = dpadKey ? findInGrid(grid, dpadKey) : null;
     if (!pos) {
-      // First press lands cleanly on the first available attack card (or basic / mover / usar)
-      const def = findInGrid(grid, "usar")
-        || findInGrid(grid, "card:0")
-        || findInGrid(grid, "basic")
-        || findInGrid(grid, "mover")
-        || { r: 0, c: 0, item: grid[0][0] };
+      // Respect intuitive Mewgenics directional shortcuts on first D-Pad press!
+      //  - Right -> End Turn (#fin)
+      //  - Left  -> Move (#mover, or basic attack if Move already spent)
+      //  - Down  -> Basic attack / Items (#bolsa)
+      //  - Up    -> Skills / Attack cards (#mano, first usable card)
+      let def = findInGrid(grid, "usar");
+      if (!def) {
+        if (dx > 0) {
+          def = findInGrid(grid, "fin") || findInGrid(grid, "mover");
+        } else if (dx < 0) {
+          const mv = findInGrid(grid, "mover");
+          def = (mv && !mv.item.el.classList.contains("gastado")) ? mv : (findInGrid(grid, "basic") || mv);
+        } else if (dy > 0) {
+          def = findInGrid(grid, "basic") || findInGrid(grid, "item:0") || findInGrid(grid, "mover");
+        } else if (dy < 0) {
+          const usableCard = grid.flat().find(x => x.key.startsWith("card:") && !x.el.classList.contains("sin-mana"));
+          def = (usableCard ? findInGrid(grid, usableCard.key) : null) || findInGrid(grid, "card:0") || findInGrid(grid, "pasivas");
+        }
+      }
+      if (!def) def = findInGrid(grid, "card:0") || findInGrid(grid, "basic") || findInGrid(grid, "mover") || { r: 0, c: 0, item: grid[0][0] };
       dpadKey = def.item.key;
       paintFocus();
       mew.syncDpadState();
@@ -1621,9 +1635,11 @@ aplicarAjustes(); despertar(); fuera();
     const key = hit.item.key;
     const keepInPanel = key === "pasivas" || key === "sello" || key === "estados"
       || key.startsWith("tp") || key === "shClose";
-    if (typeof target._act === "function") target._act();
+    let ok = true;
+    if (typeof target._act === "function") ok = target._act() !== false;
+    else if (target.classList.contains("gastado")) { vibrar([10, 40, 10]); ok = false; }
     else target.click();
-    if (!keepInPanel) {
+    if (!keepInPanel && ok) {
       dpadKey = null;
       document.querySelectorAll(".thor-focus").forEach(x => x.classList.remove("thor-focus"));
     }
