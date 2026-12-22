@@ -354,9 +354,9 @@ final class MewPanel extends Presentation {
             act.safeInjectMouseWheel(dy);
         }
 
-        /** Sync bottom-panel D-Pad focus state with MewActivity so A/B only target bottom menu while engaged. */
-        @JavascriptInterface public void setDpadFocus(boolean on) {
-            act.setPanelDpadEngaged(on);
+        /** Sync bottom-panel D-Pad ownership & engagement with MewActivity so native board shortcuts always work while aiming. */
+        @JavascriptInterface public void setDpadMode(boolean ownsDpad, boolean engaged) {
+            act.setPanelInputMode(ownsDpad, engaged);
         }
 
         /** Toggle optional experimental Clean Top Screen live. */

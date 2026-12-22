@@ -51,6 +51,7 @@ public class MewActivity extends SDLActivity {
     private boolean cleanHudApplied = false;
     private boolean combatZoomed = false;
     private boolean panelInCombat = false;
+    private volatile boolean panelOwnsDpad = false;
     private volatile boolean panelDpadEngaged = false;
     private int lastHatX = 0, lastHatY = 0;
     private long lastDpadMs = 0;
@@ -209,6 +210,7 @@ public class MewActivity extends SDLActivity {
         super.onPause();
         resumed = false;
         org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
+        panelOwnsDpad = false;
         panelDpadEngaged = false;
         displays().unregisterDisplayListener(displayListener);
         hidePanel();
@@ -428,6 +430,7 @@ public class MewActivity extends SDLActivity {
         try { panel.dismiss(); } catch (Throwable ignored) { }
         panel = null;
         panelInCombat = false;
+        panelOwnsDpad = false;
         panelDpadEngaged = false;
         org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
         syncDisplayRefreshRate(false);
@@ -463,17 +466,24 @@ public class MewActivity extends SDLActivity {
         }
     }
 
-    private boolean panelControlsActive() {
-        return thorControlsEnabled && panel != null && panel.isShowing() && panelInCombat;
+    private boolean panelDpadActive() {
+        return thorControlsEnabled && panel != null && panel.isShowing() && panelInCombat && panelOwnsDpad;
     }
 
-    void setPanelDpadEngaged(boolean on) {
-        panelDpadEngaged = on;
+    private void refreshHatSuppression() {
+        org.libsdl.app.SDLControllerManager.suppressHatToGame = panelDpadActive();
     }
 
-    /** Route gamepad D-Pad HAT axes (Xbox/XInput mode on AYN Thor) to bottom panel without leaking to top screen. */
+    void setPanelInputMode(boolean ownsDpad, boolean engaged) {
+        panelOwnsDpad = ownsDpad;
+        panelDpadEngaged = ownsDpad && engaged;
+        refreshHatSuppression();
+    }
+
+    /** Route gamepad D-Pad HAT axes to bottom panel ONLY when bottom menu owns D-Pad;
+     *  while aiming on top screen, enemy turn, pause, or menus, D-Pad passes natively to Mewgenics! */
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        if (panelControlsActive() && event.isFromSource(android.view.InputDevice.SOURCE_CLASS_JOYSTICK)
+        if (panelDpadActive() && event.isFromSource(android.view.InputDevice.SOURCE_CLASS_JOYSTICK)
                 && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
             int hx = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_X));
             int hy = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_Y));
@@ -493,24 +503,24 @@ public class MewActivity extends SDLActivity {
         return super.dispatchGenericMotionEvent(event);
     }
 
-    /** Physical AYN Thor shortcuts: L1/R1 cards, L2/R2 tabs, and isolated D-Pad (+ A/B when engaged) for bottom panel. */
+    /**
+     * Physical AYN Thor controls respecting Mewgenics native gamepad layout:
+     *  - L2/R2 (LT/RT) are NEVER stolen -> stay native camera Zoom Out / Zoom In!
+     *  - L1/R1 (LB/RB) cycle usable cards cleanly during combat (synced with bottom screen).
+     *  - D-Pad navigates the structured bottom menu ONLY while player is choosing an action on their turn
+     *    (or reading a bottom sheet); as soon as an ability/Move is selected to aim on the top screen,
+     *    D-Pad immediately returns to Mewgenics so all native D-Pad board shortcuts & tile navigation work!
+     */
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        if (thorControlsEnabled && panel != null && panel.isShowing()) {
+        if (thorControlsEnabled && panel != null && panel.isShowing() && panelInCombat) {
             int kc = event.getKeyCode();
-            if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1
-                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_R1
-                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_L2
-                    || kc == android.view.KeyEvent.KEYCODE_BUTTON_R2) {
+            if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1 || kc == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
                 if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1) panel.cycleCard(-1);
-                    else if (kc == android.view.KeyEvent.KEYCODE_BUTTON_R1) panel.cycleCard(1);
-                    else if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L2) panel.cycleTab(-1);
-                    else panel.cycleTab(1);
+                    panel.cycleCard(kc == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1);
                 }
                 return true;
             }
-            if (panelInCombat) {
-                // D-Pad keys ALWAYS control bottom menu in combat (never leak selection/cursor movement to top screen!)
+            if (panelOwnsDpad) {
                 int dx = 0, dy = 0;
                 if (kc == android.view.KeyEvent.KEYCODE_DPAD_LEFT) dx = -1;
                 else if (kc == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) dx = 1;
@@ -519,7 +529,6 @@ public class MewActivity extends SDLActivity {
                 if (dx != 0 || dy != 0) {
                     if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
                         long now = android.os.SystemClock.uptimeMillis();
-                        // Deduplicate dual HAT+KEYCODE gamepads within 45ms
                         if (event.getRepeatCount() > 0 || now - lastDpadMs > 45) {
                             lastDpadMs = now;
                             panelDpadEngaged = true;
@@ -528,7 +537,6 @@ public class MewActivity extends SDLActivity {
                     }
                     return true;
                 }
-                // A / B confirm or cancel the bottom-panel selection ONLY while D-Pad focus is engaged on bottom panel!
                 if (panelDpadEngaged && (kc == android.view.KeyEvent.KEYCODE_BUTTON_A
                         || kc == android.view.KeyEvent.KEYCODE_DPAD_CENTER)) {
                     if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
@@ -556,11 +564,12 @@ public class MewActivity extends SDLActivity {
     void onPanelCombatState(boolean inCombat) {
         boolean panelUp = panel != null && panel.isShowing();
         panelInCombat = inCombat;
-        org.libsdl.app.SDLControllerManager.suppressHatToGame = thorControlsEnabled && panelUp && inCombat;
-        if (!inCombat && panelDpadEngaged) {
+        if (!inCombat) {
+            panelOwnsDpad = false;
             panelDpadEngaged = false;
             if (panel != null) panel.dpadClear();
         }
+        refreshHatSuppression();
         boolean wantClean = cleanTopHudEnabled && panelUp && inCombat;
         boolean wantZoom = combatZoomEnabled && panelUp && inCombat;
         if (wantZoom && !combatZoomed) {

@@ -230,12 +230,14 @@ function pintar() {
     pintarEnemigo(ficha);
   }
   pintarOrden();
+  if (mew.syncDpadState) mew.syncDpadState();
 }
 
 function sinDatos() {
   aplicarAjustes(); tema(panel, COLOR_NEUTRO); silueta(""); panel.classList.remove("enemigo", "apuntando");
   $("#nombre").textContent = quienJuega || T`Esperando turno…`; $("#chips").innerHTML = ""; $("#estadosYo").hidden = true; $("#estadosYo").dataset.v = ""; $("#pasivas").hidden = true; $("#pasivas").dataset.v = ""; $("#bolsa").innerHTML = ""; $("#orden").innerHTML = ""; ordenVisto = manoVista = "";
   $("#mano").innerHTML = `<div class="sin-cartas">${T`No puedo leer las cartas en esta partida.<br>Los botones de abajo siguen funcionando.`}</div>`;
+  if (mew.dpadClear) mew.dpadClear();
 }
 
 // ----- colores -----
@@ -374,21 +376,21 @@ function ponerEstados(el, q) {
 let huecosFila = [[598, 632]];
 const casillaPas = (p, conNom = false) => `<span class="cas${p.mal ? " mal" : ""}${conNom ? " con-nom" : ""}"><span class="cas-ic">${p.ic ? `<img src="${p.ic}" alt="" draggable="false">` : `<span class="ini">${inicial(p.nombre)}</span>`}${p.mas ? "<b>+</b>" : ""}</span>${conNom ? `<span class="pas-nom">${esc(p.nombre)}${p.mas ? "+" : ""}</span>` : ""}</span>`;
 function ponerPasivas(q) {
-  const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), lados = [[598, Math.max(0, der - 130 - 598)], [der - 2, 1238 - der]];
+  const n = Math.max(1, $("#orden").children.length), der = 1230 - 85 * (n - 1), lados = [[508, Math.max(0, der - 130 - 508)], [der - 2, 1238 - der]];
   const el = $("#pasivas"), l = q.pas || [];
   const best = lados[0][1] >= lados[1][1] ? lados[0] : lados[1];
-  // Mostrar nombres visibles cuando hay 1..3 pasivas y al menos 135px por pasiva
-  const conNom = l.length > 0 && l.length <= 3 && Math.floor(best[1] / l.length) >= 135;
-  const anchoObj = conNom ? 226 : 96;
+  const conNom = l.length > 0 && l.length <= 3 && Math.floor(best[1] / l.length) >= 120;
+  const anchoObj = !conNom ? 90 : (l.length === 1 ? 305 : l.length === 2 ? 215 : 162);
   const pide = l.length * anchoObj;
   const caben = lados.filter(s => s[1] >= pide).sort((a, b) => a[1] - b[1]), s = caben[0] || best;
   const otro = s === lados[0] ? lados[1][1] : lados[0][1], sitio = 64 * Math.min(3, conNombre(q.es).length), deja = otro >= sitio ? 0 : sitio + 8;
-  const minW = conNom ? 132 : 70;
+  const minW = conNom ? 120 : 70;
   const ancho = l.length ? Math.min(anchoObj, Math.max(minW, Math.floor((s[1] - deja) / l.length))) : 0, usa = ancho * l.length;
   huecosFila = lados.map(x => x === s ? [x[0] + usa + (usa ? 6 : 0), x[1] - usa - (usa ? 6 : 0)] : x);
   const v = [s[0], ancho, conNom ? 1 : 0, l.map(p => p.id + p.nv)].join("|"); if (el.dataset.v === v) return;
   el.dataset.v = v; el.hidden = !l.length; el.style.left = s[0] + "px"; el.style.setProperty("--w", ancho - 6 + "px");
   el.innerHTML = l.map(p => casillaPas(p, conNom)).join(""); el.setAttribute("aria-label", T`Pasivas: ${l.map(p => p.nombre).join(", ")}`);
+  if (mew.syncDpadState) mew.syncDpadState();
 }
 $("#pasivas").onclick = () => { if (ficha && ficha.pas) leerPasivas(ficha); };
 function leerPasivas(q) {
@@ -520,6 +522,7 @@ function pintarMano() {
     tocable(b, o, lista.indexOf(o), caroPara(o, mana)); bolsa.append(b); encajarRotulo(b.querySelector(".rot"), 28, 15);
   });
   if (!g.objs.length) bolsa.insertAdjacentHTML("beforeend", `<div class="trasto vacio" role="img" aria-label="${T`Sin objeto`}"><span class="ficha"></span></div>`);
+  if (mew.syncDpadState) mew.syncDpadState();
 }
 // Lo elegido lo manda el juego (vivo.ahora.sel, ver nativeLive): así el panel se entera de la B del mando, de Esc
 // o de elegir arriba. Al tocar abajo la tecla tarda un momento en llegar: hasta entonces vale lo del panel.
@@ -584,6 +587,7 @@ function pintarMira(c, lista, mana) {
   alToque($("#cancelar"), soltarCarta);
   if (armado) alToque($("#usar"), usarArmada);
   $("#mira").querySelectorAll(".otra").forEach(b => alToque(b, () => { const i = +b.dataset.i; if (caroPara(lista[i], mana)) { vibrar([10, 40, 10]); return; } vibrar(12); elegir(lista[i], i); }));
+  if (mew.syncDpadState) mew.syncDpadState();
 }
 
 // ----- hoja -----
@@ -595,6 +599,7 @@ function abrirHoja({ ic, suelto, cabeza, nombre, sub, html, mantenido, gatuna, c
   $("#hoja").classList.toggle("completa", !!completa); $("#hoja").classList.toggle("gatuna", !!gatuna);
   $("#hSuelta").textContent = mantenido ? T`Suelta para cerrar sin usarla` : T`Toca para cerrar`;
   panel.classList.add("leyendo"); vestirGatos($("#hoja"));
+  if (mew.syncDpadState) mew.syncDpadState();
 }
 function leer(c, mantenido) {
   abrirHoja({ ic: c.ic, suelto: c.esObj || /img\/(obj|est)\//.test(c.ic || ""), nombre: c.nombre, mantenido,
@@ -1397,6 +1402,7 @@ aplicarAjustes(); despertar(); fuera();
     $("#uSteam")?.classList.toggle("on", mode === "steam");
     if (mode === "steam") renderSteamHud();
     if (mode === "trackpad") syncCleanHudBtn();
+    if (mew.syncDpadState) mew.syncDpadState();
     despertar();
   };
 
@@ -1440,147 +1446,210 @@ aplicarAjustes(); despertar(); fuera();
     }
   };
 
-  let dpadEl = null;
+  // Persistent logical key (NEVER breaks when pintarMano() rebuilds #mano/#bolsa DOM!)
+  let dpadKey = null;
 
-  const syncDpad = on => {
-    try { if (MEW.setDpadFocus) MEW.setDpadFocus(!!on); } catch (e) {}
+  const isVis = el => {
+    if (!el || el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none";
   };
 
-  const setFocusEl = el => {
-    if (dpadEl) dpadEl.classList.remove("thor-focus");
-    dpadEl = el || null;
-    if (dpadEl) dpadEl.classList.add("thor-focus");
-    syncDpad(!!dpadEl || panel.classList.contains("leyendo") || panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam"));
-  };
-
-  const visibleButtons = () => {
-    let sels = [];
+  /** Build deterministic, ordered rows matching the exact visual layout of the bottom screen. */
+  const buildGrid = () => {
+    const rows = [];
     if (panel.classList.contains("ds-trackpad")) {
-      sels = ["#tpClose", "#trackpad .tp-bar button"];
-    } else if (panel.classList.contains("ds-steam")) {
-      sels = ["#shClose"];
-    } else if (panel.classList.contains("apuntando")) {
-      sels = ["#mira .otra", "#usar", "#cancelar"];
-    } else if (!panel.classList.contains("enemigo")) {
-      sels = ["#sello", "#pasivas", "#estadosYo", "#orden .colgado", "#mano button", "#bolsa button", "#mover", "#fin", "#abajo .util"];
-    } else {
-      sels = ["#orden .colgado", "#estadosR"];
+      const b = [...document.querySelectorAll("#trackpad .tp-bar button")].filter(isVis).map((el, i) => ({ key: "tp:" + i, el }));
+      if (isVis($("#tpClose"))) rows.push([{ key: "tpClose", el: $("#tpClose") }]);
+      if (b.length) rows.push(b);
+      return rows;
     }
-    const out = [];
-    sels.forEach(s => document.querySelectorAll(s).forEach(el => {
-      if (el.hidden) return;
-      const r = el.getBoundingClientRect();
-      if (r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none") {
-        out.push(el);
-      }
-    }));
-    return out;
+    if (panel.classList.contains("ds-steam")) {
+      if (isVis($("#shClose"))) rows.push([{ key: "shClose", el: $("#shClose") }]);
+      return rows;
+    }
+    if (panel.classList.contains("apuntando")) {
+      const r = [];
+      if (isVis($("#usar"))) r.push({ key: "usar", el: $("#usar") });
+      if (isVis($("#cancelar"))) r.push({ key: "cancelar", el: $("#cancelar") });
+      if (r.length) rows.push(r);
+      return rows;
+    }
+    if (panel.classList.contains("enemigo")) return rows;
+
+    // Row 0: Cat info header (Ficha, Pasivas, Estados)
+    const r0 = [];
+    if (isVis($("#sello"))) r0.push({ key: "sello", el: $("#sello") });
+    if (isVis($("#pasivas"))) r0.push({ key: "pasivas", el: $("#pasivas") });
+    if (isVis($("#estadosYo"))) r0.push({ key: "estados", el: $("#estadosYo") });
+    if (r0.length) rows.push(r0);
+
+    // Row 1 (and 1B if 3-4 cards): Attack cards in exact visual top/left order
+    const cards = [...document.querySelectorAll("#mano button")].filter(isVis).map((el, i) => ({ key: "card:" + i, el }));
+    if (cards.length <= 2) {
+      if (cards.length) rows.push(cards);
+    } else {
+      rows.push(cards.slice(0, 2));
+      rows.push(cards.slice(2));
+    }
+
+    // Row 2: Main bottom action bar (Basic attack, Items, Move, End Turn)
+    const r2 = [];
+    const basic = $("#bolsa .basico");
+    if (isVis(basic)) r2.push({ key: "basic", el: basic });
+    [...document.querySelectorAll("#bolsa button.trasto")].filter(isVis).forEach((el, i) => r2.push({ key: "item:" + i, el }));
+    if (isVis($("#mover"))) r2.push({ key: "mover", el: $("#mover") });
+    if (isVis($("#fin"))) r2.push({ key: "fin", el: $("#fin") });
+    if (panel.classList.contains("izq")) r2.reverse();
+    if (r2.length) rows.push(r2);
+    return rows;
   };
 
-  mew.dpadClear = () => { setFocusEl(null); syncDpad(false); };
+  const findInGrid = (grid, key) => {
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c].key === key) return { r, c, item: grid[r][c] };
+      }
+    }
+    return null;
+  };
+
+  const paintFocus = () => {
+    document.querySelectorAll(".thor-focus").forEach(x => x.classList.remove("thor-focus"));
+    if (!dpadKey) return false;
+    const grid = buildGrid();
+    const hit = findInGrid(grid, dpadKey);
+    if (hit) { hit.item.el.classList.add("thor-focus"); return true; }
+    // Keep focus stable if the focused card temporarily disappeared: fall back gracefully
+    if (dpadKey.startsWith("card:")) {
+      const alt = findInGrid(grid, "card:0") || findInGrid(grid, "basic") || findInGrid(grid, "mover");
+      if (alt) { dpadKey = alt.item.key; alt.item.el.classList.add("thor-focus"); return true; }
+    }
+    dpadKey = null;
+    return false;
+  };
+
+  /**
+   * Computes whether the bottom panel currently owns D-Pad:
+   *  - TRUE when reading a bottom sheet (#hoja), overlay (#trackpad/#steamHud), armed confirm (#usar),
+   *    or choosing an action on the player's turn (sel === "no").
+   *  - FALSE while aiming a selected skill/Move on the top screen (sel !== "no" && !armado),
+   *    enemy turn, or outside combat -> D-Pad passes 100% natively to Mewgenics!
+   */
+  mew.syncDpadState = () => {
+    const sheetOpen = panel.classList.contains("leyendo");
+    const overlayOpen = panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam");
+    const isMyTurn = !!vivo && !!vivo.ahora && vivo.ahora.clave === "PLAYER_CAT_NAME" && !panel.classList.contains("enemigo");
+    const armedConfirm = panel.classList.contains("apuntando") && isVis($("#usar"));
+    const aimingOnTop = panel.classList.contains("apuntando") && !armedConfirm;
+    const gameMovingOrAiming = isMyTurn && vivo.ahora.sel && vivo.ahora.sel !== "no" && !armedConfirm;
+
+    const ownsDpad = sheetOpen || overlayOpen || armedConfirm || (isMyTurn && !aimingOnTop && !gameMovingOrAiming);
+    if (!ownsDpad) {
+      dpadKey = null;
+      document.querySelectorAll(".thor-focus").forEach(x => x.classList.remove("thor-focus"));
+    } else if (!sheetOpen) {
+      paintFocus();
+    }
+    const engaged = ownsDpad && (sheetOpen || overlayOpen || armedConfirm || !!dpadKey);
+    try { if (MEW.setDpadMode) MEW.setDpadMode(ownsDpad, engaged); } catch (e) {}
+  };
+
+  mew.dpadClear = () => {
+    dpadKey = null;
+    document.querySelectorAll(".thor-focus").forEach(x => x.classList.remove("thor-focus"));
+    mew.syncDpadState();
+  };
 
   mew.dpadMove = (dx, dy) => {
     despertar();
-    // If info sheet (#hoja) is open, Up/Down scrolls its content cleanly!
     if (panel.classList.contains("leyendo")) {
       if (dy !== 0) $("#hDesc")?.scrollBy({ top: dy * 180, behavior: "smooth" });
-      syncDpad(true);
+      mew.syncDpadState();
       return;
     }
     if (panel.classList.contains("ds-steam") && dy !== 0) {
       $("#shList")?.scrollBy({ top: dy * 180, behavior: "smooth" });
-      syncDpad(true);
+      mew.syncDpadState();
       return;
     }
-    const list = visibleButtons();
-    if (!list.length) { mew.dpadClear(); return; }
-    if (!dpadEl || !document.contains(dpadEl) || !list.includes(dpadEl)) {
-      const start = document.querySelector("#mano button:not(.sin-mana)")
-        || document.querySelector("#mano button")
-        || document.querySelector("#bolsa button")
-        || document.querySelector("#usar, #cancelar")
-        || list[0];
-      setFocusEl(start);
+    const grid = buildGrid();
+    if (!grid.length) { mew.dpadClear(); return; }
+
+    let pos = dpadKey ? findInGrid(grid, dpadKey) : null;
+    if (!pos) {
+      // First press lands cleanly on the first available attack card (or basic / mover / usar)
+      const def = findInGrid(grid, "usar")
+        || findInGrid(grid, "card:0")
+        || findInGrid(grid, "basic")
+        || findInGrid(grid, "mover")
+        || { r: 0, c: 0, item: grid[0][0] };
+      dpadKey = def.item.key;
+      paintFocus();
+      mew.syncDpadState();
       vibrar(8);
       return;
     }
-    const cur = dpadEl.getBoundingClientRect();
-    const cx = cur.left + cur.width * 0.5, cy = cur.top + cur.height * 0.5;
-    let best = null, bestScore = Infinity;
-    for (const el of list) {
-      if (el === dpadEl) continue;
-      const r = el.getBoundingClientRect();
-      const ex = r.left + r.width * 0.5, ey = r.top + r.height * 0.5;
-      const vx = ex - cx, vy = ey - cy;
-      const primary = dx !== 0 ? vx * dx : vy * dy;
-      const cross = dx !== 0 ? Math.abs(vy) : Math.abs(vx);
-      if (primary <= 8) continue;
-      // Favor staying on the same row for Left/Right and same column for Up/Down
-      const score = primary + cross * (dx !== 0 ? 2.6 : 1.9);
-      if (score < bestScore) { bestScore = score; best = el; }
+
+    let { r, c } = pos;
+    if (dx !== 0) {
+      const len = grid[r].length;
+      c = ((c + (dx > 0 ? 1 : -1)) % len + len) % len;
+    } else if (dy !== 0) {
+      // Preserve horizontal proportion cleanly when moving between rows of different widths!
+      const frac = grid[r].length > 1 ? c / (grid[r].length - 1) : 0.5;
+      r = Math.max(0, Math.min(grid.length - 1, r + (dy > 0 ? 1 : -1)));
+      c = grid[r].length > 1 ? Math.round(frac * (grid[r].length - 1)) : 0;
     }
-    // Horizontal wrap within the same visual band if at the left/right edge
-    if (!best && dx !== 0) {
-      let wrapEl = null, wrapScore = -Infinity;
-      for (const el of list) {
-        if (el === dpadEl) continue;
-        const r = el.getBoundingClientRect();
-        const ex = r.left + r.width * 0.5, ey = r.top + r.height * 0.5;
-        if (Math.abs(ey - cy) < Math.max(cur.height, r.height) * 0.65) {
-          const dist = -(ex - cx) * dx;
-          if (dist > wrapScore) { wrapScore = dist; wrapEl = el; }
-        }
-      }
-      best = wrapEl;
-    }
-    if (best) { setFocusEl(best); vibrar(8); }
+    dpadKey = grid[r][c].key;
+    paintFocus();
+    mew.syncDpadState();
+    vibrar(8);
   };
 
   mew.dpadConfirm = () => {
     despertar();
     if (panel.classList.contains("leyendo")) {
       cerrar();
-      mew.dpadClear();
       vibrar(10);
       return;
     }
-    if (!dpadEl || !document.contains(dpadEl)) { mew.dpadClear(); return; }
-    const target = dpadEl;
-    const keepPanelFocus = target.id === "pasivas" || target.id === "sello" || target.id === "estadosYo"
-      || target.classList.contains("colgado") || target.id === "uTrackpad" || target.id === "uSteam"
-      || panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam");
+    const grid = buildGrid();
+    const hit = dpadKey ? findInGrid(grid, dpadKey) : null;
+    if (!hit) { mew.dpadClear(); return; }
+    const target = hit.item.el;
+    const key = hit.item.key;
+    const keepInPanel = key === "pasivas" || key === "sello" || key === "estados"
+      || key.startsWith("tp") || key === "shClose";
     if (typeof target._act === "function") target._act();
     else target.click();
-    if (!keepPanelFocus) {
-      // Combat action (card, Move, End Turn, Cancel) sent to game -> release A/B immediately back to top screen!
-      setFocusEl(null);
-      syncDpad(false);
-    } else {
-      syncDpad(true);
+    if (!keepInPanel) {
+      dpadKey = null;
+      document.querySelectorAll(".thor-focus").forEach(x => x.classList.remove("thor-focus"));
     }
+    mew.syncDpadState();
   };
 
   mew.dpadCancel = () => {
     despertar();
     vibrar(8);
-    if (panel.classList.contains("leyendo")) { cerrar(); mew.dpadClear(); return; }
+    if (panel.classList.contains("leyendo")) { cerrar(); return; }
     if (panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam")) { setDsMode(0); mew.dpadClear(); return; }
     if (panel.classList.contains("apuntando")) { soltarCarta(); mew.dpadClear(); return; }
     mew.dpadClear();
   };
 
-  mew.cycleTab = dir => { vibrar(8); setDsMode(dsModeIdx + (dir < 0 ? -1 : 1)); };
+  mew.cycleTab = dir => { vibrar(8); setDsMode(dsModeIdx + (dir < 0 ? -1 : 1)); mew.syncDpadState(); };
   mew.cycleCard = dir => {
     if (dsModeIdx !== 0) setDsMode(0);
-    const btns = [...document.querySelectorAll("#mano button:not(.sin-mana)")];
+    const btns = [...document.querySelectorAll("#mano button:not(.sin-mana), #bolsa .basico:not(.sin-mana), #bolsa button.trasto:not(.sin-mana)")];
     if (!btns.length) return;
     cardIdx = ((cardIdx + (dir < 0 ? -1 : 1)) % btns.length + btns.length) % btns.length;
     const target = btns[cardIdx];
-    setFocusEl(target);
     if (typeof target._act === "function") target._act();
     else target.click();
-    setFocusEl(null);
-    syncDpad(false);
+    dpadKey = null;
+    mew.syncDpadState();
     despertar();
   };
 

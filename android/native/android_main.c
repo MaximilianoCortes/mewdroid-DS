@@ -283,18 +283,33 @@ static asa g_uni, g_nivel, g_casa, g_evento;   /* quien empezó turno, el combat
 static volatile int g_clean_hud_want = 0;
 
 /* Native engine HUD toggle (glaiel::TacticsTest+0xb4): hides CombatMenu, StatusMenu (portrait),
- * TurnOrderPortrait, and combat HUD bars directly inside the game engine without scaling or cropping! */
+ * TurnOrderPortrait, and combat HUD bars directly inside the game engine without scaling or cropping,
+ * and disables CombatMenu button pointer hit-testing (bt+0x10) so invisible buttons never capture hover/clicks! */
 static void apply_clean_hud_native(uint64_t comp)
 {
     if (!comp || !mew_syms.panel_mem_ok || !mew_syms.vt_tactics_test) return;
-    uint64_t tt = unico(comp, T_TACTICSTEST, mew_syms.vt_tactics_test);
-    if (!tt) return;
-    uint8_t cur = 0;
-    if (!vol_read(tt + 0xb4, &cur, 1)) return;
     uint8_t want = g_clean_hud_want ? 1 : 0;
-    if (cur != want) {
-        *(volatile uint8_t *)(uintptr_t)(tt + 0xb4) = want;
-        w64_log("[hud] native clean_top_hud=%u (TacticsTest=%#llx)", (unsigned)want, (unsigned long long)tt);
+    uint64_t tt = unico(comp, T_TACTICSTEST, mew_syms.vt_tactics_test);
+    if (tt) {
+        uint8_t cur = 0;
+        if (vol_read(tt + 0xb4, &cur, 1) && cur != want) {
+            *(volatile uint8_t *)(uintptr_t)(tt + 0xb4) = want;
+            w64_log("[hud] native clean_top_hud=%u (TacticsTest=%#llx)", (unsigned)want, (unsigned long long)tt);
+        }
+    }
+    /* Disable/restore pointer interactability (+0x10 checked by GetHoveredButton @ 0x140980f2a)
+     * on CombatMenu's buttons so hovering/clicking the bottom of the top screen never hits hidden UI! */
+    if (mew_syms.vt_combat_menu) {
+        uint64_t m = unico(comp, T_COMBATMENU, mew_syms.vt_combat_menu);
+        uint64_t a = m ? rd_q(m + 0xf0) : 0, z = m ? rd_q(m + 0xf8) : 0;
+        uint8_t want_hit = want ? 0 : 1;
+        for (int i = 0; a && a < z && i < 64; a += 8, i++) {
+            uint64_t bt = rd_q(a);
+            uint8_t cur_hit = 0;
+            if (bt && vol_read(bt + 0x10, &cur_hit, 1) && cur_hit != want_hit) {
+                *(volatile uint8_t *)(uintptr_t)(bt + 0x10) = want_hit;
+            }
+        }
     }
 }
 /* Botones del menú de combate (glaiel::CombatMenu): +0xf0/+0xf8 vector de botones; el botón lleva en +0x218 su casilla
