@@ -1,9 +1,9 @@
 #!/bin/sh
 # One-shot build:
 #   Clean-Room Lazy JIT APK (no PC copy needed at build time):
-#     tools/build.sh --lazy                      -> out/MewDroid-Duo-<version>.apk
+#     tools/build.sh --lazy                      -> out/MewDroid-DS-<version>.apk
 #   Expert AOT APK (static recompilation from your own Mewgenics.exe):
-#     tools/build.sh /path/to/Mewgenics.exe      -> out/MewDroid-Duo-AOT-<version>.apk
+#     tools/build.sh /path/to/Mewgenics.exe      -> out/MewDroid-DS-AOT-<version>.apk
 #
 # Run inside the build image (docker/Dockerfile), or on a Linux box with Rust + aarch64-linux-android,
 # clang, python3 and ANDROID_SDK pointing at an SDK with NDK 27.3.13750724 and CMake 3.31.6.

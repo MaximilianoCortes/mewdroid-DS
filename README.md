@@ -1,200 +1,153 @@
-<img src="docs/images/logo.png" alt="MewDroid Duo: a cat with two screens" width="112" align="left">
+<p align="center">
+  <img src="docs/images/mewdroid-ds-title.png" alt="MewDroid DS!" width="420">
+</p>
 
-# MewDroid Duo: Mewgenics for Android
+<p align="center">
+  <img src="docs/images/logo.png" alt="MewDroid DS emblem featuring Choclo and Alba inside a dual-screen handheld" width="160">
+</p>
 
-**An unofficial port, with an optional second screen. Bring your own copy of the game.**
-<br clear="left">
+<p align="center">
+  <strong>Unofficial Android ARM64 port of <em>Mewgenics</em> — built for dual-screen handhelds with native Steam integration.</strong>
+</p>
 
-MewDroid Duo runs the PC version of **Mewgenics** on Android (arm64) with its own small Win64 runtime, SDL3 and OpenGL ES — no
-emulator, no Wine, no Box64. On devices with two displays, such as the AYN Thor, the other screen shows your cards, the
-turn order and your cats, and you can play from it ([`docs/second-screen.md`](docs/second-screen.md)).
+<p align="center">
+  <code>v1.0.0</code> · Clean-Room Lazy JIT (ARM64) · Native Steam Cloud &amp; Achievements · Beta Branch Support · MIT License
+</p>
 
-> **One screen is fine.** It runs on any ordinary Android phone, tablet or single-screen handheld. The second screen is
-> only an extra for devices that have one: without it the game plays exactly as in the original port, nothing is missing
-> and nothing needs setting up.
+<p align="center">
+  <em>Leer en español: <a href="README.es.md">README.es.md</a> · Deutsche Version (upstream): <a href="README.de.md">README.de.md</a></em>
+</p>
 
-It is a fork of zwaetschge's `mewgenics-android`, which did the port itself: the runtime, the recompiler setup and the
-JIT (the original repository is no longer on GitHub). Without that work this project would not exist.
+---
 
-<img src="docs/images/duo-play.webp" alt="A fight on an AYN Thor: a card is picked on the bottom screen and aimed on the top one" width="540">
+**MewDroid DS** runs the PC version of **Mewgenics** natively on Android (`arm64-v8a`) using a Clean-Room Rust/Cranelift Lazy JIT, a custom Win64 C runtime, SDL3, and OpenGL ES — **no Wine, no Box64, no emulator**.
 
-[Video, 29 seconds](https://github.com/espi0207/mewdroid-duo/releases/download/v0.4.0/mewdroid-duo.mp4)
+> **Fork lineage & credits:**
+> This repository is a fork of [**espi0207/mewdroid-duo**](https://github.com/espi0207/mewdroid-duo), which created the live second-screen combat/campaign panel (`panel-web` / `panelkit`) and initial launcher. Both projects build upon the foundational work of **zwaetschge** (`mewgenics-android`), who engineered the Win64 runtime, recompiler pipeline, and ARM64 Lazy JIT. Without their work, MewDroid DS would not exist.
 
-## What MewDroid Duo adds
+> **Tested hardware notice (`v1.0.0`):**
+> So far, **MewDroid DS has only been tested and tuned on an AYN Thor Pro (12 GB RAM, Snapdragon 8 Gen 2 / Adreno 740)**, where it runs at **60 fps with both screens active at ~4.5 W** during normal gameplay. While it should also run on other Android ARM64 devices (including single-screen phones and tablets, where the second screen stays disabled), compatibility outside the **AYN Thor Pro 12 GB** has not been verified yet. Feedback and test reports are welcome!
 
-- **A second screen you play from.** In a fight it shows the cards of the cat whose turn it is, with cost, description and
-  whether it can be used; tap one, pick the target above, or cancel. It also has Move, End Turn, the item, the turn order,
-  passives and statuses.
-- **It is live, and it comes from the game.** Health, mana, stats, turn order and events are read from the running game, not
-  guessed from the picture. If the game does not give a value, the panel leaves it out.
-- **More than fights.** Your team on the adventure map, what each event option can do and which cat takes it, the summary
-  after a fight, and the cats at home, which you can drag into the adventure box.
-- **Seven languages:** English, Spanish, French, German, Italian, Portuguese and Russian. The panel follows the game's
-  language and uses the game's own translation.
-- **No more drop to 8 fps on your turn.** On an AYN Thor with the lowest CPU profile, version 0.3.7 of the original port fell
-  to 8 fps whenever it was the player's turn. Version 0.4.0 holds the 30 fps cap there. The first minute after loading a
-  fight still runs at 24–27 fps.
-- **A start menu** with the language, the frame-rate cap and a switch for the second screen, usable with a gamepad.
+---
 
-Two modes are supported:
-- **Clean-Room Lazy JIT (`--lazy`, default / recommended, the APK in Releases):** A small Rust translator (`iced-x86` +
-  **Cranelift**) turns **your own** `Mewgenics.exe` into ARM64 code on the device. The whole game is translated once,
-  before the first start, with a progress bar (half a minute on an AYN Thor with a low CPU limit) and kept in
-  `user/jit_cache/`. The APK (6 MB) contains **no game code and no game assets**.
-- **Expert AOT Static Recompilation:** Translates `Mewgenics.exe` to C ahead of time with `pcrecomp`
-  and compiles natively with the Android NDK on your own machine (for `1.1.21239`).
+## What's New in MewDroid DS `v1.0.0`
 
-**Nothing from the game is distributed here.** You supply `Mewgenics.exe` and `resources.gpak` from
-**your own** Steam copy on the device. Mewgenics is © Glaiel Games / Edmund McMillen and Tyler
-Glaiel; this project is not affiliated with or endorsed by them.
+`v1.0.0` marks the **first complete, playable milestone** of the fork:
 
-*Deutsche Version: [README.de.md](README.de.md)*
+### 1. Native Steam Integration (JavaSteam / CM Protocol)
+- **Sign in directly from the Launcher** (QR code or Steam credentials — no Web API key required).
+- **Direct game download by branch:** download your legally owned `Mewgenics.exe` and `resources.gpak` straight to the handheld, choosing between **Stable** and **Beta** branches.
+- **Steam Cloud Sync:** pre-launch pull and post-save debounced push with SHA-1 conflict checks, automatic rotating `.zip` backups, and **automatic push lock on Beta builds** so testing betas never risks your main save.
+- **Live Steam Achievements:** announces `CMsgClientGamesPlayed` (AppID `686060`), merges achievement bitmasks safely without overwriting existing progress, and queues offline unlocks persistently until you reconnect.
 
-## Screenshots
+### 2. Beta & Multi-Version Support
+- **SHA-256 indexed JIT cache (`user/jit_cache/<sha256>/`):** switch game updates or Beta builds cleanly without corrupting cached ARM64 code.
+- **Dynamic AoB / RTTI pattern scanning:** runtime hooks and panel memory readers adapt dynamically across binary updates with safe degradation instead of hardcoded crashes.
+- **Isolated data profiles:** separate game/save profiles for **Stable** (`files/game`, `files/user`) and **Beta** branches.
 
-Taken on an AYN Thor. The save was edited to show four high-level cats.
+### 3. Dual-Screen Experience & Physical Controls (AYN Thor)
+- **Hand-drawn Mewgenics-inspired Launcher & Loading Scene:** torn-paper menu styling, gamepad-navigable UI, and a 60 fps DS-landing loading animation starring **Choclo & Alba**.
+- **Native Clean Top HUD (`Sin HUD arriba`):** hides the redundant bottom combat bar, status bar, and turn order on the top display via the engine's native `TacticsTest+0xb4` flag — zero cropping, zero fake zoom.
+- **In-Game DS Config Hub (⚙️):** live overlay on the bottom screen usable mid-combat:
+  - **Customizable 4-way D-Pad combat shortcuts** (editable live & persisted): defaults to `▲ Move`, `▼ Abilities`, `◀ End Turn`, `▶ Basic Attack` (one or two taps right step straight onto Items). D-Pad focus stays isolated in the bottom panel while choosing actions and hands back seamlessly to the top screen while aiming.
+  - **Right-Stick Aim (`Stick der. apunta`):** live toggle swapping Right Stick ↔ Left Stick so you can navigate the bottom panel with the D-Pad and aim on the top screen with your right thumb (while the Left Stick pans the camera).
+  - Live toggles for **Clean Top HUD**, **Combat Auto-Zoom**, **Camera Zoom + / −**, **Steam Achievements & Cloud HUD**, and **Panel Visual Settings**.
+- **Clean dedicated Trackpad:** uncluttered touch pad + Left/Right Click buttons for edge cases.
+- **Real End Turn (`F5`) + exact Mana Regen:** displays the engine-computed End Turn mana gain (`+X`) directly on the End Turn banner, plus higher-contrast readable passive pills.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/panel-cards.jpg" alt="Ability cards of a Tank; the ones without enough mana are greyed out"><br><sub>Cards in the colour of the cat's class. What it cannot pay for is greyed out</sub></td>
-    <td width="50%"><img src="docs/images/panel-aim.jpg" alt="Aiming Prayer: cost, mana left and Cancel"><br><sub>Aiming: the mana you will have left, and Cancel</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/panel-enemy.jpg" alt="Enemy turn: what the enemy does and the health of your team"><br><sub>The enemy's turn: what it does, and how your team is</sub></td>
-    <td width="50%"><img src="docs/images/panel-battle-over.jpg" alt="Summary after a fight: each cat with its health, kills and abilities used"><br><sub>After a fight: how each cat came out of it</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/panel-event.jpg" alt="An event: the cat that takes it and its options"><br><sub>An event: who takes it and each option, with the stat it checks and what can happen if the game has any</sub></td>
-    <td width="50%"><img src="docs/images/panel-home.jpg" alt="The house: the adventure box and all the cats with their stats"><br><sub>At home: the adventure box and every cat with its stats</sub></td>
-  </tr>
-</table>
+### 4. Snapdragon 8 Gen 2 / Adreno 740 Foundations
+- **Synced 60 Hz dual-screen refresh rate** (120 Hz unlocked in single-screen mode).
+- Persistent GLES shader binary cache (`GL_OES_get_program_binary`), dynamic memory profile, and `APerformanceHintManager` (ADPF).
 
-<img src="docs/images/duo-map.jpg" alt="The adventure map above and the team below" width="620">
+---
 
-The same panel with the game in Russian, German and French:
+## Meet Choclo & Alba (Assets Easter Egg)
 
-<img src="docs/images/panel-languages.jpg" alt="The ability cards in Russian, German and French" width="900">
+<p align="center">
+  <img src="docs/images/choclo-and-alba.jpg" alt="Choclo (white cat with yellow collar) and Alba (grey cat with green collar) drawn in Mewgenics style" width="520">
+</p>
 
-<img src="docs/images/start-menu.jpg" alt="Start menu: language, frames per second, second screen, open the game directly" width="620">
+As a personal touch in this fork, the app icon, launcher emblem, and loading animation feature the author's two real-life cats reimagined in *Mewgenics*' thick-marker hand-drawn style:
 
-## Status
+- **Choclo** — the white spotted cat with the **yellow collar** (top DS screen).
+- **Alba** — the grey cat with the **green collar** (bottom DS screen).
 
-Playable. Verified on device: boot, menus, saves, the tutorial battle, map events, inventory,
-boss fight, the house (breeding, End Day / night / next day, kittens), adventures with class
-collars and equipment, suspend/resume, "Save and Quit". Details and evidence: [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md).
+---
 
-| Device | GPU | Result |
-|---|---|---|
-| AYN Thor (Android 13, two screens) | Adreno 740 | 30 fps cap, also with the lowest CPU profile; tested with MewDroid Duo |
-| Galaxy Tab S8 Ultra (Android 16) | Adreno 730 | 60–120 fps, reported by the original port |
-| Galaxy Z Fold8 (Android 17) | Adreno 840 | 120 fps, reported by the original port |
+## Roadmap
 
-Requirements: arm64 Android 10+, OpenGL ES 3.1, ~8 GB RAM or more (the game uses ~3.5 GB with the
-built-in low-memory profile), ~6 GB free storage for the game data.
+- **`v1.0.0` (Current):** First playable milestone — full MewDroid DS rebrand, Steam integration (Depot download, Cloud, Achievements), Beta branch support, native Clean Top HUD, and live in-game DS Config Hub.
+- **`v1.0.1` (Next — Quality of Life):** Manual *Sync Cloud Now* button with conflict prompt, local `.zip` save backup export/import from the Launcher, lid-close auto-pause/power-save, and AMOLED Eco Dim mode for the bottom screen.
+- **`v1.0.2` (Planned — Under-the-Hood Performance, Zero Visual Compromise):** Real-hardware profiling (`W64_PROF` / `W64_FRAMESTAT`), hunting memory leaks and per-frame allocations, auditing `k32_sync.c` / `sdl_bridge.c` busy-waits, selective S3TC for `GL_TEXTURE_2D` on Adreno 740, and ARM64 JIT hot-path tuning — making the engine faster and lighter without lowering visual quality.
 
-## Build
+---
 
-### Option A: Clean-Room Lazy JIT APK (recommended, no EXE needed at build time)
+## Install and Play
 
-Or download the prebuilt clean-room APK from [GitHub Releases](../../releases) — it contains zero
-game code and works with your Steam `Mewgenics.exe` on-device.
+1. Install `MewDroid-DS-1.0.0.apk` from [Releases](../../releases) (or build it yourself below):
+   ```sh
+   adb install -r out/MewDroid-DS-1.0.0.apk
+   ```
+   *(The APK keeps `io.github.espi0207.mewdroidduo` as its default `applicationId` so existing `mewdroid-duo` users can update in-place without losing data; set `MEW_APP_ID` at build time if you want a separate side-by-side install.)*
+2. Supply your own legal copy of **Mewgenics** (`Mewgenics.exe` + `resources.gpak`, ~5.1 GB):
+   - **Option 1 (Built-in):** Sign in to your Steam account inside the Launcher and download your copy directly (Stable or Beta).
+   - **Option 2 (Manual copy):** Tap **Import game data** in the Launcher, or copy both files to `Android/data/io.github.espi0207.mewdroidduo/files/game/`.
+3. Open **MewDroid DS** and tap **Play**. On first launch for a given `Mewgenics.exe` hash, the Lazy JIT translates the executable to ARM64 (~30–45 s on an AYN Thor Pro) and caches it in `user/jit_cache/<sha256>/`.
+
+---
+
+## Building from Source
+
+### Clean-Room Lazy JIT APK (Recommended — no `Mewgenics.exe` needed at build time)
 
 ```sh
-git clone <this repository> mewgenics-android && cd mewgenics-android
-docker build -t mewgenics-build docker/                     # Rust + NDK + Android SDK
+git clone https://github.com/MaximilianoCortes/mewdroid-DS.git && cd mewdroid-DS
+docker build -t mewgenics-build docker/
 docker run --rm -v "$PWD":/w mewgenics-build tools/build.sh --lazy
 ```
 
-This compiles `jit/` and `panelkit/` (`libmewjit.a`), links `libmain.so` (no lifted code), and writes
-`out/MewDroid-Duo-<version>.apk`.
+This compiles `jit/` and `panelkit/` (`libmewjit.a`), links `libmain.so` with zero game code, and writes `out/MewDroid-DS-1.0.0.apk`.
 
-### Option B: Expert AOT Static Recompilation (requires Steam build `1.1.21239`)
-
-You need the Steam build the AOT lift settings target: `Mewgenics.exe` **1.1.21239**, SHA-256
-`4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea`, Docker, and ~20 GB of disk.
+### Expert AOT Static Recompilation (Steam build `1.1.21239`)
 
 ```sh
 docker run --rm -v "$PWD":/w -v "/path/to/steamapps/common/Mewgenics":/game:ro \
   mewgenics-build tools/build.sh /game/Mewgenics.exe
 ```
 
-`tools/build.sh` fetches the pinned third-party sources (`tools/fetch_deps.sh`), catalogues and lifts
-the executable to C (`gen/`, ~56,000 functions), compiles everything for arm64 (30–60 minutes the
-first time) and writes `out/MewDroid-Duo-AOT-<version>.apk`. To sign with your own key set
-`MEW_KEYSTORE`, `MEW_KEYSTORE_PASSWORD`, `MEW_KEY_ALIAS`, `MEW_KEY_PASSWORD` (pass them with `-e`).
+To sign with your own keystore, pass `-e MEW_KEYSTORE=... -e MEW_KEYSTORE_PASSWORD=... -e MEW_KEY_ALIAS=... -e MEW_KEY_PASSWORD=...`.
 
-## Install and play
+---
 
-1. Install the APK from [Releases](../../releases), or your own: `adb install -r out/MewDroid-Duo-<version>.apk`. It has its
-   own app id, so it lives next to the original port and does not touch its data.
-   It is also in [Recompa](https://recompa.app), and [Obtainium](https://github.com/ImranR98/Obtainium) can install it
-   and keep it updated: add `https://github.com/espi0207/mewdroid-duo` as an app.
-2. Put `Mewgenics.exe` and `resources.gpak` (5.1 GB) from your Steam folder on the device — either
-   in the start menu with "Import game data" (pick the Mewgenics folder), or copy both files to
-   `Android/data/io.github.espi0207.mewdroidduo/files/game/` or `Android/obb/io.github.espi0207.mewdroidduo/`.
-3. Open "MewDroid Duo" and tap "Play". The first time it prepares the game from your copy (a progress bar; under a
-   minute on an AYN Thor) and then builds the texture atlases (~30 s).
+## Architecture & Repository Layout
 
-Touch controls: tap = click (on a battle tile the first tap previews the move, the second confirms —
-the game's own hover-then-click), drag with one finger = drag (cats into the house, items),
-two-finger tap = right click, three-finger tap = middle click (tactical view), Android back = Escape
-(pause menu). A compact draggable/collapsible floating **R / M** helper pill (enabled by default in
-More options) makes right-click (tap `R` for one-shot right click, long-press `R` to lock) and
-middle-click / tactical view (tap `M` to toggle) effortless with one thumb.
+- `jit/` — Clean-room Rust x86-64 → ARM64 Lazy JIT (`iced-x86` + `cranelift-codegen`), SHA-256 disk cache, Win64 `.pdata` exception handling.
+- `runtime/` — Custom Win64 C runtime (PE loader, TEB/PEB/TLS, kernel32, SDL3 dynapi thunks, OpenGL → GLES 3.1 + GLSL 150 → ESSL 3.10 translator, dynamic AoB scanner, Steam JNI backend).
+- `android/` — Android Launcher, 60 fps Choclo & Alba loading scene, JavaSteam integration (CM login, Depot downloader, Cloud sync, Achievements), `MewActivity` & dual-screen `MewPanel` (`Presentation`).
+- `panel-web/` & `panelkit/` — Second-screen live combat/campaign UI, customizable D-Pad & DS Config Hub, and on-device sprite/text extractor.
+- `host/` — Linux debug host (Xvfb + Mesa) with mock Steam backend for desktop testing.
+- `docs/second-screen.md` — Deep dive on how the live second screen reads game state.
+- `port/RECOMP_STATUS.md` — Port status and verification ledger.
 
-The start menu speaks the language you pick for the game (its texts are in English, Spanish and German) and sets the
-frame-rate cap, 30 or 60; 30 is recommended. Turn on **Open the game directly** to skip it; a long press on the icon,
-then **Options**, brings it back. **More options** has the picture size (960, 1280 or 1920 px wide, or the full
-display), the touch buttons, saves, game files and logs. On Android a low-memory profile is forced in `settings.txt`
-(`texture_scale_big 0.5`, `curve_resolution 2.5`, smaller sound cache, no MSAA), because some vendors
-kill foreground apps above ~4 GB of anonymous memory. Saves live in
-`Android/data/io.github.espi0207.mewdroidduo/files/user/` and can be imported from PC (`steamcampaign01..03.sav`)
-or exported from **More options**.
+---
 
-If the game runs slowly on your device, turn on **Performance report** at the end of **More options**, play the slow
-part for a minute or two, then tap **Export log** and attach the file to an issue. Every 5 seconds it records whether the
-CPU or the GPU holds the frame rate back, which cores the game ran on and at what clock, the temperature state and the
-free memory, plus a sampling profile of the game thread. It is off by default and slows the game a little while on.
+## Disclaimers
 
-## How it works
+### AI-Assisted Development Disclosure
+This fork (`MewDroid DS`) was developed with extensive **AI assistance** across engineering, refactoring, Steam protocol integration, Android/WebView UI, reverse-engineering offset analysis, and the generation/stylization of the custom **Choclo & Alba** mascot artwork. Every change was directed, reviewed, compiled, and iteratively tested on real hardware (**AYN Thor Pro 12 GB**) by the author.
 
-- **Execution (Lazy JIT or AOT):**
-  - *Lazy JIT (`jit/`, `runtime/src/w64_jit.c`):* Clean-room Rust crate using `iced-x86` and
-    `cranelift-codegen` compiles x86-64 functions directly from the mapped PE image to native ARM64
-    machine code: all ~55,500 of them before the first start (`pretranslate.rs`), anything new on demand. With Win64 `.pdata`
-    C++ exceptions and a disk cache that works at any address.
-  - *Expert AOT Lift:* [pcrecomp](https://github.com/sp00nznet/pcrecomp)'s `generate64` (pinned,
-    plus [`tools/patches/pcrecomp-mewgenics.patch`](tools/patches/pcrecomp-mewgenics.patch)) turns
-    every function into C; `tools/directcalls.py` and `tools/shadowcpu.py` make direct calls and
-    keep the register file in locals for speed.
-- **Runtime** (`runtime/src`): PE loader at the preferred base, TEB/PEB/TLS, the kernel32 surface
-  the CRT and game use, Win32 GUI stubs, Steam API stubs (there is no Steam on Android),
-  Win64-varargs printf, host replacements for the hottest library code (miniz, stb_dxt).
-- **SDL**: the game links SDL 3.2.12 statically *with dynapi*; the runtime answers
-  `SDL_DYNAPI_entry` and fills its jump table with thunks to the real SDL3 on Android.
-- **OpenGL → GLES**: 3,293 generated GL thunks (Khronos `gl.xml`); GLSL 150 shaders are translated to
-  ESSL 3.10 at run time with glslang + SPIRV-Cross; DXT textures are decoded to RGBA8; blit, cap and
-  format differences are handled in `gl_es.c`.
-- **Android app** (`android/`): launcher (data import, options) + an SDL activity; touch → mouse
-  mapping with right click and drag support lives in `runtime/src/sdl_bridge.c`.
+### Legal & Copyright Notice
+**Nothing from *Mewgenics* is included or distributed in this repository or its releases.** You must provide `Mewgenics.exe` and `resources.gpak` from your own legally purchased Steam copy.
 
-Repository layout: `jit/` clean-room Cranelift ARM64 Lazy JIT crate · `panelkit/` the second screen's art, made on the
-device · `panel-web/` the second screen's page · `runtime/` Win64 runtime ·
-`tools/` catalog, lift passes, generators, build scripts · `config/` per-build AOT lift settings ·
-`host/` Linux debug host · `android/` the app · `docker/` build image · `port/RECOMP_STATUS.md`
-status/evidence · `AGENTS.md` developer notes.
+*Mewgenics* is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This is an unofficial fan/community technical port and is **not affiliated with, endorsed by, or supported by Glaiel Games or Valve/Steam**.
 
-## Development
-
-A Linux debug host (Xvfb + Mesa, desktop GL or GLES) runs the same runtime and lifted code:
-`tools/build_host_deps.sh`, `tools/build_stale.sh`, `tools/hostlink.sh`, then
-`GAME_DIR=/path/to/Mewgenics tools/hostrun.sh <name> <seconds>`. Debug switches (`W64_*`
-environment variables: tracing, GL error checks, profiler, scripted input, frame capture) and the
-device workflow are described in [`AGENTS.md`](AGENTS.md).
+---
 
 ## License
 
-The code in this repository is MIT licensed (see [`LICENSE`](LICENSE)): © zwaetschge for the original port, © espi0207 for the
-changes in MewDroid Duo. Third-party components and
-their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The game, its code and its data
-are not covered and remain the property of their owners.
+The code in this repository is **MIT licensed** (see [`LICENSE`](LICENSE)):
+- © 2026 **zwaetschge** (original `mewgenics-android` port)
+- © 2026 **espi0207** (`mewdroid-duo` second screen & launcher)
+- © 2026 **Maximiliano Cortés** (`MewDroid DS` changes)
+
+Third-party components and licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The game, its executable, and its assets remain the sole property of their respective owners.

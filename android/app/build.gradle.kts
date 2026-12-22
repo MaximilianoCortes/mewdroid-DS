@@ -14,8 +14,8 @@ android {
         resValue("string", "app_id", applicationId!!)
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.4.3"
+        versionCode = 20
+        versionName = "1.0.0"
         ndk { abiFilters += "arm64-v8a" }
         val libMain = file("src/main/jniLibs/arm64-v8a/libmain.so")
         val isLazy = System.getenv("MEW_LAZY_JIT") == "1" ||
@@ -28,7 +28,7 @@ android {
     buildFeatures { buildConfig = true; resValues = true }
     // Release signing: your own key via MEW_KEYSTORE (+ _PASSWORD, MEW_KEY_ALIAS, MEW_KEY_PASSWORD),
     // otherwise the SDK debug key, which is fine for sideloading.
-    val ks = System.getenv("MEW_KEYSTORE")
+    val ks = System.getenv("MEW_KEYSTORE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (ks != null) create("own") {
             storeFile = file(ks)

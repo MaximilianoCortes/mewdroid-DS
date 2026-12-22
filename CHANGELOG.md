@@ -1,5 +1,40 @@
 # Changelog
 
+All notable changes to **MewDroid DS** are documented here.
+Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`espi0207`) and `mewgenics-android` (`zwaetschge`).
+
+## [Unreleased]
+- *Planned for `1.0.1` (QoL):* Manual "Sync Cloud Now" button with conflict prompt, local `.zip` save backup export/import, lid-close auto-pause, and AMOLED Eco Dim mode for the bottom screen.
+- *Planned for `1.0.2` (Under-the-hood performance):* Real-hardware profiling (`W64_PROF` / `W64_FRAMESTAT`), memory leak / per-frame allocation audit, `k32_sync.c` / `sdl_bridge.c` busy-wait cleanup, selective S3TC for `GL_TEXTURE_2D` on Adreno 740, and ARM64 JIT hot-path tuning.
+
+## MewDroid DS 1.0.0 — 2026-12-22
+First complete playable milestone of **MewDroid DS** (fork of `espi0207/mewdroid-duo`, based on `zwaetschge`'s `mewgenics-android`). Tested and tuned on **AYN Thor Pro (12 GB RAM, Snapdragon 8 Gen 2 / Adreno 740)** running at **60 fps dual-screen at ~4.5 W**.
+
+### Steam Integration (JavaSteam / CM Protocol)
+- Direct Steam sign-in from the Launcher (QR code or credentials) without needing a Web API key.
+- Direct depot download of `Mewgenics.exe` and `resources.gpak` from your own Steam library, selectable by branch (**Stable** or **Beta**).
+- **Steam Cloud Sync:** pre-launch pull and post-save debounced push with SHA-1 conflict checks, automatic rotating `.zip` backups, and automatic push lock when running Beta builds.
+- **Live Steam Achievements:** `CMsgClientGamesPlayed` (AppID `686060`), bitmask-safe stat/achievement merging without overwriting existing progress, and persistent offline unlock queue.
+
+### Beta & Multi-Version Support
+- SHA-256 indexed Lazy JIT cache (`user/jit_cache/<sha256>/`) so game updates and Beta builds coexist cleanly.
+- Dynamic AoB / RTTI pattern scanning (`runtime/src/mew_scan.c`) with safe fallback across binary versions.
+- Isolated game and save profiles for **Stable** and **Beta** branches.
+
+### Dual-Screen Experience & Physical Controls (AYN Thor)
+- Complete visual redesign: **MewDroid DS!** branding featuring **Choclo** (white cat, yellow collar) and **Alba** (grey cat, green collar), hand-drawn torn-paper Mewgenics-style Launcher, adaptive DS icon, and 60 fps DS-landing loading animation.
+- **Native Clean Top HUD (`Sin HUD arriba`):** hides redundant top-screen combat bar, status bar, and turn order via the engine's native `TacticsTest+0xb4` flag (zero zoom/cropping).
+- **In-Game DS Config Hub (⚙️):** replaces the bottom-bar achievements icon with a live mid-combat config overlay:
+  - Live customizable 4-way D-Pad combat shortcuts (defaults: `▲ Move`, `▼ Abilities`, `◀ End Turn`, `▶ Basic Attack`), cleanly isolated from top-screen D-Pad input while selecting actions and automatically handed back while aiming.
+  - **Right-Stick Aim (`Stick der. apunta`):** live toggle swapping Right Stick ↔ Left Stick so you can aim on the top screen with your right thumb while navigating the bottom screen with the D-Pad.
+  - Live toggles for Clean Top HUD, Combat Auto-Zoom, Camera Zoom + / −, Steam Achievements & Cloud HUD, and Panel Visual Settings.
+- Cleaned up Trackpad overlay (touch pad + Left/Right Click only).
+- Fixed End Turn (`F5`) across real Steam account profiles, added exact engine-computed mana regen (`+X`) on the End Turn banner, and upgraded passives contrast/readability.
+
+### Snapdragon 8 Gen 2 / Adreno 740 Foundations
+- Synced 60 Hz refresh rate when the second display is active (120 Hz unlocked in single-screen mode).
+- Persistent GLES shader binary cache (`GL_OES_get_program_binary`), dynamic memory profile, and `APerformanceHintManager` (ADPF).
+
 ## MewDroid Duo 0.4.3
 - **Fix: long-press the icon → Options did nothing** (issue #2). The shortcut was declared in a resource file where Android does not fill in the app id, so it pointed at an app that does not exist, with any launcher. The app now creates the shortcut itself when it starts; it opens the start menu even with "Open the game directly" on, and with the game still open.
 - **Performance hints (Android 13 and newer).** Every frame the game thread tells Android how much CPU it used against the time a frame may take (1 s / frame cap), through the system's hint API for games. Phones keep the clock low unless something asks: in a report from a POCO M3 Pro the game thread was 92-99 % busy with its fast cores at 1788 of 2200 MHz, sometimes 985, and no heat. Where the phone supports hints it can now raise the clock while a fight is behind. Not measurable on an AYN Thor, whose CPU profile caps the clock; the `[hint]` line in the log says whether it is on. `W64_NO_HINT=1` turns it off.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MewDroid Duo</string>
+    <string name="app_name">MewDroid DS</string>
     <string name="tagline">Ein inoffizieller Mewgenics-Port für Android, auf Wunsch mit zweitem Bildschirm.</string>
 
     <string name="row_language">Sprache</string>
@@ -16,10 +16,10 @@
     <string name="row_more_help">Bildgröße, Touch-Tasten, Spielstände und Spieldateien.</string>
     <string name="back_from">%1$s. Zurück</string>
     <string name="shortcut_options">Optionen</string>
-    <string name="shortcut_options_long">MewDroid Duo-Optionen</string>
+    <string name="shortcut_options_long">MewDroid DS-Optionen</string>
     <string name="hdr_game_data">Spieldateien</string>
     <string name="hdr_about">Über</string>
-    <string name="about">MewDroid Duo %1$s (%2$s). Basiert auf mewgenics-android von zwaetschge, MIT-Lizenz. Schrift: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics ist © Glaiel Games / Edmund McMillen und Tyler Glaiel. Dieses Projekt steht in keiner Verbindung zu ihnen und enthält keine Spieldateien: Du brauchst deine eigene Kopie.</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Fork von MewDroid Duo (espi0207), basierend auf mewgenics-android von zwaetschge, MIT-Lizenz. Schrift: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics ist © Glaiel Games / Edmund McMillen und Tyler Glaiel. Dieses Projekt steht in keiner Verbindung zu ihnen und enthält keine Spieldateien: Du brauchst deine eigene Kopie.</string>
 
     <string name="hdr_render_res">Bildgröße</string>
     <string name="res_low">Sehr niedrig</string>

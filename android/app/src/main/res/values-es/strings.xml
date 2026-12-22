@@ -60,7 +60,7 @@
     <string name="shortcut_options_long">Opciones de MewDroid DS</string>
     <string name="hdr_game_data">Archivos del juego</string>
     <string name="hdr_about">Acerca de</string>
-    <string name="about">MewDroid DS %1$s (%2$s). Basado en mewgenics-android, de zwaetschge, con licencia MIT. Letra: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel. Este proyecto no tiene relación con ellos y no incluye archivos del juego: necesitas tu propia copia.</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Fork de MewDroid Duo de espi0207, basado en mewgenics-android de zwaetschge, con licencia MIT. Letra: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel. Este proyecto no tiene relación con ellos y no incluye archivos del juego: necesitas tu propia copia.</string>
 
     <string name="hdr_render_res">Tamaño de imagen</string>
     <string name="res_low">Muy baja</string>
