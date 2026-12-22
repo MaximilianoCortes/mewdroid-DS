@@ -244,6 +244,12 @@ public class Launcher extends Activity {
         steamDlBtn.setVisibility(View.GONE);
         col.addView(steamDlBtn, wrap(6));
 
+        // Version stamp at bottom-left just like Mewgenics "1.1.21239"
+        TextView ver = text("v" + BuildConfig.VERSION_NAME, 12.5f, body, 0x90ECE9DF);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = dp(8);
+        col.addView(ver, vlp);
+
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
@@ -470,21 +476,34 @@ public class Launcher extends Activity {
         String now = GameSettings.language(userDir(this));
         LinearLayout pair = null;
         for (int i = 0; i < GameSettings.CODES.length; i++) {
-            if (i % 2 == 0) { pair = new LinearLayout(this); p.addView(pair); }
+            if (i % 2 == 0) {
+                pair = new LinearLayout(this);
+                if ((i / 2) % 2 == 1) pair.setBackgroundColor(0xD8FFFFFF);
+                p.addView(pair);
+            }
             final String code = GameSettings.CODES[i];
             boolean on = code.equals(now);
-            TextView t = text(GameSettings.NAMES[i], 18, on ? strong : body, on ? MOSS : PAPER);
+            TextView t = text(GameSettings.NAMES[i], 18, on ? strong : body, INK);
             t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setPadding(dp(14), 0, dp(14), 0);
+            t.setPadding(dp(12), 0, dp(12), 0);
             t.setTextLocale(GameSettings.locale(code));
-            t.setBackground(rowStates());
+            if (on) {
+                android.graphics.drawable.Drawable paw = getDrawable(R.drawable.ic_mew_paw_dark);
+                if (paw != null) {
+                    int ps = dp(18);
+                    paw.setBounds(0, 0, ps, ps);
+                    t.setCompoundDrawables(paw, null, null, null);
+                    t.setCompoundDrawablePadding(dp(8));
+                }
+            }
+            t.setBackground(stripedRowStates(0x00000000));
             t.setFocusable(true);
             t.setSelected(on);
             t.setOnClickListener(v -> {
                 GameSettings.put(userDir(this), GameSettings.LANGUAGE, code);
-                recreate();   // the menu changes language too
+                recreate();
             });
-            pair.addView(t, new LinearLayout.LayoutParams(0, dp(56), 1));
+            pair.addView(t, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
         return p;
     }
@@ -492,6 +511,8 @@ public class Launcher extends Activity {
     private LinearLayout morePage() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout p = subPage(R.string.row_more);
+        final int STRIP_LIGHT = 0xD8FFFFFF;
+        final int STRIP_CLEAR = 0x00000000;
 
         p.addView(heading(R.string.hdr_render_res));
         final int[] modes = { 3, 0, 1, 2 };
@@ -507,15 +528,20 @@ public class Launcher extends Activity {
                 prefs.edit().putInt(PREF_RENDER_MODE, mode).putBoolean(PREF_FULL_RES, mode == 2).apply();
                 for (int k = 0; k < dots.length; k++) dots[k].setChecked(k == me);
             });
-            if (i % 2 == 0) rr.setBackground(stripedRowStates(0xFFFAF8F2));
+            rr.setBackground(stripedRowStates(i % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
             p.addView(rr);
         }
 
         p.addView(heading(R.string.hdr_touch));
-        p.addView(toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, false), true, PREF_TOUCH_PILL));
-        p.addView(toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS));
-        p.addView(toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD));
-        p.addView(toggleRow(R.string.combat_zoom_label, getString(R.string.combat_zoom_help), prefs.getBoolean(PREF_COMBAT_ZOOM, false), true, PREF_COMBAT_ZOOM));
+        View t0 = toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, false), true, PREF_TOUCH_PILL);
+        View t1 = toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS);
+        View t2 = toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD);
+        View t3 = toggleRow(R.string.combat_zoom_label, getString(R.string.combat_zoom_help), prefs.getBoolean(PREF_COMBAT_ZOOM, false), true, PREF_COMBAT_ZOOM);
+        t0.setBackground(stripedRowStates(STRIP_CLEAR));
+        t1.setBackground(stripedRowStates(STRIP_LIGHT));
+        t2.setBackground(stripedRowStates(STRIP_CLEAR));
+        t3.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(t0); p.addView(t1); p.addView(t2); p.addView(t3);
 
         p.addView(heading(R.string.hdr_saves));
         saveStatus = note("");
@@ -536,7 +562,9 @@ public class Launcher extends Activity {
                 obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/" + getPackageName())));
 
         p.addView(heading(R.string.hdr_diagnostics));
-        p.addView(toggleRow(R.string.perf_label, getString(R.string.perf_help), prefs.getBoolean(PREF_PERF, false), true, PREF_PERF));
+        View tp = toggleRow(R.string.perf_label, getString(R.string.perf_help), prefs.getBoolean(PREF_PERF, false), true, PREF_PERF);
+        tp.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(tp);
         p.addView(buttons(button(R.string.btn_copy_log, v -> copyDiagnosticLog()), button(R.string.btn_export_log, v -> exportDiagnosticLog())));
 
         p.addView(heading(R.string.hdr_about));
@@ -552,22 +580,31 @@ public class Launcher extends Activity {
         return l;
     }
 
-    /** A page with its name on top; the name goes back. */
+    /** A sub-page inside the Mewgenics torn-paper sheet with a paw-print Back header (like in-game Atrás). */
     private LinearLayout subPage(int title) {
         LinearLayout p = column();
-        p.setPadding(dp(10), dp(8), dp(10), dp(20));
+        p.setPadding(dp(20), dp(18), dp(22), dp(24));
         LinearLayout back = new LinearLayout(this);
         back.setGravity(Gravity.CENTER_VERTICAL);
-        back.setPadding(dp(10), 0, dp(14), 0);
-        back.setBackground(rowStates());
+        back.setPadding(dp(12), dp(6), dp(16), dp(6));
+        StateListDrawable bbg = new StateListDrawable();
+        bbg.addState(new int[] { android.R.attr.state_pressed }, new PencilButtonDrawable(0xFFE0DDD4, INK));
+        bbg.addState(new int[] { android.R.attr.state_focused }, new PencilButtonDrawable(0xFFFFFFFF, INK));
+        bbg.addState(new int[0], new PencilButtonDrawable(0xCCFAF9F5, 0xFF6B6862));
+        back.setBackground(bbg);
         back.setFocusable(true);
         back.setContentDescription(getString(R.string.back_from, getString(title)));
         back.setOnClickListener(v -> show(PAGE_MAIN));
-        back.addView(arrow(180));
+        ImageView backPaw = new ImageView(this);
+        backPaw.setImageResource(R.drawable.ic_mew_paw_dark);
+        backPaw.setRotation(180f);
+        back.addView(backPaw, new LinearLayout.LayoutParams(dp(22), dp(22)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(8);
-        back.addView(text(getString(title), 24, display, PAPER), lp);
-        p.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56)));
+        lp.leftMargin = dp(10);
+        back.addView(text(getString(title), 23, strong, INK), lp);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.bottomMargin = dp(8);
+        p.addView(back, blp);
         return p;
     }
 
@@ -646,8 +683,8 @@ public class Launcher extends Activity {
     }
 
     private TextView heading(int s) {
-        TextView t = text(getString(s), 19, display, INK);
-        t.setPadding(dp(14), dp(22), dp(14), dp(4));
+        TextView t = text(getString(s), 20, strong, INK);
+        t.setPadding(dp(10), dp(18), dp(10), dp(6));
         t.setAccessibilityHeading(true);
         return t;
     }
@@ -710,12 +747,7 @@ public class Launcher extends Activity {
     }
 
     private StateListDrawable rowStates() {
-        StateListDrawable s = new StateListDrawable();
-        GradientDrawable f = shape(0, 7);
-        f.setStroke(dp(2), MOSS);
-        s.addState(new int[] { android.R.attr.state_pressed }, shape(DOOR, 7));
-        s.addState(new int[] { android.R.attr.state_focused }, f);
-        return s;
+        return stripedRowStates(0x00000000);
     }
 
     private LinearLayout.LayoutParams below(int top) {
@@ -732,10 +764,8 @@ public class Launcher extends Activity {
 
     private StateListDrawable stripedRowStates(int baseColor) {
         StateListDrawable s = new StateListDrawable();
-        GradientDrawable f = shape(baseColor, 4);
-        f.setStroke(dp(2), MOSS);
-        s.addState(new int[] { android.R.attr.state_pressed }, shape(DOOR, 4));
-        s.addState(new int[] { android.R.attr.state_focused }, f);
+        s.addState(new int[] { android.R.attr.state_pressed }, new PencilButtonDrawable(0xFFDFDDD4, INK));
+        s.addState(new int[] { android.R.attr.state_focused }, new PencilButtonDrawable(baseColor == 0 ? 0xCCF4F3EE : baseColor, INK));
         s.addState(new int[0], shape(baseColor, 0));
         return s;
     }
