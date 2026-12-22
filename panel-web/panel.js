@@ -15,7 +15,8 @@ addEventListener("resize", ajustar); ajustar();
 
 // Puente con Java (en un navegador normal, para probar, solo apunta lo que haría).
 const MEW = window.Mew || { tecla: k => console.log("tecla", k), vibrar: () => {}, examinar: () => false, tactica: () => false };
-const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "45", letra: "normal", lado: "der", amoled: "si" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
+const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "45", letra: "normal", lado: "der", amoled: "si",
+  dpadUp: "mover", dpadDown: "card", dpadLeft: "fin", dpadRight: "basic" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
 const vibrar = ms => { if (AJ.vib !== "no") try { MEW.vibrar(Array.isArray(ms) ? ms[0] : ms); } catch (e) { } };
 const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
 
@@ -1387,40 +1388,63 @@ if (IDIOMA !== "es") {
 // arranque: hasta que llegue el primer turno, el panel descansa
 aplicarAjustes(); despertar(); fuera();
 
-// ----- Phase 4: AYN Thor physical controls (L1/R1 cards, L2/R2 tabs), Trackpad & Steam HUD -----
+// ----- Phase 4: AYN Thor DS Config Hub, customizable D-Pad shortcuts, Trackpad & Steam HUD -----
 {
-  const DS_MODES = ["main", "trackpad", "steam"];
+  const DS_MODES = ["main", "trackpad", "config", "steam"];
+  const DPAD_OPTS = [
+    ["mover", "Mover"],
+    ["card", "Habilidades"],
+    ["basic", "Ataque básico"],
+    ["item", "Objetos"],
+    ["fin", "Terminar turno"],
+    ["pasivas", "Pasivas"],
+  ];
   let dsModeIdx = 0;
   let cardIdx = -1;
+
+  const dpadLabel = id => (DPAD_OPTS.find(o => o[0] === id) || DPAD_OPTS[0])[1];
+
+  const syncConfigHub = () => {
+    document.querySelectorAll(".cfg-dpad-btn").forEach(b => {
+      const k = b.dataset.dir;
+      const val = b.querySelector(".val");
+      if (val) val.textContent = dpadLabel(AJ[k]);
+    });
+    const rs = $("#cfgRightStick");
+    if (rs) {
+      let on = false;
+      try { on = !!(MEW.rightStickAimState && MEW.rightStickAimState()); } catch (e) {}
+      rs.classList.toggle("on", on);
+      rs.textContent = on ? "Stick der. apunta: ON" : "Stick der. apunta: OFF";
+    }
+    const ch = $("#cfgCleanHud");
+    if (ch) {
+      let on = false;
+      try { on = !!(MEW.cleanHudState && MEW.cleanHudState()); } catch (e) {}
+      ch.classList.toggle("on", on);
+      ch.textContent = on ? "Sin HUD arriba: ON" : "Sin HUD arriba: OFF";
+    }
+    const az = $("#cfgAutoZoom");
+    if (az) {
+      let on = false;
+      try { on = !!(MEW.combatZoomState && MEW.combatZoomState()); } catch (e) {}
+      az.classList.toggle("on", on);
+      az.textContent = on ? "Auto-zoom combate: ON" : "Auto-zoom combate: OFF";
+    }
+  };
 
   const setDsMode = idx => {
     dsModeIdx = ((idx % DS_MODES.length) + DS_MODES.length) % DS_MODES.length;
     const mode = DS_MODES[dsModeIdx];
     panel.classList.toggle("ds-trackpad", mode === "trackpad");
+    panel.classList.toggle("ds-config", mode === "config");
     panel.classList.toggle("ds-steam", mode === "steam");
     $("#uTrackpad")?.classList.toggle("on", mode === "trackpad");
-    $("#uSteam")?.classList.toggle("on", mode === "steam");
+    $("#uConfig")?.classList.toggle("on", mode === "config" || mode === "steam");
+    if (mode === "config") syncConfigHub();
     if (mode === "steam") renderSteamHud();
-    if (mode === "trackpad") syncCleanHudBtn();
     if (mew.syncDpadState) mew.syncDpadState();
     despertar();
-  };
-
-  const syncCleanHudBtn = () => {
-    const b = $("#tpCleanHud");
-    if (b) {
-      let on = false;
-      try { on = !!(MEW.cleanHudState && MEW.cleanHudState()); } catch (e) {}
-      b.classList.toggle("on", on);
-      b.textContent = on ? "Sin HUD: ON" : "Sin HUD: OFF";
-    }
-    const z = $("#tpAutoZoom");
-    if (z) {
-      let zon = false;
-      try { zon = !!(MEW.combatZoomState && MEW.combatZoomState()); } catch (e) {}
-      z.classList.toggle("on", zon);
-      z.textContent = zon ? "Auto-zoom: ON" : "Auto-zoom: OFF";
-    }
   };
 
   const renderSteamHud = () => {
@@ -1463,6 +1487,15 @@ aplicarAjustes(); despertar(); fuera();
       if (isVis($("#tpClose"))) rows.push([{ key: "tpClose", el: $("#tpClose") }]);
       if (b.length) rows.push(b);
       return rows;
+    }
+    if (panel.classList.contains("ds-config")) {
+      if (isVis($("#cfgClose"))) rows.push([{ key: "cfgClose", el: $("#cfgClose") }]);
+      rows.push([{ key: "cfgU", el: $("#cfgDpadUp") }, { key: "cfgD", el: $("#cfgDpadDown") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgL", el: $("#cfgDpadLeft") }, { key: "cfgR", el: $("#cfgDpadRight") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgRS", el: $("#cfgRightStick") }, { key: "cfgCH", el: $("#cfgCleanHud") }, { key: "cfgAZ", el: $("#cfgAutoZoom") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgZI", el: $("#cfgZoomIn") }, { key: "cfgZO", el: $("#cfgZoomOut") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgST", el: $("#cfgOpenSteam") }, { key: "cfgVS", el: $("#cfgOpenVisual") }].filter(x => isVis(x.el)));
+      return rows.filter(r => r.length > 0);
     }
     if (panel.classList.contains("ds-steam")) {
       if (isVis($("#shClose"))) rows.push([{ key: "shClose", el: $("#shClose") }]);
@@ -1538,7 +1571,7 @@ aplicarAjustes(); despertar(); fuera();
    */
   mew.syncDpadState = () => {
     const sheetOpen = panel.classList.contains("leyendo");
-    const overlayOpen = panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam");
+    const overlayOpen = panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-config") || panel.classList.contains("ds-steam");
     const isMyTurn = !!vivo && !!vivo.ahora && vivo.ahora.clave === "PLAYER_CAT_NAME" && !panel.classList.contains("enemigo");
     const armedConfirm = panel.classList.contains("apuntando") && isVis($("#usar"));
     const aimingOnTop = panel.classList.contains("apuntando") && !armedConfirm;
@@ -1553,6 +1586,21 @@ aplicarAjustes(); despertar(); fuera();
     }
     const engaged = ownsDpad && (sheetOpen || overlayOpen || armedConfirm || !!dpadKey);
     try { if (MEW.setDpadMode) MEW.setDpadMode(ownsDpad, engaged); } catch (e) {}
+  };
+
+  const resolveDpadShortcut = (grid, targetId) => {
+    switch (targetId) {
+      case "fin":     return findInGrid(grid, "fin");
+      case "mover":   return findInGrid(grid, "mover");
+      case "basic":   return findInGrid(grid, "basic");
+      case "item":    return findInGrid(grid, "item:0") || findInGrid(grid, "basic");
+      case "pasivas": return findInGrid(grid, "pasivas") || findInGrid(grid, "sello");
+      case "card": {
+        const usable = grid.flat().find(x => x.key.startsWith("card:") && !x.el.classList.contains("sin-mana"));
+        return (usable ? findInGrid(grid, usable.key) : null) || findInGrid(grid, "card:0");
+      }
+      default: return null;
+    }
   };
 
   mew.dpadClear = () => {
@@ -1578,24 +1626,11 @@ aplicarAjustes(); despertar(); fuera();
 
     let pos = dpadKey ? findInGrid(grid, dpadKey) : null;
     if (!pos) {
-      // Respect intuitive Mewgenics directional shortcuts on first D-Pad press!
-      //  - Right -> End Turn (#fin)
-      //  - Left  -> Move (#mover, or basic attack if Move already spent)
-      //  - Down  -> Basic attack / Items (#bolsa)
-      //  - Up    -> Skills / Attack cards (#mano, first usable card)
+      // Respect user-customizable 4-way D-Pad shortcuts (defaults: Up=Mover, Down=Habilidades, Left=Terminar turno, Right=Ataque básico)
       let def = findInGrid(grid, "usar");
-      if (!def) {
-        if (dx > 0) {
-          def = findInGrid(grid, "fin") || findInGrid(grid, "mover");
-        } else if (dx < 0) {
-          const mv = findInGrid(grid, "mover");
-          def = (mv && !mv.item.el.classList.contains("gastado")) ? mv : (findInGrid(grid, "basic") || mv);
-        } else if (dy > 0) {
-          def = findInGrid(grid, "basic") || findInGrid(grid, "item:0") || findInGrid(grid, "mover");
-        } else if (dy < 0) {
-          const usableCard = grid.flat().find(x => x.key.startsWith("card:") && !x.el.classList.contains("sin-mana"));
-          def = (usableCard ? findInGrid(grid, usableCard.key) : null) || findInGrid(grid, "card:0") || findInGrid(grid, "pasivas");
-        }
+      if (!def && !panel.classList.contains("ds-config") && !panel.classList.contains("ds-trackpad") && !panel.classList.contains("ds-steam")) {
+        const targetId = dy < 0 ? AJ.dpadUp : dy > 0 ? AJ.dpadDown : dx < 0 ? AJ.dpadLeft : AJ.dpadRight;
+        def = resolveDpadShortcut(grid, targetId);
       }
       if (!def) def = findInGrid(grid, "card:0") || findInGrid(grid, "basic") || findInGrid(grid, "mover") || { r: 0, c: 0, item: grid[0][0] };
       dpadKey = def.item.key;
@@ -1634,7 +1669,7 @@ aplicarAjustes(); despertar(); fuera();
     const target = hit.item.el;
     const key = hit.item.key;
     const keepInPanel = key === "pasivas" || key === "sello" || key === "estados"
-      || key.startsWith("tp") || key === "shClose";
+      || key.startsWith("tp") || key.startsWith("cfg") || key === "shClose";
     let ok = true;
     if (typeof target._act === "function") ok = target._act() !== false;
     else if (target.classList.contains("gastado")) { vibrar([10, 40, 10]); ok = false; }
@@ -1650,7 +1685,8 @@ aplicarAjustes(); despertar(); fuera();
     despertar();
     vibrar(8);
     if (panel.classList.contains("leyendo")) { cerrar(); return; }
-    if (panel.classList.contains("ds-trackpad") || panel.classList.contains("ds-steam")) { setDsMode(0); mew.dpadClear(); return; }
+    if (panel.classList.contains("ds-steam")) { setDsMode(2); return; }
+    if (panel.classList.contains("ds-config") || panel.classList.contains("ds-trackpad")) { setDsMode(0); mew.dpadClear(); return; }
     if (panel.classList.contains("apuntando")) { soltarCarta(); mew.dpadClear(); return; }
     mew.dpadClear();
   };
@@ -1670,15 +1706,31 @@ aplicarAjustes(); despertar(); fuera();
   };
 
   $("#uTrackpad")?.addEventListener("click", () => { vibrar(10); setDsMode(dsModeIdx === 1 ? 0 : 1); });
-  $("#uSteam")?.addEventListener("click", () => { vibrar(10); setDsMode(dsModeIdx === 2 ? 0 : 2); });
+  $("#uConfig")?.addEventListener("click", () => { vibrar(10); setDsMode(dsModeIdx === 2 ? 0 : 2); });
   $("#tpClose")?.addEventListener("click", () => { vibrar(8); setDsMode(0); });
-  $("#shClose")?.addEventListener("click", () => { vibrar(8); setDsMode(0); });
+  $("#cfgClose")?.addEventListener("click", () => { vibrar(8); setDsMode(0); });
+  $("#shClose")?.addEventListener("click", () => { vibrar(8); setDsMode(2); });
   $("#tpLeft")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadClick(1); } catch (e) {} });
   $("#tpRight")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadClick(3); } catch (e) {} });
-  $("#tpZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
-  $("#tpZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
-  $("#tpCleanHud")?.addEventListener("click", () => { vibrar(12); try { if (MEW.cleanHudToggle) MEW.cleanHudToggle(); } catch (e) {} syncCleanHudBtn(); });
-  $("#tpAutoZoom")?.addEventListener("click", () => { vibrar(12); try { if (MEW.combatZoomToggle) MEW.combatZoomToggle(); } catch (e) {} syncCleanHudBtn(); });
+
+  document.querySelectorAll(".cfg-dpad-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.dir;
+      const curIdx = DPAD_OPTS.findIndex(o => o[0] === AJ[k]);
+      const next = DPAD_OPTS[(curIdx + 1) % DPAD_OPTS.length][0];
+      AJ[k] = next;
+      localStorage.setItem("mewAjustes", JSON.stringify(AJ));
+      vibrar(10);
+      syncConfigHub();
+    });
+  });
+  $("#cfgRightStick")?.addEventListener("click", () => { vibrar(12); try { if (MEW.rightStickAimToggle) MEW.rightStickAimToggle(); } catch (e) {} syncConfigHub(); });
+  $("#cfgCleanHud")?.addEventListener("click", () => { vibrar(12); try { if (MEW.cleanHudToggle) MEW.cleanHudToggle(); } catch (e) {} syncConfigHub(); });
+  $("#cfgAutoZoom")?.addEventListener("click", () => { vibrar(12); try { if (MEW.combatZoomToggle) MEW.combatZoomToggle(); } catch (e) {} syncConfigHub(); });
+  $("#cfgZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
+  $("#cfgZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
+  $("#cfgOpenSteam")?.addEventListener("click", () => { vibrar(10); setDsMode(3); });
+  $("#cfgOpenVisual")?.addEventListener("click", () => { vibrar(10); setDsMode(0); abrirAjustes(); });
 
   const pad = $("#tpPad");
   if (pad) {

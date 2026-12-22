@@ -45,8 +45,8 @@
           <button class="util" id="uPausa" aria-label="Pausa (mantén pulsado para los ajustes del panel)"><svg viewBox="0 0 24 24"><path d="M8 4.5v15M16 4.5v15"/></svg></button>
           <button class="util" id="uExaminar" aria-label="Examinar" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15 20.5 20.5"/></svg></button>
           <button class="util" id="uTactica" aria-label="Vista táctica" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3.5 23 12 12 20.5 1 12Z"/><path d="M6.5 7.75 17.5 16.25M17.5 7.75 6.5 16.25"/></svg></button>
-          <button class="util" id="uTrackpad" aria-label="Trackpad / Zoom (L2/R2)" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18M12 15v5"/></svg></button>
-          <button class="util" id="uSteam" aria-label="Steam Logros y Cloud (L2/R2)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 15.5 14 10m0 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg></button>
+          <button class="util" id="uTrackpad" aria-label="Trackpad" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18M12 15v5"/></svg></button>
+          <button class="util" id="uConfig" aria-label="Configuración, Cruceta y Logros" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></button>
         </div>
       </div>
     </footer>
@@ -80,18 +80,52 @@
 
     <section class="capa overlay-ds" id="trackpad" aria-label="Trackpad">
       <div class="ds-hdr">
-        <b>Trackpad &amp; Zoom</b>
-        <span class="ds-hint">1 dedo: mover / tap clic izq · 2 dedos: clic der / zoom · L2/R2 cambiar vista</span>
+        <b>Trackpad</b>
+        <span class="ds-hint">1 dedo: mover / tap clic izq · 2 dedos: clic der / zoom</span>
         <button class="ds-close" id="tpClose">✕</button>
       </div>
       <div class="tp-pad" id="tpPad"><span>Desliza para mover el cursor arriba</span></div>
       <div class="tp-bar">
         <button id="tpLeft">Clic izq</button>
         <button id="tpRight">Clic der</button>
-        <button id="tpZoomIn">Zoom +</button>
-        <button id="tpZoomOut">Zoom −</button>
-        <button id="tpCleanHud">Sin HUD: OFF</button>
-        <button id="tpAutoZoom">Auto-zoom: OFF</button>
+      </div>
+    </section>
+
+    <section class="capa overlay-ds" id="configHub" aria-label="Configuración DS">
+      <div class="ds-hdr">
+        <b>Configuración DS</b>
+        <span class="ds-hint">Se aplica al instante · prueba en vivo durante el combate</span>
+        <button class="ds-close" id="cfgClose">✕</button>
+      </div>
+      <div class="cfg-body">
+        <div class="cfg-sec">
+          <h3>Cruceta en combate (toque inicial)</h3>
+          <div class="cfg-dpad-grid">
+            <button class="cfg-dpad-btn" id="cfgDpadUp" data-dir="dpadUp"><span class="dir">▲ Arriba</span><b class="val">Mover</b></button>
+            <button class="cfg-dpad-btn" id="cfgDpadDown" data-dir="dpadDown"><span class="dir">▼ Abajo</span><b class="val">Habilidades</b></button>
+            <button class="cfg-dpad-btn" id="cfgDpadLeft" data-dir="dpadLeft"><span class="dir">◀ Izquierda</span><b class="val">Terminar turno</b></button>
+            <button class="cfg-dpad-btn" id="cfgDpadRight" data-dir="dpadRight"><span class="dir">▶ Derecha</span><b class="val">Ataque básico</b></button>
+          </div>
+        </div>
+        <div class="cfg-sec">
+          <h3>Mando y pantalla superior</h3>
+          <div class="cfg-row">
+            <button class="cfg-btn" id="cfgRightStick">Stick der. apunta: OFF</button>
+            <button class="cfg-btn" id="cfgCleanHud">Sin HUD arriba: OFF</button>
+            <button class="cfg-btn" id="cfgAutoZoom">Auto-zoom combate: OFF</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cfg-btn" id="cfgZoomIn">Zoom cámara +</button>
+            <button class="cfg-btn" id="cfgZoomOut">Zoom cámara −</button>
+          </div>
+        </div>
+        <div class="cfg-sec">
+          <h3>Steam y apariencia del panel</h3>
+          <div class="cfg-row">
+            <button class="cfg-btn accent" id="cfgOpenSteam">Logros y Steam Cloud</button>
+            <button class="cfg-btn" id="cfgOpenVisual">Ajustes visuales del panel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -99,7 +133,7 @@
       <div class="ds-hdr">
         <b id="shTitle">Steam &amp; Cloud</b>
         <span class="ds-hint" id="shBadge">Offline</span>
-        <button class="ds-close" id="shClose">✕</button>
+        <button class="ds-close" id="shClose">←</button>
       </div>
       <div class="sh-stats" id="shStats"></div>
       <div class="sh-list" id="shList"></div>

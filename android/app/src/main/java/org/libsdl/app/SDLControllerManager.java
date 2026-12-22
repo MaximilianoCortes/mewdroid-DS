@@ -22,6 +22,8 @@ public class SDLControllerManager
 
     /** When true, gamepad D-Pad HAT axes are suppressed from SDL so the bottom DS panel owns the D-Pad cleanly. */
     public static volatile boolean suppressHatToGame = false;
+    /** When true, swaps Right Stick (axes 2/3) <-> Left Stick (axes 0/1) so Right Stick aims on the top screen. */
+    public static volatile boolean swapSticksForAim = false;
 
     public static native int nativeSetupJNI();
 
@@ -312,7 +314,11 @@ class SDLJoystickHandler_API16 extends SDLJoystickHandler {
                     InputDevice.MotionRange range = joystick.axes.get(i);
                     /* Normalize the value to -1...1 */
                     float value = (event.getAxisValue(range.getAxis(), actionPointerIndex) - range.getMin()) / range.getRange() * 2.0f - 1.0f;
-                    SDLControllerManager.onNativeJoy(joystick.device_id, i, value);
+                    int outIdx = i;
+                    if (SDLControllerManager.swapSticksForAim && joystick.axes.size() >= 4 && i < 4) {
+                        outIdx = (i < 2) ? (i + 2) : (i - 2);
+                    }
+                    SDLControllerManager.onNativeJoy(joystick.device_id, outIdx, value);
                 }
                 for (int i = 0; i < joystick.hats.size() / 2; i++) {
                     if (SDLControllerManager.suppressHatToGame) {

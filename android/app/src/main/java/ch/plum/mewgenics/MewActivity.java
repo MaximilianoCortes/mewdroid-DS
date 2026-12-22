@@ -48,6 +48,7 @@ public class MewActivity extends SDLActivity {
     private boolean thorControlsEnabled = true;
     private boolean cleanTopHudEnabled = false;
     private boolean combatZoomEnabled = false;
+    private boolean rightStickAimEnabled = false;
     private boolean cleanHudApplied = false;
     private boolean combatZoomed = false;
     private boolean panelInCombat = false;
@@ -113,6 +114,8 @@ public class MewActivity extends SDLActivity {
         combatZoomEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_COMBAT_ZOOM)
                 ? getIntent().getBooleanExtra(Launcher.PREF_COMBAT_ZOOM, false)
                 : prefs.getBoolean(Launcher.PREF_COMBAT_ZOOM, false);
+        rightStickAimEnabled = prefs.getBoolean(Launcher.PREF_RIGHT_STICK_AIM, false);
+        org.libsdl.app.SDLControllerManager.swapSticksForAim = rightStickAimEnabled;
         keepBarsHidden();
         applyRenderScale(renderMode);
         syncDisplayRefreshRate(MewPanel.displayFor(this) != null);
@@ -610,6 +613,16 @@ public class MewActivity extends SDLActivity {
     }
 
     boolean panelIsCombatZoom() { return combatZoomEnabled; }
+
+    boolean panelToggleRightStickAim() {
+        rightStickAimEnabled = !rightStickAimEnabled;
+        org.libsdl.app.SDLControllerManager.swapSticksForAim = rightStickAimEnabled;
+        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(Launcher.PREF_RIGHT_STICK_AIM, rightStickAimEnabled).apply();
+        return rightStickAimEnabled;
+    }
+
+    boolean panelIsRightStickAim() { return rightStickAimEnabled; }
     void safeInjectMouseRel(float dx, float dy) { try { nativeInjectMouseRel(dx, dy); } catch (Throwable ignored) { } }
     void safeInjectMouseClick(int btn)          { try { nativeInjectMouseClick(btn); } catch (Throwable ignored) { } }
     void safeInjectMouseWheel(float dy)         { try { nativeInjectMouseWheel(dy); } catch (Throwable ignored) { } }
@@ -622,6 +635,8 @@ public class MewActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        org.libsdl.app.SDLControllerManager.swapSticksForAim = false;
+        org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
         PanelBack.close();
         hidePanel();
         if (perfThread != null) { perfThread.quit(); perfThread = null; }

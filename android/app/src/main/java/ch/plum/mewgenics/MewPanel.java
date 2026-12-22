@@ -377,6 +377,15 @@ final class MewPanel extends Presentation {
             return act.panelIsCombatZoom();
         }
 
+        /** Toggle live Right-Stick cursor aiming (swaps Right Stick <-> Left Stick). */
+        @JavascriptInterface public boolean rightStickAimToggle() {
+            return act.panelToggleRightStickAim();
+        }
+
+        @JavascriptInterface public boolean rightStickAimState() {
+            return act.panelIsRightStickAim();
+        }
+
         /** JSON snapshot of Steam account, Cloud status, and unlocked achievements for bottom HUD. */
         @JavascriptInterface public String steamHud() {
             try {

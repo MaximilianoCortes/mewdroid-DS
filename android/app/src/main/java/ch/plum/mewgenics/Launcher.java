@@ -58,6 +58,7 @@ public class Launcher extends Activity {
     static final String PREF_THOR_CONTROLS = "thor_controls";// physical L1/R1/L2/R2 shortcuts for bottom panel
     static final String PREF_CLEAN_TOP_HUD = "clean_top_hud";// experimental (OFF by default): hide redundant bottom HUD on top screen
     static final String PREF_COMBAT_ZOOM = "combat_auto_zoom";// experimental (OFF by default): native engine zoom-in on combat start
+    static final String PREF_RIGHT_STICK_AIM = "right_stick_aim";// swap Right Stick -> aim cursor on top screen (toggleable live in-game)
     /** Long-press shortcut "Options" (publishOptionsShortcut): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";

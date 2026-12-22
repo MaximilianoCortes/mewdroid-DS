@@ -495,7 +495,7 @@ canvas.gato.ya { opacity: 1; }
   position: absolute; inset: 0; z-index: 60; display: none; flex-direction: column;
   background: #000000; color: #f2ebdd; padding: 22px 26px; box-sizing: border-box; gap: 16px;
 }
-.panel.ds-trackpad #trackpad, .panel.ds-steam #steamHud { display: flex; }
+.panel.ds-trackpad #trackpad, .panel.ds-config #configHub, .panel.ds-steam #steamHud { display: flex; }
 .ds-hdr { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #262626; padding-bottom: 12px; }
 .ds-hdr b { font-size: 34px; color: #e5ae4a; letter-spacing: 0.02em; }
 .ds-hdr .ds-hint { flex: 1; font-size: 20px; color: #9cc2b8; }
@@ -533,3 +533,28 @@ canvas.gato.ya { opacity: 1; }
 }
 .sh-item b { font-size: 22px; color: #e5ae4a; }
 .sh-item small { font-size: 17px; color: #8da9a2; }
+
+/* ---- In-game DS Config Hub ---- */
+.cfg-body { flex: 1; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; padding: 4px 2px; }
+.cfg-sec {
+  background: #0a0a0a; border: 2px solid #262626; border-radius: 18px;
+  padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
+}
+.cfg-sec h3 { margin: 0; font-size: 26px; color: #e5ae4a; letter-spacing: .01em; }
+.cfg-dpad-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.cfg-dpad-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: 78px; padding: 0 20px; border-radius: 14px; border: 2px solid #354743;
+  background: #101715; color: #f2ebdd; text-align: left;
+}
+.cfg-dpad-btn .dir { font-size: 25px; color: #9ec4ba; }
+.cfg-dpad-btn .val { font-size: 28px; color: #f6c94c; }
+.cfg-dpad-btn:active { transform: scale(.97); }
+.cfg-row { display: flex; gap: 14px; }
+.cfg-btn {
+  flex: 1; height: 74px; padding: 0 16px; border-radius: 14px; border: 2px solid #2e4c46;
+  background: #0f1615; color: #f2ebdd; font-size: 24px; font-weight: 700;
+}
+.cfg-btn:active { transform: scale(.97); }
+.cfg-btn.on { background: #e5ae4a; color: #0b0b0b; border-color: #f6d88e; }
+.cfg-btn.accent { background: #1d2a26; border-color: #699b8d; color: #f6f2e8; }
