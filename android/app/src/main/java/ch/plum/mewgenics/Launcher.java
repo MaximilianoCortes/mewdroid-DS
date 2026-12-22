@@ -125,33 +125,36 @@ public class Launcher extends Activity {
             return;
         }
 
-        display = font("'wght' 800, 'wdth' 78, 'opsz' 72");
-        body = font("'wght' 420, 'wdth' 100, 'opsz' 14");
-        strong = font("'wght' 640, 'wdth' 96, 'opsz' 18");
+        display = assetFont("fonts/Chewy-Regular.ttf", Typeface.BOLD);
+        body = assetFont("fonts/Pangolin-Regular.ttf", Typeface.NORMAL);
+        strong = assetFont("fonts/Pangolin-Regular.ttf", Typeface.BOLD);
+
+        FrameLayout outer = new FrameLayout(this);
+        ImageView bg = new ImageView(this);
+        bg.setImageResource(R.drawable.mew_launcher_bg);
+        bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        outer.addView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setBackground(new Planks(dp(18), dp(1)));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             Rect r = insets(in);
             v.setPadding(r.left, r.top, r.right, r.bottom);
             return in;
         });
-        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
+        root.addView(leftSide(b == null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.45f));
 
         pages = new ScrollView(this);
         pages.setFillViewport(true);
         pages.setVerticalScrollBarEnabled(false);
-        GradientDrawable panel = shape(PANEL, 10);
-        panel.setStroke(dp(3), INK);
-        pages.setBackground(panel);
-        pages.setClipToOutline(true);
-        pages.setElevation(dp(4));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f);
-        lp.setMargins(0, dp(16), dp(20), dp(16));
+        pages.setBackground(new TornPaper());
+        pages.setElevation(dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.55f);
+        lp.setMargins(dp(4), dp(14), dp(18), dp(14));
         root.addView(pages, lp);
-        setContentView(root);
-        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        outer.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(outer);
+        outer.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
         show(b == null ? PAGE_MAIN : b.getInt("page", PAGE_MAIN));
@@ -179,69 +182,70 @@ public class Launcher extends Activity {
 
     private View leftSide(boolean swing) {
         LinearLayout col = column();
-        col.setGravity(Gravity.CENTER_VERTICAL);
-        boolean low = getResources().getConfiguration().screenHeightDp < 420;   // phones lying down: Play must fit
-        col.setPadding(dp(24), dp(low ? 8 : 14), dp(22), dp(low ? 8 : 14));
+        boolean low = getResources().getConfiguration().screenHeightDp < 420;
+        col.setPadding(dp(18), dp(low ? 6 : 12), dp(14), dp(low ? 10 : 18));
 
-        FrameLayout heroBox = new FrameLayout(this);
-        GradientDrawable heroFrame = shape(DOOR, 12);
-        heroFrame.setStroke(dp(3), INK);
-        heroBox.setBackground(heroFrame);
-        heroBox.setPadding(dp(3), dp(3), dp(3), dp(3));
-        heroBox.setClipToOutline(true);
+        // Top-left: hand-lettered "MEWDROID DS!" title with paw print over the 'i' (just like Mewgenics main menu!)
+        ImageView titleLogo = new ImageView(this);
+        titleLogo.setImageResource(R.drawable.mew_title_logo);
+        titleLogo.setScaleType(ImageView.ScaleType.FIT_START);
+        titleLogo.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 66 : 92));
+        col.addView(titleLogo, tlp);
 
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.mew_cats_hero);
-        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        heroBox.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Open middle window so the Mewgenics hillside, crooked house, and your two cats stay clearly visible!
+        View spacer = new View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 132 : 186));
-        col.addView(heroBox, mlp);
-
-        TextView title = text(getString(R.string.app_name) + "!", low ? 34 : 42, display, INK);
-        title.setIncludeFontPadding(false);
-        title.setShadowLayer(0f, dp(2), dp(2), 0xFFF7F1E2);
-        col.addView(title, below(8));
-        col.addView(text(getString(R.string.tagline), 13.5f, body, SMOKE), below(2));
-
-        play = text(getString(R.string.btn_play), 24, display, INK);
-        play.setGravity(Gravity.CENTER);
-        StateListDrawable plate = new StateListDrawable();
-        plate.addState(new int[] { android.R.attr.state_pressed }, new Plate(BRASS_DARK, 0));
-        plate.addState(new int[] { android.R.attr.state_focused }, new Plate(BRASS, MOSS));
-        plate.addState(new int[0], new Plate(BRASS, 0));
-        play.setBackground(plate);
+        // Bottom-left over the dark mossy bush: Mewgenics-style bold white hand-lettered Play button with paw print!
+        play = text(getString(R.string.btn_play), low ? 30 : 38, display, 0xFFF8F6EE);
+        play.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        play.setPadding(dp(14), dp(6), dp(18), dp(6));
+        play.setShadowLayer(dp(3), dp(3), dp(3), INK);
+        android.graphics.drawable.Drawable paw = getDrawable(R.drawable.ic_mew_paw);
+        if (paw != null) {
+            int ps = dp(low ? 28 : 34);
+            paw.setBounds(0, 0, ps, ps);
+            play.setCompoundDrawables(paw, null, null, null);
+            play.setCompoundDrawablePadding(dp(10));
+        }
+        StateListDrawable playBg = new StateListDrawable();
+        GradientDrawable pr = shape(0x55E5B84B, 10), fo = shape(0x38F8F6EE, 10), no = shape(0x28000000, 10);
+        pr.setStroke(dp(2), 0xFFF8F6EE);
+        fo.setStroke(dp(2), 0xFFF8F6EE);
+        no.setStroke(dp(2), 0x66F8F6EE);
+        playBg.addState(new int[] { android.R.attr.state_pressed }, pr);
+        playBg.addState(new int[] { android.R.attr.state_focused }, fo);
+        playBg.addState(new int[0], no);
+        play.setBackground(playBg);
         play.setFocusable(true);
         play.setOnClickListener(v -> { if (Prepare.needed(this)) prepare(true); else startGame(); });
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
-        plp.topMargin = dp(low ? 10 : 16);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(4);
         col.addView(play, plp);
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(INK));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+        bar.setProgressTintList(ColorStateList.valueOf(BRASS));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x88110F0E));
         bar.setVisibility(View.GONE);
-        col.addView(bar, below(10));
+        col.addView(bar, below(8));
 
-        status = text("", 13.5f, body, SMOKE);
+        status = text("", 13.5f, body, 0xFFF5F1E6);
+        status.setShadowLayer(dp(2), dp(1), dp(1), INK);
         status.setVisibility(View.GONE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        col.addView(status, below(10));
+        col.addView(status, below(6));
 
         importBtn = button(R.string.btn_import_data, v -> pickFolder());
         importBtn.setVisibility(View.GONE);
-        col.addView(importBtn, wrap(10));
+        col.addView(importBtn, wrap(8));
 
         steamDlBtn = button(R.string.btn_download_steam, v -> startSteamDepotDownload());
         steamDlBtn.setVisibility(View.GONE);
-        col.addView(steamDlBtn, wrap(8));
+        col.addView(steamDlBtn, wrap(6));
 
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.addView(col);
-        return sv;
+        return col;
     }
 
     // ---------------------------------------------------------------- right: the pages
@@ -265,7 +269,16 @@ public class Launcher extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout p = column();
         p.setGravity(Gravity.CENTER_VERTICAL);
-        p.setPadding(dp(10), dp(8), dp(10), dp(8));
+        p.setPadding(dp(12), dp(10), dp(14), dp(14));
+
+        TextView hdr = text(getString(R.string.shortcut_options), 28, display, INK);
+        hdr.setPadding(dp(14), dp(2), dp(14), dp(4));
+        p.addView(hdr);
+        View thickLine = new View(this);
+        thickLine.setBackgroundColor(INK);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2));
+        tlp.setMargins(dp(14), 0, dp(14), dp(4));
+        p.addView(thickLine, tlp);
 
         p.addView(stackedRow(getString(R.string.row_branch),
                 getString(GameProfile.isBetaBranch(this) ? R.string.row_branch_beta_help : R.string.row_branch_default_help),
@@ -613,10 +626,13 @@ public class Launcher extends Activity {
         return t;
     }
 
-    private Typeface font(String axes) {
-        Typeface t = new Typeface.Builder(getAssets(), "fonts/BricolageGrotesque.ttf")
-                .setFontVariationSettings(axes).setFallback("sans-serif").build();
-        return t != null ? t : Typeface.DEFAULT;
+    private Typeface assetFont(String path, int style) {
+        try {
+            Typeface t = Typeface.createFromAsset(getAssets(), path);
+            return style == Typeface.NORMAL ? t : Typeface.create(t, style);
+        } catch (Throwable ignored) {
+            return Typeface.create(Typeface.DEFAULT, style);
+        }
     }
 
     private GradientDrawable shape(int color, int radius) {
@@ -647,31 +663,44 @@ public class Launcher extends Activity {
         return lp;
     }
 
-    /** Vintage aged parchment canvas with subtle hand-inked Mewgenics notebook border and sepia vignette. */
-    private static final class Planks extends Drawable {
+    /** Torn off-white Mewgenics notebook sheet with hand-inked jet-black border and subtle corner doodle. */
+    private final class TornPaper extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int edge, thin;
-        Planks(int edge, int thin) { this.edge = edge; this.thin = Math.max(1, thin); }
         @Override public void draw(Canvas c) {
             Rect b = getBounds();
-            c.drawColor(DOOR);
-            // Subtle worn notebook vertical stitch/grain accents
+            float pad = dp(4), sw = dp(3), r = dp(6);
+            // Offset ink drop shadow on right & bottom
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0x14000000);
-            int m = Math.max(4, edge / 3);
-            c.drawRect(b.left, b.top, b.right, b.top + m, p);
-            c.drawRect(b.left, b.bottom - m, b.right, b.bottom, p);
-            c.drawRect(b.left, b.top, b.left + m, b.bottom, p);
-            c.drawRect(b.right - m, b.top, b.right, b.bottom, p);
-            // Warm horizontal paper fold line
-            p.setColor(0x0E3A2F26);
-            for (int y = b.top + edge * 2; y < b.bottom; y += edge * 2) {
-                c.drawRect(b.left, y, b.right, y + thin, p);
-            }
+            p.setColor(0x55000000);
+            c.drawRoundRect(b.left + pad, b.top + pad, b.right, b.bottom, r, r, p);
+
+            float right = b.right - pad, bottom = b.bottom - pad;
+            // Warm Mewgenics off-white torn-notebook fill
+            p.setColor(0xF5EFECE4);
+            c.drawRoundRect(b.left + sw / 2, b.top + sw / 2, right - sw / 2, bottom - sw / 2, r, r, p);
+
+            // Subtle torn paper top-edge strips (signature Mewgenics Settings card feel!)
+            p.setColor(0xFFFFFFFF);
+            c.drawRect(b.left + dp(8), b.top + dp(5), right - dp(10), b.top + dp(10), p);
+
+            // Subtle pale Mewgenics corner paw doodle at bottom-right
+            p.setColor(0x16110F0E);
+            float cx = right - dp(26), cy = bottom - dp(22);
+            c.drawCircle(cx, cy, dp(7), p);
+            c.drawCircle(cx - dp(8), cy - dp(7), dp(3), p);
+            c.drawCircle(cx - dp(2), cy - dp(10), dp(3), p);
+            c.drawCircle(cx + dp(5), cy - dp(10), dp(3), p);
+            c.drawCircle(cx + dp(10), cy - dp(6), dp(3), p);
+
+            // Thick hand-inked jet-black frame
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(sw);
+            p.setColor(INK);
+            c.drawRoundRect(b.left + sw / 2, b.top + sw / 2, right - sw / 2, bottom - sw / 2, r, r, p);
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(ColorFilter f) { }
-        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** Chunky Flash/Mewgenics hand-inked Play button with solid black outline and comic drop shadow. */
@@ -781,7 +810,7 @@ public class Launcher extends Activity {
     /** A line under Play: only problems and the result of what was just done. */
     private void say(String msg, boolean alert) {
         status.setText(msg);
-        status.setTextColor(alert ? ALERT : SMOKE);
+        status.setTextColor(alert ? 0xFFFFA596 : 0xFFF5F1E6);
         status.setVisibility(msg == null || msg.isEmpty() ? View.GONE : View.VISIBLE);
     }
 

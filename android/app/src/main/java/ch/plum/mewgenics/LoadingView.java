@@ -4,7 +4,6 @@ import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
-import android.graphics.Typeface;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -74,17 +73,13 @@ final class LoadingView extends LinearLayout {
         heroBox.addView(mark, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         addView(heroBox, new LayoutParams(dp(288), dp(192)));
 
-        TextView name = new TextView(a);
-        name.setText(R.string.app_name);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
-        name.setTextColor(Launcher.PAPER);
-        name.setIncludeFontPadding(false);
-        Typeface t = new Typeface.Builder(a.getAssets(), "fonts/BricolageGrotesque.ttf")
-                .setFontVariationSettings("'wght' 800, 'wdth' 78, 'opsz' 72").setFallback("sans-serif").build();
-        if (t != null) name.setTypeface(t);
-        LayoutParams np = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        np.topMargin = dp(12);
-        addView(name, np);
+        ImageView titleLogo = new ImageView(a);
+        titleLogo.setImageResource(R.drawable.mew_title_logo);
+        titleLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        titleLogo.setAdjustViewBounds(true);
+        LayoutParams np = new LayoutParams(dp(290), dp(74));
+        np.topMargin = dp(10);
+        addView(titleLogo, np);
 
         bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
