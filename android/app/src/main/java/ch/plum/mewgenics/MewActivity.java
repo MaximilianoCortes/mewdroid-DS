@@ -213,6 +213,7 @@ public class MewActivity extends SDLActivity {
      */
     private void keepBarsHidden() {
         if (android.os.Build.VERSION.SDK_INT < 30) return;
+        getWindow().setDecorFitsSystemWindows(false);
         int bars = android.view.WindowInsets.Type.systemBars();
         android.view.View decor = getWindow().getDecorView();
         Runnable hide = () -> {
@@ -221,6 +222,7 @@ public class MewActivity extends SDLActivity {
             c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             c.hide(bars);
         };
+        decor.post(hide);
         decor.setOnApplyWindowInsetsListener((v, in) -> {
             if (in.isVisible(android.view.WindowInsets.Type.statusBars()) || in.isVisible(android.view.WindowInsets.Type.navigationBars())) v.post(hide);
             return v.onApplyWindowInsets(in);

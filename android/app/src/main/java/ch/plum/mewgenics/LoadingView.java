@@ -56,20 +56,24 @@ final class LoadingView extends FrameLayout {
         addView(new MewLoadingSceneView(a),
                 new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 2. Top-left hand-lettered MEWDROID DS! paw-print logo (right over the dark tree canopy)
+        // 2. Top-left hand-lettered MEWDROID DS! paw-print logo (fades in smoothly as hillside blooms!)
         ImageView titleLogo = new ImageView(a);
         titleLogo.setImageResource(R.drawable.mew_title_logo);
         titleLogo.setScaleType(ImageView.ScaleType.FIT_START);
         titleLogo.setAdjustViewBounds(true);
+        titleLogo.setAlpha(0f);
+        titleLogo.animate().alpha(1f).setStartDelay(220).setDuration(420).start();
         LayoutParams tlp = new LayoutParams(dp(340), dp(92), Gravity.TOP | Gravity.START);
         tlp.leftMargin = dp(20);
         tlp.topMargin = dp(14);
         addView(titleLogo, tlp);
 
-        // 3. Bottom-center hand-inked Mewgenics progress bar + label
+        // 3. Bottom-center hand-inked Mewgenics progress bar + label (fades in gently after DS pop-out!)
         LinearLayout bottom = new LinearLayout(a);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setAlpha(0f);
+        bottom.animate().alpha(1f).setStartDelay(320).setDuration(420).start();
 
         TextView lbl = new TextView(a);
         lbl.setText(R.string.status_loading);
