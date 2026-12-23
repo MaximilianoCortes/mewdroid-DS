@@ -18,6 +18,8 @@
         android:largeHeap="true"
         android:allowNativeHeapPointerTagging="false"
         android:hardwareAccelerated="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <!-- deja medir con simpleperf por adb; no cambia nada más -->
         <profileable android:shell="true" />

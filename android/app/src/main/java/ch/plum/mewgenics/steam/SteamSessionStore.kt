@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets
  * Multi-process-safe Steam session store backed by atomic JSON file write-rename under
  * `<filesDir>/steam/session.json` so both `Launcher` (main process) and `MewActivity`
  * (`android:process=":game"`) always observe consistent Steam identity and tokens.
+ * The refresh token and guard data are encrypted with a key from the Android Keystore ([SteamSecretBox]).
  */
 data class SteamSession(
     val steamId64: Long = 0L,
@@ -58,8 +59,8 @@ object SteamSessionStore {
                 steamId64 = j.optLong("steamId64", 0L),
                 accountName = j.optString("accountName", ""),
                 personaName = j.optString("personaName", ""),
-                refreshToken = j.optString("refreshToken", ""),
-                guardData = j.optString("guardData", ""),
+                refreshToken = openSecret(j.optString("refreshToken", "")),
+                guardData = openSecret(j.optString("guardData", "")),
                 autoCloudEnabled = j.optBoolean("autoCloudEnabled", true),
                 cloudConflictPolicy = j.optString("cloudConflictPolicy", SteamSession.POLICY_NEWEST),
                 lastCloudSyncMs = j.optLong("lastCloudSyncMs", 0L),
@@ -71,24 +72,27 @@ object SteamSessionStore {
         }
     }
 
+    /** A value from before encryption is read as it is; the next [save] encrypts it. */
+    private fun openSecret(v: String): String = if (SteamSecretBox.isSealed(v)) SteamSecretBox.open(v) else v
+
     @JvmStatic
     @Synchronized
     fun save(ctx: Context, session: SteamSession) {
         val dir = steamDir(ctx)
         val tmp = File(dir, "session.json.tmp")
         val dst = sessionFile(ctx)
-        val j = JSONObject().apply {
-            put("steamId64", session.steamId64)
-            put("accountName", session.accountName)
-            put("personaName", session.personaName)
-            put("refreshToken", session.refreshToken)
-            put("guardData", session.guardData)
-            put("autoCloudEnabled", session.autoCloudEnabled)
-            put("cloudConflictPolicy", session.cloudConflictPolicy)
-            put("lastCloudSyncMs", session.lastCloudSyncMs)
-            put("lastCloudSummary", session.lastCloudSummary)
-        }
         try {
+            val j = JSONObject().apply {
+                put("steamId64", session.steamId64)
+                put("accountName", session.accountName)
+                put("personaName", session.personaName)
+                put("refreshToken", SteamSecretBox.seal(dir, session.refreshToken))
+                put("guardData", SteamSecretBox.seal(dir, session.guardData))
+                put("autoCloudEnabled", session.autoCloudEnabled)
+                put("cloudConflictPolicy", session.cloudConflictPolicy)
+                put("lastCloudSyncMs", session.lastCloudSyncMs)
+                put("lastCloudSummary", session.lastCloudSummary)
+            }
             tmp.writeText(j.toString(2), StandardCharsets.UTF_8)
             if (!tmp.renameTo(dst)) {
                 dst.delete()

@@ -86,8 +86,7 @@ static int        g_nguest_cbs;
 /* ------------------------------------------------------------------ Built-in Linux Host Mock */
 static int mock_init(void)
 {
-    w64_log("[steam-mock] initialized (SteamID %llu, persona %s)",
-            (unsigned long long)g_steam_id, g_persona);
+    w64_log("[steam-mock] initialized");
     return 0;
 }
 static void mock_shutdown(void) { }
@@ -159,8 +158,7 @@ void steam_cache_set_identity(uint64_t steam_id, const char *persona, const char
     if (lang && *lang) snprintf(g_lang, sizeof g_lang, "%s", lang);
     g_logged_on = logged_on ? 1 : 0;
     pthread_mutex_unlock(&g_cache_mu);
-    w64_log("[steam] identity updated: id=%llu persona=%s lang=%s logged_on=%d",
-            (unsigned long long)g_steam_id, g_persona, g_lang, g_logged_on);
+    w64_log("[steam] identity updated: lang=%s logged_on=%d", g_lang, g_logged_on);    /* no id or name: logs get shared */
 }
 
 static ach_ent_t *find_or_add_ach_locked(const char *name, int create)
@@ -270,8 +268,8 @@ static void SteamInternal_SteamAPI_Init_(CPU *c)
     }
     const steam_backend_t *be = active_backend();
     int rc = (be && be->init) ? be->init() : 0;
-    w64_log("[steam] SteamInternal_SteamAPI_Init(%s) -> ok (backend=%s rc=%d id=%llu)",
-            vers, be ? be->name : "none", rc, (unsigned long long)g_steam_id);
+    w64_log("[steam] SteamInternal_SteamAPI_Init(%s) -> ok (backend=%s rc=%d)",
+            vers, be ? be->name : "none", rc);
     if (be && be->request_stats_async) be->request_stats_async();
     RET(0); /* k_ESteamAPIInitResult_OK */
 }
