@@ -18,6 +18,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Shared SAF log exporter for GitHub issue reports (zero storage permissions, no ADB).
@@ -29,7 +30,13 @@ final class LogExporter {
     private static final int EXPORT_AUX_MAX_BYTES = 256 * 1024;
     private static final int COPY_TAIL_MAX_BYTES = 256 * 1024;
 
+    /** Any SteamID64 of a person: save paths carry it too. */
+    private static final Pattern STEAM_ID = Pattern.compile("(?<!\\d)7656119\\d{10}(?!\\d)");
+
     private LogExporter() { }
+
+    /** These reports are meant to be posted in public. */
+    static String redact(String s) { return STEAM_ID.matcher(s).replaceAll("<steamid>"); }
 
     static Intent createExportIntent(String filePrefix) {
         String ts = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
@@ -48,7 +55,7 @@ final class LogExporter {
         int start = Math.max(0, lines.length - maxLines);
         StringBuilder sb = new StringBuilder();
         for (int i = start; i < lines.length; i++) sb.append(lines[i]).append('\n');
-        return sb.toString();
+        return redact(sb.toString());
     }
 
     static String buildFullExport(String header, File userDir, String primaryLogName) {
@@ -84,7 +91,7 @@ final class LogExporter {
             sb.append("\n=== Recent Logcat (last 200 lines) ===\n");
             sb.append(lc);
         }
-        return sb.toString();
+        return redact(sb.toString());
     }
 
     static long writeToUri(ContentResolver cr, Uri dst, String content) throws IOException {

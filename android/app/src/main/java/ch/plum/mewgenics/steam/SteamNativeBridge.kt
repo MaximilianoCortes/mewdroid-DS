@@ -50,7 +50,7 @@ object SteamNativeBridge {
             val session = SteamSessionStore.load(app)
             if (session.isValid) {
                 nativeSetIdentity(session.steamId64, session.personaName.ifBlank { session.accountName }, "english", false)
-                Log.i(TAG, "Primed C runtime with SteamID=${session.steamId64} (${session.personaName})")
+                Log.i(TAG, "Primed C runtime with the saved Steam identity")
             } else {
                 nativeSetIdentity(SteamSessionStore.FALLBACK_STEAM_ID, "Player", "english", false)
             }

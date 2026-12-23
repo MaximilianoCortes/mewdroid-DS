@@ -144,7 +144,7 @@ object SteamClientService {
                 loggedOn = true
                 cb.clientSteamID?.let { currentSteamId = it.convertToUInt64() }
                 cellId.set(cb.cellID)
-                Log.i(TAG, "Logged on to Steam as $currentSteamId (cell=${cb.cellID})")
+                Log.i(TAG, "Logged on to Steam (cell=${cb.cellID})")
             } else {
                 loggedOn = false
                 Log.w(TAG, "Steam LogOn failed: ${cb.result} (${cb.extendedResult})")
