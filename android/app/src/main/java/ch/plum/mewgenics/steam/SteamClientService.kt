@@ -215,7 +215,7 @@ object SteamClientService {
             logonWaiter?.complete(LoggedOnCallback(EResult.NoConnection))
             storeStatsWaiter?.complete(StoreUserStatsReply(EResult.NoConnection, 0, false, 0))
             if (wasLogged) {
-                SteamNativeBridge.pushIdentityFromState(currentSteamId, currentPersona, loggedOn = false)
+                SteamNativeBridge.pushIdentityFromState(currentSteamId, currentPersona, loggedOn = true)
             }
         }
         subs += mgr.subscribe(LoggedOnCallback::class.java) { cb ->

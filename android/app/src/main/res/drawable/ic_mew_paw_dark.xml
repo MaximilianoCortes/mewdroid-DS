@@ -4,12 +4,12 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- In-game Mewgenics solid black paw print pointing right (rotate 180 for left) -->
+    <!-- Mathematically centered (12, 12) right-pointing Mewgenics paw print (stays exact when rotated 180 deg) -->
     <path
         android:fillColor="#171514"
-        android:pathData="M9.5,12 C9.5,9.2 7.5,7.4 5.2,7.8 C3.4,8.1 2.4,9.9 2.6,12 C2.4,14.1 3.4,15.9 5.2,16.2 C7.5,16.6 9.5,14.8 9.5,12 Z" />
-    <path android:fillColor="#171514" android:pathData="M11.6,6.8 A2.1,2.2 0 1,0 11.7,6.8 Z" />
-    <path android:fillColor="#171514" android:pathData="M15.4,9.5 A2.1,2.2 0 1,0 15.5,9.5 Z" />
-    <path android:fillColor="#171514" android:pathData="M15.4,14.5 A2.1,2.2 0 1,0 15.5,14.5 Z" />
-    <path android:fillColor="#171514" android:pathData="M11.6,17.2 A2.1,2.2 0 1,0 11.7,17.2 Z" />
+        android:pathData="M11.5,12 C11.5,8.9 9.1,7.3 6.5,7.6 C4.4,7.9 3.3,9.7 3.5,12 C3.3,14.3 4.4,16.1 6.5,16.4 C9.1,16.7 11.5,15.1 11.5,12 Z" />
+    <path android:fillColor="#171514" android:pathData="M12.1,5.8 a2.1,1.8 0 1,0 4.2,0 a2.1,1.8 0 1,0 -4.2,0 Z" />
+    <path android:fillColor="#171514" android:pathData="M16.3,9.2 a2.1,1.9 0 1,0 4.2,0 a2.1,1.9 0 1,0 -4.2,0 Z" />
+    <path android:fillColor="#171514" android:pathData="M16.3,14.8 a2.1,1.9 0 1,0 4.2,0 a2.1,1.9 0 1,0 -4.2,0 Z" />
+    <path android:fillColor="#171514" android:pathData="M12.1,18.2 a2.1,1.8 0 1,0 4.2,0 a2.1,1.8 0 1,0 -4.2,0 Z" />
 </vector>

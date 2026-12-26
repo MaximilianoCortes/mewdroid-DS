@@ -52,10 +52,10 @@ object SteamNativeBridge {
             nativeAttached = true
             val session = SteamSessionStore.load(app)
             if (session.isValid) {
-                nativeSetIdentity(session.steamId64, session.personaName.ifBlank { session.accountName }, "english", false)
+                nativeSetIdentity(session.steamId64, session.personaName.ifBlank { session.accountName }, "english", true)
                 Log.i(TAG, "Primed C runtime with SteamID=${session.steamId64} (${session.personaName})")
             } else {
-                nativeSetIdentity(SteamSessionStore.FALLBACK_STEAM_ID, "Player", "english", false)
+                nativeSetIdentity(SteamSessionStore.FALLBACK_STEAM_ID, "Player", "english", true)
             }
             // Prime cached achievements/stats asynchronously (fast local SQLite read)
             scope.launch {

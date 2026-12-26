@@ -6,8 +6,21 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.6 — 2026-12-26
+Critical **Save Loading Fix (Steam `BLoggedOn` + early `W64_STEAM_ID`) + Symmetric Cat-Paw Alignment + Zero-Scroll Missing-Files Launcher UX**:
+
+### Fixes
+- **Fixed Game Showing "No Data" Despite Downloaded Cloud Saves (`runtime/src/steam.c`, `SteamNativeBridge.kt`, `SteamClientService.kt`, `MewActivity.java`):**
+  - `SteamNativeBridge.attachToNative()` previously initialized native `g_logged_on` to `false` until the async Steam CM3 login finished, causing `ISteamUser::BLoggedOn()` to return `0` during game boot (and offline) so Mewgenics ignored the Steam user's save directory (`<SteamID64>/saves/steamcampaign01.sav`).
+  - Now `ISteamUser::BLoggedOn()` and `ISteamFriends::GetPersonaState()` always report logged-on (matching PC Steam Offline Mode), and `MewActivity.branchEnv()` exports `W64_STEAM_ID` / `W64_STEAM_PERSONA` before `SDLActivity.onCreate()` so the C runtime is guaranteed to have the active SteamID64 from instruction 0.
+- **Fixed Off-Center / Crooked Cat Paws in Start Menu (`ic_mew_paw_dark.xml`, `ic_mew_paw.xml`, `Launcher.java`):**
+  - Replaced the off-center SVG arc paths in `ic_mew_paw_dark.xml` (previously bounded at `x=2.6..17.5, y=6.8..21.6`, which shifted up/down and left/right when rotated 180°) with mathematically centered `(12, 12)` symmetric paw geometry (and centered `ic_mew_paw.xml` at `(16, 16)`).
+  - Unified stepper value width (`86 dp`) across Branch, Language, and FPS so all left paws, right paws, and checkboxes align in exact vertical columns.
+- **Improved First-Launch / Missing-Files UX (`Launcher.java`):**
+  - When game files are not yet installed, the left panel now hides the disabled **Play** button and compacts the logo/emblem so the missing-files notice, **Download / Update from Steam**, and **Import game data** buttons are **100% visible above the fold with zero scrolling**.
+
 ## MewDroid DS 1.0.5 — 2026-12-26
-Post-audit **regression fix + extra zero-compromise GPU/audio/render-thread optimizations + automated daily upstream watcher**:
+Post-audit **regression fix + extra zero-compromise GPU/audio/render-thread optimizations**:
 
 ### Regression Fix
 - **Fixed `glDeleteProgram` / `glLinkProgram` export collision (`runtime/src/gl_state.c`, `runtime/src/gl_es.c`):** Removed duplicate `glDeleteProgram` and `glLinkProgram` registrations from `gl_state.c` (which raced with `gl_es.c` at equal constructor priority `101` and could silently shadow the persistent GPU shader binary cache or skip `S_PROG` invalidation) and now call `w64_glstate_forget()` directly inside `es_glDeleteProgram` and `es_glLinkProgram`.
@@ -18,7 +31,6 @@ Post-audit **regression fix + extra zero-compromise GPU/audio/render-thread opti
   - `mew_snd_gain`: instant skip when `g == 1.0f` (unity gain = bit-exact no-op, zero buffer read/write).
   - `mew_snd_mix`: instant skip on muted zero-gain buses (`ll==lr==rl==rr==0`) and a half-ALU, zero-shuffle vector fast path for standard un-cross-panned stereo (`lr == 0 && rl == 0`).
 - **3× Fewer Render-Thread Thermal Binder IPCs (`runtime/src/gl_bridge.c`):** Raised `AThermal_getThermalHeadroom` polling interval in `hint_frame()` from `10 s` to `30 s`, cutting periodic synchronous Binder stalls on the game thread by 67% with identical ADPF thermal protection.
-- **Automated Daily Upstream Watch (`.github/workflows/upstream-watch.yml`):** Daily 02:00 AM Chile (`05:00 UTC`) check against `espi0207/mewdroid-duo` tracked via `.github/upstream-sync-base`, opening/updating an `upstream-sync` issue whenever new upstream commits land.
 
 ## MewDroid DS 1.0.4 — 2026-12-26
 Deep system-wide audit — **Butch Jobs `1.2.21765` full panel/HUD parity, JIT crash guard, GLES bind-state deduplication, lock-free performance clock, and zero-waste background wakeups** *(first seamless in-place Obtainium update over `v1.0.3`)*:

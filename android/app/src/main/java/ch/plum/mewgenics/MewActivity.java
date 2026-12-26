@@ -251,6 +251,13 @@ public class MewActivity extends SDLActivity {
             android.system.Os.setenv("W64_IS_BETA", GameProfile.isBetaBranch(this) ? "1" : "0", true);
             String sha = GameProfile.exeSha256(this);
             if (!sha.isEmpty()) android.system.Os.setenv("W64_EXE_SHA256", sha, true);
+            ch.plum.mewgenics.steam.SteamSession ss = ch.plum.mewgenics.steam.SteamSessionStore.load(this);
+            String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+            android.system.Os.setenv("W64_STEAM_ID", sid, true);
+            String persona = ss.isValid()
+                    ? (!ss.getPersonaName().isEmpty() ? ss.getPersonaName() : ss.getAccountName())
+                    : "Player";
+            if (!persona.isEmpty()) android.system.Os.setenv("W64_STEAM_PERSONA", persona, true);
         } catch (Exception e) {
             Log.w("mew", "setenv branchEnv", e);
         }

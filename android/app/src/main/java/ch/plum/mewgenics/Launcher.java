@@ -85,7 +85,7 @@ public class Launcher extends Activity {
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
 
     private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus, verView;
-    private View sheetWrap, titleLogoView;
+    private View sheetWrap, titleLogoView, emblemView;
     private ProgressBar bar;
     private ScrollView pages;
     private int page = PAGE_MAIN;
@@ -277,6 +277,7 @@ public class Launcher extends Activity {
         emblem.setImageResource(R.drawable.mew_ds_emblem);
         emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);
         emblem.setAdjustViewBounds(true);
+        emblemView = emblem;
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(low ? 150 : 210));
         elp.topMargin = dp(low ? 4 : 8);
         elp.bottomMargin = dp(low ? 6 : 12);
@@ -306,18 +307,11 @@ public class Launcher extends Activity {
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         col.addView(play, plp);
 
-        // Version stamp at bottom-left just like Mewgenics "1.1.21239"
-        verView = text("v" + BuildConfig.VERSION_NAME, 12.5f, body, 0x90ECE9DF);
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.topMargin = dp(8);
-        col.addView(verView, vlp);
-
-        // Fixed-height reserved status slot BELOW version stamp (INVISIBLE when empty, NEVER GONE!)
-        // so "Comprobando Steam Cloud..." NEVER shifts MEWDROID DS!, the DS emblem, or JUGAR upward!
-        status = text("", 12.5f, body, 0xFFEBE8DE);
+        // Status message slot (missing-files notice or Cloud status) — visible above action buttons!
+        status = text("", 12f, body, 0xFFEBE8DE);
         status.setShadowLayer(dp(2), dp(1), dp(1), 0xFF0A0908);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
-        status.setMinHeight(dp(22));
+        status.setMinHeight(dp(20));
         status.setMaxLines(2);
         status.setVisibility(View.INVISIBLE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -330,13 +324,25 @@ public class Launcher extends Activity {
         bar.setVisibility(View.GONE);
         col.addView(bar, below(4));
 
-        importBtn = button(R.string.btn_import_data, v -> pickFolder());
-        importBtn.setVisibility(View.GONE);
-        col.addView(importBtn, wrap(6));
-
         steamDlBtn = button(R.string.btn_download_steam, v -> startSteamDepotDownload());
+        steamDlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        steamDlBtn.setMinHeight(dp(38));
+        steamDlBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
         steamDlBtn.setVisibility(View.GONE);
-        col.addView(steamDlBtn, wrap(6));
+        col.addView(steamDlBtn, below(6));
+
+        importBtn = button(R.string.btn_import_data, v -> pickFolder());
+        importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        importBtn.setMinHeight(dp(38));
+        importBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        importBtn.setVisibility(View.GONE);
+        col.addView(importBtn, below(6));
+
+        // Version stamp at bottom-left just like Mewgenics "1.1.21239"
+        verView = text("v" + BuildConfig.VERSION_NAME, 12f, body, 0x90ECE9DF);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = dp(6);
+        col.addView(verView, vlp);
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -413,7 +419,7 @@ public class Launcher extends Activity {
         final int[] caps = { 30, 60, 120 };
         final TextView fpsVal = text(frameCap(), 17, strong, INK);
         fpsVal.setGravity(Gravity.CENTER);
-        fpsVal.setMinWidth(dp(58));
+        fpsVal.setMinWidth(dp(86));
         Runnable stepPrevFps = () -> {
             String cur = frameCap();
             int idx = cur.equals("120") ? 1 : (cur.equals("60") ? 0 : 2);
@@ -461,7 +467,7 @@ public class Launcher extends Activity {
     private View pawStepper(String value, Runnable onPrev, Runnable onNext) {
         TextView tv = text(value, 17, strong, INK);
         tv.setGravity(Gravity.CENTER);
-        tv.setMinWidth(dp(74));
+        tv.setMinWidth(dp(86));
         return pawStepperView(tv, onPrev, onNext);
     }
 
@@ -1227,12 +1233,30 @@ public class Launcher extends Activity {
 
     private void refresh() {
         boolean ok = GameImporter.installed(gameDir(this));
+        boolean low = getResources().getConfiguration().screenHeightDp < 420;
+        boolean compact = !ok || depotDownloading;
+        if (titleLogoView != null && titleLogoView.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams tlp = (LinearLayout.LayoutParams) titleLogoView.getLayoutParams();
+            int wantH = compact ? dp(low ? 40 : 50) : dp(low ? 56 : 78);
+            if (tlp.height != wantH) { tlp.height = wantH; titleLogoView.setLayoutParams(tlp); }
+        }
+        if (emblemView != null && emblemView.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams elp = (LinearLayout.LayoutParams) emblemView.getLayoutParams();
+            int wantH = compact ? dp(low ? 86 : 112) : dp(low ? 150 : 210);
+            int wantTop = compact ? dp(2) : dp(low ? 4 : 8);
+            int wantBot = compact ? dp(4) : dp(low ? 6 : 12);
+            if (elp.height != wantH || elp.topMargin != wantTop || elp.bottomMargin != wantBot) {
+                elp.height = wantH; elp.topMargin = wantTop; elp.bottomMargin = wantBot;
+                emblemView.setLayoutParams(elp);
+            }
+        }
+        play.setVisibility(compact ? View.GONE : View.VISIBLE);
         play.setEnabled(ok && !depotDownloading);
         play.setAlpha(ok && !depotDownloading ? 1f : 0.4f);
-        importBtn.setVisibility(ok || depotDownloading ? View.GONE : View.VISIBLE);
         if (steamDlBtn != null) steamDlBtn.setVisibility(ok || depotDownloading ? View.GONE : View.VISIBLE);
-        if (!ok) say(getString(R.string.status_no_data), true);
-        else {
+        importBtn.setVisibility(ok || depotDownloading ? View.GONE : View.VISIBLE);
+        if (!ok && !depotDownloading) say(getString(R.string.status_no_data), true);
+        else if (ok && !depotDownloading) {
             String note = null;
             if (gameLaunched) {
                 gameLaunched = false;
@@ -1427,6 +1451,7 @@ public class Launcher extends Activity {
                 prog -> {
                     if (!depotDownloading) {
                         depotDownloading = true;
+                        play.setVisibility(View.GONE);
                         play.setEnabled(false);
                         play.setAlpha(0.4f);
                         if (importBtn != null) importBtn.setVisibility(View.GONE);

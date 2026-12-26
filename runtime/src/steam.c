@@ -252,8 +252,32 @@ void steam_notify_save_closed(const char *host_path)
 /* ------------------------------------------------------------------ C API exports */
 static void SteamAPI_RestartAppIfNecessary_(CPU *c) { RET(0); }
 
+static void steam_apply_env_identity(void)
+{
+    static int checked;
+    if (checked) return;
+    checked = 1;
+    const char *id_s = getenv("W64_STEAM_ID");
+    const char *ps = getenv("W64_STEAM_PERSONA");
+    if (id_s && *id_s) {
+        uint64_t id = strtoull(id_s, NULL, 10);
+        if (id) {
+            pthread_mutex_lock(&g_cache_mu);
+            if (g_steam_id == MEW_DEFAULT_FAKE_STEAMID) {
+                g_steam_id = id;
+                if (ps && *ps) snprintf(g_persona, sizeof g_persona, "%s", ps);
+                g_logged_on = 1;
+            }
+            pthread_mutex_unlock(&g_cache_mu);
+            w64_log("[steam] env identity fallback: id=%llu persona=%s",
+                    (unsigned long long)g_steam_id, g_persona);
+        }
+    }
+}
+
 static void SteamInternal_SteamAPI_Init_(CPU *c)
 {
+    steam_apply_env_identity();
     char vers[1024] = "";
     if (A(0)) {
         size_t o = 0;
@@ -527,9 +551,9 @@ static void method(CPU *c)
     char ifn[64];
     snprintf(ifn, sizeof ifn, "%.*s", (int)pl, n);
 
+    steam_apply_env_identity();
     pthread_mutex_lock(&g_cache_mu);
     uint64_t steamid = g_steam_id;
-    int logged_on = g_logged_on;
     pthread_mutex_unlock(&g_cache_mu);
 
     uint64_t r = 0;
@@ -539,14 +563,13 @@ static void method(CPU *c)
     if (!strncmp(ifn, "STEAMUSERSTATS_INTERFACE_VERSION", 32) || !strncmp(ifn, "SteamUserStats", 14)) {
         r = handle_user_stats(c, ifn, k, &handled);
     } else if (!strncmp(ifn, "SteamUser", 9)) {
-        if (k == 0) r = 1;                                    /* GetHSteamUser */
-        else if (k == 1) r = (uint64_t)logged_on;             /* BLoggedOn */
+        if (k == 0 || k == 1) r = 1;                          /* GetHSteamUser, BLoggedOn (always 1 like Steam Offline Mode) */
         else if (k == 2) sret = 1;                            /* GetSteamID */
         else if (k == 18) r = 0;                              /* UserHasLicenseForApp: HasLicense */
         else if (k == 24 || k == 23) r = 1;
     } else if (!strncmp(ifn, "SteamFriends", 12)) {
         if (k == 0) r = (uintptr_t)g_persona;                 /* GetPersonaName */
-        else if (k == 1) r = (uint64_t)logged_on;             /* GetPersonaState: online/offline */
+        else if (k == 1) r = 1;                               /* GetPersonaState: online */
         else if (k == 2) r = 0;                               /* GetFriendCount: 0 */
         else if (k == 3) { wr64(c->rdx, 0); r = c->rdx; }     /* GetFriendByIndex: k_steamIDNil via sret */
         else if (k == 6 || k == 8) r = (uintptr_t)"";         /* GetFriendPersonaName / History */
