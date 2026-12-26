@@ -67,6 +67,9 @@ final class MewPanel extends Presentation {
     private long saveSeen = -1, saveCheckedAt;
     private String saveName;             // la partida que el juego tiene abierta
     private volatile boolean saveBusy;
+    private File indexFile;
+    private String currentLang = "";
+    private long langFileMtime = -1, langCheckedAt;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -172,15 +175,16 @@ final class MewPanel extends Presentation {
         }
     }
 
-    /** Idioma del panel, el del juego (current_language en settings.txt). */
+    private static File settingsFile(android.app.Activity ctx) {
+        String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(ctx);
+        File f = GameSettings.file(Launcher.userDir(ctx), sid);
+        return f.isFile() ? f : null;
+    }
+
+    /** Idioma del panel, el del juego (current_language en settings.txt de la cuenta activa). */
     private static String language(android.app.Activity ctx) {
-        File[] ids = new File(Launcher.userDir(ctx), "pref/Glaiel Games/Mewgenics").listFiles();
-        File last = null;
-        if (ids != null) for (File id : ids) {
-            File f = new File(id, "settings.txt");
-            if (f.isFile() && (last == null || f.lastModified() > last.lastModified())) last = f;
-        }
-        if (last != null) try (java.util.Scanner s = new java.util.Scanner(last, "UTF-8")) {
+        File f = settingsFile(ctx);
+        if (f != null) try (java.util.Scanner s = new java.util.Scanner(f, "UTF-8")) {
             while (s.hasNextLine()) {
                 String l = s.nextLine().trim();
                 if (l.startsWith("current_language ")) return panelLanguage(l.substring(17).trim());
@@ -205,7 +209,7 @@ final class MewPanel extends Presentation {
         dimSecs = act.panelDimSecsState();
         File dir = dir(act);
         try { Prepare.page(act, dir); } catch (java.io.IOException e) { Log.w("Mewgenics", "panel: " + e); }
-        File index = new File(dir, "index.html");
+        indexFile = new File(dir, "index.html");
         web = new WebView(getContext());
         web.setBackgroundColor(Color.BLACK);
         web.setVerticalScrollBarEnabled(false);
@@ -229,7 +233,28 @@ final class MewPanel extends Presentation {
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
-        web.loadUrl(index.toURI() + "#" + language(act));
+        File sf = settingsFile(act);
+        langFileMtime = sf != null ? sf.lastModified() : -1L;
+        currentLang = language(act);
+        web.loadUrl(indexFile.toURI() + "?lang=" + currentLang + "#" + currentLang);
+    }
+
+    /** Detects language changes made inside the game's menu and reloads the panel live. */
+    private boolean checkLanguage() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - langCheckedAt < 2000) return false;
+        langCheckedAt = now;
+        File sf = settingsFile(act);
+        long mt = sf != null ? sf.lastModified() : -1L;
+        if (mt == langFileMtime) return false;
+        langFileMtime = mt;
+        String nl = language(act);
+        if (nl.equals(currentLang) || web == null || indexFile == null) return false;
+        Log.i("Mewgenics", "panel language changed: " + currentLang + " -> " + nl);
+        currentLang = nl;
+        ready = false;
+        web.loadUrl(indexFile.toURI() + "?lang=" + currentLang + "#" + currentLang);
+        return true;
     }
 
     @Override protected void onStart() {
@@ -249,6 +274,7 @@ final class MewPanel extends Presentation {
 
     private boolean frame() {
         if (web == null || !ready) return false;
+        if (checkLanguage()) return true;
         boolean changed = false;
         try {
             int tg = (act.panelGetMouseMode() != 0 ? 1 : 0) | (act.panelGetMiddleHold() ? 2 : 0);

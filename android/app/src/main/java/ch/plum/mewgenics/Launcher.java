@@ -174,7 +174,8 @@ public class Launcher extends Activity {
     /** The menu's own language is the game's, not the device's. */
     @Override protected void attachBaseContext(Context base) {
         Configuration c = new Configuration();
-        c.setLocale(GameSettings.locale(GameSettings.language(GameProfile.userDir(base))));
+        String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(base);
+        c.setLocale(GameSettings.locale(GameSettings.language(GameProfile.userDir(base), sid)));
         super.attachBaseContext(base.createConfigurationContext(c));
     }
 
@@ -408,9 +409,10 @@ public class Launcher extends Activity {
         p.addView(steamRow);
 
         // 3. Language: 🐾 Español 🐾
+        final String activeSid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
         LinearLayout langRow = row(
                 getString(R.string.row_language), null,
-                pawStepper(GameSettings.name(GameSettings.language(userDir(this))), () -> show(PAGE_LANGUAGE), () -> show(PAGE_LANGUAGE)),
+                pawStepper(GameSettings.name(GameSettings.language(userDir(this), activeSid)), () -> show(PAGE_LANGUAGE), () -> show(PAGE_LANGUAGE)),
                 v -> show(PAGE_LANGUAGE));
         langRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(langRow);
@@ -424,14 +426,14 @@ public class Launcher extends Activity {
             String cur = frameCap();
             int idx = cur.equals("120") ? 1 : (cur.equals("60") ? 0 : 2);
             String nv = String.valueOf(caps[idx]);
-            GameSettings.put(userDir(this), GameSettings.FRAME_CAP, nv);
+            GameSettings.putAll(userDir(this), ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this), GameSettings.FRAME_CAP, nv);
             fpsVal.setText(nv);
         };
         Runnable stepNextFps = () -> {
             String cur = frameCap();
             int idx = cur.equals("30") ? 1 : (cur.equals("60") ? 2 : 0);
             String nv = String.valueOf(caps[idx]);
-            GameSettings.put(userDir(this), GameSettings.FRAME_CAP, nv);
+            GameSettings.putAll(userDir(this), ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this), GameSettings.FRAME_CAP, nv);
             fpsVal.setText(nv);
         };
         LinearLayout fpsRow = row(getString(R.string.row_fps), getString(R.string.row_fps_help),
@@ -498,13 +500,15 @@ public class Launcher extends Activity {
 
     /** The cap the game will use; 30 until it has settings of its own. */
     private String frameCap() {
-        String v = GameSettings.get(userDir(this), GameSettings.FRAME_CAP);
+        String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+        String v = GameSettings.get(userDir(this), sid, GameSettings.FRAME_CAP);
         return v != null ? v : "30";
     }
 
     private LinearLayout languagePage() {
         LinearLayout p = subPage(R.string.row_language);
-        String now = GameSettings.language(userDir(this));
+        final String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+        String now = GameSettings.language(userDir(this), sid);
         LinearLayout pair = null;
         for (int i = 0; i < GameSettings.CODES.length; i++) {
             if (i % 2 == 0) {
@@ -531,7 +535,9 @@ public class Launcher extends Activity {
             t.setFocusable(true);
             t.setSelected(on);
             t.setOnClickListener(v -> {
-                GameSettings.put(userDir(this), GameSettings.LANGUAGE, code);
+                String curSid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+                GameSettings.putAll(userDir(this), curSid, GameSettings.LANGUAGE, code);
+                GameSettings.putAll(userDir(this), curSid, "prev_steam_language", "en");
                 recreate();
             });
             pair.addView(t, new LinearLayout.LayoutParams(0, dp(52), 1));

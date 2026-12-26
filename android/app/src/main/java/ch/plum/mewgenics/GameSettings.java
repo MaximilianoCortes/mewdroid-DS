@@ -22,7 +22,7 @@ final class GameSettings {
 
     private GameSettings() { }
 
-    /** The newest settings.txt, or where the game would create it. */
+    /** The preferred SteamID's settings.txt if present, else the newest settings.txt, else where the game would create it. */
     static File file(File userDir) {
         return file(userDir, FAKE_ID);
     }
@@ -42,9 +42,23 @@ final class GameSettings {
         return last != null ? last : new File(base, fallbackId + "/settings.txt");
     }
 
+    /** Exact settings.txt path for a specific SteamID (used for writes so a new SteamID never writes into FAKE_ID). */
+    static File targetFile(File userDir, String steamId) {
+        String id = (steamId != null && !steamId.isEmpty()) ? steamId : FAKE_ID;
+        return new File(userDir, "pref/Glaiel Games/Mewgenics/" + id + "/settings.txt");
+    }
+
     static String get(File userDir, String key) {
-        File f = file(userDir);
-        if (!f.isFile()) return null;
+        return get(userDir, FAKE_ID, key);
+    }
+
+    static String get(File userDir, String preferredSteamId, String key) {
+        File f = file(userDir, preferredSteamId);
+        return getFromFile(f, key);
+    }
+
+    private static String getFromFile(File f, String key) {
+        if (f == null || !f.isFile()) return null;
         try {
             for (String l : read(f).split("\n"))
                 if (l.startsWith(key + " ")) return l.substring(key.length() + 1).trim();
@@ -58,7 +72,26 @@ final class GameSettings {
     }
 
     static boolean put(File userDir, String steamId, String key, String value) {
-        File f = file(userDir, steamId);
+        return writeKeyToFile(targetFile(userDir, steamId), key, value);
+    }
+
+    /** Sets one value in the active SteamID's settings.txt and keeps any other existing profile settings.txt in sync. */
+    static boolean putAll(File userDir, String steamId, String key, String value) {
+        File primary = targetFile(userDir, steamId);
+        boolean ok = writeKeyToFile(primary, key, value);
+        File base = new File(userDir, "pref/Glaiel Games/Mewgenics");
+        File[] ids = base.listFiles();
+        if (ids != null) {
+            for (File id : ids) {
+                if (!id.isDirectory()) continue;
+                File f = new File(id, "settings.txt");
+                if (f.isFile() && !f.equals(primary)) writeKeyToFile(f, key, value);
+            }
+        }
+        return ok;
+    }
+
+    private static boolean writeKeyToFile(File f, String key, String value) {
         try {
             String txt = Files.notExists(f.toPath()) ? "" : read(f);
             String eol = txt.contains("\r\n") ? "\r\n" : "\n";
@@ -83,7 +116,11 @@ final class GameSettings {
 
     /** The game's language; before its first run, the device's if the game has it. */
     static String language(File userDir) {
-        String v = get(userDir, LANGUAGE);
+        return language(userDir, FAKE_ID);
+    }
+
+    static String language(File userDir, String preferredSteamId) {
+        String v = get(userDir, preferredSteamId, LANGUAGE);
         if (v != null && !v.isEmpty()) return v;
         String l = Locale.getDefault().getLanguage();
         switch (l) {
@@ -102,9 +139,10 @@ final class GameSettings {
     }
 
     static void prepare(File userDir, String frameCap, String steamId) {
-        if (get(userDir, LANGUAGE) == null) put(userDir, steamId, LANGUAGE, language(userDir));
-        if (get(userDir, FRAME_CAP) == null) put(userDir, steamId, FRAME_CAP, frameCap);
-        if (get(userDir, "prev_steam_language") == null) put(userDir, steamId, "prev_steam_language", "en");
+        File f = targetFile(userDir, steamId);
+        if (getFromFile(f, LANGUAGE) == null) writeKeyToFile(f, LANGUAGE, language(userDir, steamId));
+        if (getFromFile(f, FRAME_CAP) == null) writeKeyToFile(f, FRAME_CAP, frameCap);
+        if (getFromFile(f, "prev_steam_language") == null) writeKeyToFile(f, "prev_steam_language", "en");
     }
 
     /** "End turn" has no key in the game, and the second screen needs one: F5 (SDL scancode 62).

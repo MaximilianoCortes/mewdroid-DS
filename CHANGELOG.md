@@ -6,6 +6,15 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.8 — 2026-12-26
+Fixed **bottom-screen language desync** when changing language in the Launcher or inside the game's menu:
+
+### Fixes
+- **SteamID-Aware Game Settings (`GameSettings.java`, `Launcher.java`, `MewActivity.java`):**
+  - `Launcher` and `MewActivity` now read and write `settings.txt` for the active signed-in `SteamID64` (instead of falling back to the legacy offline `FAKE_ID` folder) and synchronize `current_language`, `prev_steam_language`, and `framerate_cap` across existing profiles so the Launcher, game, and second screen never drift out of sync.
+- **Live Second-Screen Language Detection & Reload (`MewPanel.java`):**
+  - `MewPanel` now resolves `settings.txt` from the active `SteamID64` and monitors `settings.txt` for changes (`lastModified()` check every 2 s, zero file I/O while unchanged). Changing the language inside Mewgenics's own start screen or settings menu now hot-reloads the bottom panel immediately into the matching language without restarting the game.
+
 ## MewDroid DS 1.0.7 — 2026-12-26
 Steam Cloud **sync loop fix, Day-0 anti-wipe hardening, save-progress visibility in Launcher, and full save/Cloud diagnostic logs**:
 

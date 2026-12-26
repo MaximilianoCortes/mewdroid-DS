@@ -270,7 +270,8 @@ public class MewActivity extends SDLActivity {
      * Export log already sends. Off by default: the profiler costs a little speed.
      */
     private void perfEnv(boolean on) {
-        String cap = GameSettings.get(Launcher.userDir(this), GameSettings.FRAME_CAP);
+        String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+        String cap = GameSettings.get(Launcher.userDir(this), sid, GameSettings.FRAME_CAP);
         try { android.system.Os.setenv("W64_FRAME_CAP", cap != null ? cap : "30", true); }   // the performance hint's frame time
         catch (Exception e) { Log.w("mew", "setenv W64_FRAME_CAP", e); }
         String[][] vars = { { "W64_PROF", "1" }, { "W64_GLSTAT", "1" }, { "W64_FRAMESTAT", cap != null ? cap : "30" } };
@@ -598,7 +599,8 @@ public class MewActivity extends SDLActivity {
     private void syncDisplayRefreshRate(boolean dualScreenActive) {
         int desiredCap = 60;
         try {
-            String capStr = GameSettings.get(Launcher.userDir(this), GameSettings.FRAME_CAP);
+            String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+            String capStr = GameSettings.get(Launcher.userDir(this), sid, GameSettings.FRAME_CAP);
             if (capStr != null) desiredCap = Integer.parseInt(capStr.trim());
         } catch (Exception ignored) { }
         int targetHz = dualScreenActive ? Math.min(desiredCap, 60) : desiredCap;
