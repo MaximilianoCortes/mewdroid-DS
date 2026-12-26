@@ -242,7 +242,7 @@ object SteamDepotDownloader {
                 return@withContext DepotDownloadResult(false, "No Steam CDN servers available.")
             }
             val primaryCount = cdnServers.size.coerceAtMost(PRIMARY_CDN_COUNT)
-            Log.i(TAG, "Using $PARALLEL_WORKERS workers / $CDN_CLIENT_POOL CDN pools across top $primaryCount of ${cdnServers.size} CDNs (${cdnServers.take(primaryCount).joinToString { it.host }})")
+            Log.i(TAG, "Using $PARALLEL_WORKERS workers / $CDN_CLIENT_POOL CDN pools across top $primaryCount of ${cdnServers.size} CDNs (${cdnServers.take(primaryCount).joinToString { it.host ?: "?" }})")
 
             // Download manifests and compute total size
             data class PreparedDepot(
