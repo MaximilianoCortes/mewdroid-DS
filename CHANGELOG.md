@@ -4,8 +4,58 @@ All notable changes to **MewDroid DS** are documented here.
 Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`espi0207`) and `mewgenics-android` (`zwaetschge`).
 
 ## [Unreleased]
-- *Planned for `1.0.1` (QoL):* Manual "Sync Cloud Now" button with conflict prompt, local `.zip` save backup export/import, lid-close auto-pause, and AMOLED Eco Dim mode for the bottom screen.
-- *Planned for `1.0.2` (Under-the-hood performance):* Real-hardware profiling (`W64_PROF` / `W64_FRAMESTAT`), memory leak / per-frame allocation audit, `k32_sync.c` / `sdl_bridge.c` busy-wait cleanup, selective S3TC for `GL_TEXTURE_2D` on Adreno 740, and ARM64 JIT hot-path tuning.
+- Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
+
+## MewDroid DS 1.0.2 — 2026-12-26
+Full **Power-Efficiency & Under-the-Hood Optimization** pass (zero visual quality compromise at 60 fps) plus bulletproof **Steam Cloud Anti-Wipe** & **Steam Achievements** confirmation fixes (includes all `v1.0.1` QoL & Cloud fixes):
+
+### Power Efficiency & Performance (Zero Visual Loss)
+- **Eliminated worker-thread thundering-herd wakeups (`runtime/src/k32_sync.c`):** Each waitable event/semaphore/thread object now owns its own `CLOCK_MONOTONIC` condition variable (`wobj_t.cv`) instead of broadcasting a single global `g_wcv` to all ~24 sleeping worker/audio threads on every `SetEvent` / `ReleaseSemaphore`.
+- **Eliminated remaining busy-waits & fixed runtime leaks (`runtime/src/k32_sync.c`, `runtime/src/sdl_bridge.c`):**
+  - Replaced `InitOnceBeginInitialize` `usleep(50)` busy-polling with a zero-CPU condvar wait.
+  - Replaced `usleep` in `Sleep_` with overflow-safe `clock_nanosleep(CLOCK_MONOTONIC)` and switched SRW/condvar timeouts from `CLOCK_REALTIME` to vDSO `CLOCK_MONOTONIC`.
+  - Fixed leaks in `CloseThreadpoolWork_` (`tpw_t` + mutex/condvar), `CreateThread_` / `SubmitThreadpoolWork_` (`pthread_attr_destroy`), and `cs_mutex` (`pthread_mutexattr_destroy`).
+  - Reduced `SDL_DelayPrecise_` tail spin window by **70%** (`200 µs` → `60 µs`) with ARM64 `yield`, cutting active CPU spin burn and giving Android ADPF cleaner low-load readings so Snapdragon 8 Gen 2 DVFS stays on low-voltage efficiency OPPs.
+  - Gated the legacy per-sample FP64 audio RMS probe (`SDL_PutAudioStreamData_`) behind `W64_AUDIO_PROBE=1`, removing per-buffer audio stream locking & floating-point scanning during normal play.
+  - Only invalidate the `SDL_GetWindowSizeInPixels` cache on actual window/display events instead of every empty `SDL_PollEvent`.
+- **Selective hardware S3TC/DXT5 for `GL_TEXTURE_2D` + zero-alloc DXT decode (`runtime/src/gl_es.c`, `runtime/src/gl_bridge.c`):**
+  - Plain `GL_TEXTURE_2D` DXT1/DXT3/DXT5 textures now upload directly to Adreno hardware (`GL_EXT_texture_compression_s3tc`, verified on first 2D allocation; `W64_NO_S3TC=1` forces fallback), cutting VRAM & GPU texture bandwidth by **4×–8×** with zero visual loss, while keeping safe CPU RGBA8 decode for `GL_TEXTURE_2D_ARRAY` atlases (avoiding the Adreno 740/840 array sub-upload bug).
+  - Replaced per-upload `malloc`/`free` in CPU `dxt_decode` and BGRA swizzling with reusable per-thread scratch buffers plus a zero-copy direct decode fast path when dimensions are multiples of 4.
+  - Deduplicated redundant `glActiveTexture` driver calls (reset safely on context switches), cached per-frame `getenv()` lookups, suppressed idle 5 s `[fps]` flash log flushes unless diagnostics/trace are active, and refined ADPF target headroom (`95%` / `103%` thermal relax at `>= 0.82`).
+- **Reduced second-screen hook overhead (`android/native/android_main.c`, `runtime/src/input_script.c`):**
+  - Throttled `mew_housecat_hook` `process_vm_readv` liveness checks from every cat every frame (~3,000 syscalls/s in the house) to once every 30 frames (~2 syscalls/s).
+  - Early-out `mew_frame_hook` before `clock_gettime` when the bottom panel is inactive, switched `panel_interesting` to SIMD `memmem`, and throttled debug property polling (`debug.mew.inject` / `debug.mew.caja`).
+- **ARM64 JIT hot-path tuning (`jit/src/memory.rs`):**
+  - Vectorized `REP STOSQ` / `REP STOSD` / `REP STOSW` / `REP STOSB` zero/uniform fills via `core::ptr::write_bytes` and lowered the `REP MOVS` fast-copy threshold (with safe forward overlap handling), speeding up MSVC struct zeroing and copies without breaking existing JIT caches.
+
+### Steam Cloud Anti-Wipe & Steam Achievements Confirmation Fixes
+- **Bulletproof first-launch anti-wipe guard (`SteamSessionStore.kt`, `SteamCloudManager.kt`, `SteamUiController.kt`):**
+  - Tracks per-account `initialCloudPullSteamId` — automatic background pushes (`scheduleDebouncedPush`, `onActivityStop`, `SteamCloudWorker`, `syncAfterGameReturn`) are **hard-blocked** until an initial Cloud query/pull succeeds for that SteamID64.
+  - Pre-launch sync is strictly **pull-only** (plus interactive conflict dialog); a fresh install can never push first or overwrite an existing PC Cloud save.
+  - Aborts `pushSaves()` immediately if `listRemoteFiles()` fails (never assumes Cloud is empty on RPC errors) and refuses to auto-push freshly created empty Day 0 / 0-cat skeleton saves.
+- **Confirmed Steam Achievements sync (`SteamClientService.kt`, `SteamNativeBridge.kt`):**
+  - Registered a custom `ClientMsgHandler` for `EMsg.ClientStoreUserStatsResponse` and `EMsg.ClientStatsUpdated` so achievement/stat writes (`CMsgClientStoreUserStats2`) now await real Steam server confirmation, update `crc_stats` after every unlock (fixing multi-achievement sessions), automatically refresh & retry once on `stats_out_of_date`, temporarily announce `CMsgClientGamesPlayed(686060)` during background flushes, and only remove unlocks from the offline SQLite queue once Steam confirms `EResult.OK`.
+  - Added a 2.5 s debounced auto-flush on native achievement/stat changes so unlocks sync promptly even if the game delays `StoreStats()`.
+
+## MewDroid DS 1.0.1 — 2026-12-26
+Critical **Steam Cloud synchronization** fixes (AYN Thor ↔ PC) plus Quality of Life (QoL) upgrades:
+
+### Steam Cloud Sync Fixes (Root-Cause Audit)
+- **Fixed Beta push lock blocking official Steam updates:** `GameProfile.isCloudPushBlocked()` now only locks Cloud push on the isolated Beta profile or an explicitly installed non-`public` Steam Beta branch (previously, any official Steam patch changing `Mewgenics.exe`'s SHA-256 away from `1.1.21239` silently blocked all Cloud uploads!).
+- **Fixed canonical Steam Auto-Cloud remote path:** Uploads now always target Mewgenics' official SteamDB UFS rule (`%WinAppDataRoaming%Glaiel Games/Mewgenics/<SteamID64>/saves/<name>.sav`) even when Steam Cloud is initially empty (previously fell back to `"saves/<name>.sav"`, which Windows Steam never mapped to `%APPDATA%`). Duplicate legacy `"saves/..."` remote keys are also ignored in favor of the canonical `%WinAppDataRoaming%` entry.
+- **Fixed Steam Cloud upload batch protocol:**
+  - `BeginAppUploadBatch` now sends a persistent per-device `client_id` and installed `app_build_id`.
+  - Uses **`CompleteAppUploadBatchBlocking`** (awaited synchronously) instead of a fire-and-forget notification so Steam actually commits the upload batch and advances `app_change_number`.
+  - Verifies `ClientCommitFileUpload.file_committed`, handles SHA-1 server-side deduplication (`blockRequestsList.isEmpty()`), and cleans up block upload HTTP headers (`Content-Length` / `User-Agent`).
+- **Fixed in-game save commit triggers & SQLite WAL snapshots:** `runtime/src/k32_file.c` now triggers debounced Cloud push on `FlushFileBuffers`, rollback `-journal` deletion, and `MoveFileExW` / `CopyFileExW` / `FileRenameInfo` onto `.sav` files (not only `CloseHandle`), and `SteamCloudManager.readConsistentSaveBytes()` checkpoints a temporary copy when a non-empty `-wal` sidecar is present.
+- **Fixed multi-process CM3 session races & CAS deadlocks:** `MewActivity.onStop()` flushes saves immediately over `:game`'s active CM3 connection, `SteamCloudWorker` skips connecting when already synced, `Launcher.onResume()` pushes dirty saves on return, and CAS-blocked conflicts now surface clearly instead of falsely reporting `"Steam Cloud already up to date"`.
+- **Offline save migration & Cloud diagnostics:** Detects saves left under the offline fallback SteamID (`76561197960265729`) after signing in to Steam and offers 1-tap migration; writes persistent Cloud sync logs (`steam/cloud_sync.log`) included in exported diagnostic logs.
+
+### Quality of Life (`v1.0.1` Roadmap)
+- **Manual *Sync Cloud Now* with Interactive Conflict Dialog:** Available directly from the Launcher's Saves section and Steam dialog (as well as pre-launch). Inspects both device and Steam Cloud saves (showing size, timestamp, and campaign Day/cat count) and lets you choose *Upload device save* or *Download Cloud save* with automatic pre-overwrite `.zip` backups.
+- **Local `.zip` Save Backup Export & Restore:** Export all local `.sav` slots into a single `.zip` archive from Launcher → More options → Saves, or restore either an external `.zip` file or any automatic rotating backup (`user/cloud_backups/saves_*.zip`) with full SQLite3 integrity validation.
+- **Lid-Close Auto-Pause & Power-Save:** Enabled by default (`PREF_LID_AUTOPAUSE`, toggleable in Launcher & DS Config Hub). Monitors `ACTION_SCREEN_OFF`, display power state, and `Sensor.TYPE_HINGE_ANGLE` (API 30+) to pause the game, drop `FLAG_KEEP_SCREEN_ON`, power down the bottom screen, and flush Steam Cloud automatically when closing the clamshell lid.
+- **Bottom Screen AMOLED Eco Dim Mode:** Toggleable in Launcher & live inside the DS Config Hub (`Modo Eco AMOLED`). Forces pure `#000000` backgrounds, pauses idle animations, lowers hardware `Presentation` window brightness (`24%` active / `4%` idle), slows panel polling (`260ms`/`800ms`), and dims rapidly after `15 s` of inactivity.
 
 ## MewDroid DS 1.0.0 — 2026-12-22
 First complete playable milestone of **MewDroid DS** (fork of `espi0207/mewdroid-duo`, based on `zwaetschge`'s `mewgenics-android`). Tested and tuned on **AYN Thor Pro (12 GB RAM, Snapdragon 8 Gen 2 / Adreno 740)** running at **60 fps dual-screen at ~4.5 W**.

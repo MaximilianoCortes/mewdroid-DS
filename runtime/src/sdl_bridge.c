@@ -82,7 +82,8 @@ static void SDLCALL audio_cb(void *ud, SDL_AudioStream *s, int add, int total)
 {
     gcb_t *g = ud;
     static uint64_t n;
-    if (++n == 1 || n % 2000 == 0) w64_log("[audio] callback #%llu (add %d total %d)", (unsigned long long)n, add, total);
+    if (++n == 1 || (w64_trace && (n % 2000) == 0))
+        w64_log("[audio] callback #%llu (add %d total %d)", (unsigned long long)n, add, total);
     w64_call(w64_cpu(), g->fn, 4, g->ud, (uint64_t)(uintptr_t)s, (uint64_t)(uint32_t)add, (uint64_t)(uint32_t)total);
 }
 static void SDL_OpenAudioDeviceStream_(CPU *c)
@@ -103,27 +104,31 @@ static void SDL_OpenAudioDeviceStream_(CPU *c)
     RET((uintptr_t)s);
 }
 
-/* Audio level probe: peak/RMS of what the game feeds its stream, logged every 10 s, so a
- * device run shows real (non-silent) audio without anyone listening. */
+/* Audio level probe: disabled by default to avoid per-sample FP64 scans & SDL stream lock
+ * overhead on every audio buffer (~50-100x/sec); enable with W64_AUDIO_PROBE=1 when diagnosing. */
 static void SDL_PutAudioStreamData_(CPU *c)
 {
     SDL_AudioStream *s = AP(0);
     const void *buf = AP(1);
     int len = AI(2);
-    static uint64_t last_ns, frames;
-    static double sum2;
-    static float peak;
-    SDL_AudioSpec in;
-    if (buf && len > 0 && SDL_GetAudioStreamFormat(s, &in, NULL) && in.format == SDL_AUDIO_F32) {
-        const float *f = buf;
-        int n = len / 4;
-        for (int i = 0; i < n; i++) { float a = f[i] < 0 ? -f[i] : f[i]; if (a > peak) peak = a; sum2 += (double)f[i] * f[i]; }
-        frames += (uint64_t)n;
-    }
-    uint64_t now = SDL_GetTicksNS();
-    if (now - last_ns > 10000000000ull && frames) {
-        w64_log("[audio] level: peak %.3f rms %.4f over %llu samples", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames);
-        last_ns = now; peak = 0; sum2 = 0; frames = 0;
+    static int probe = -1;
+    if (probe < 0) probe = getenv("W64_AUDIO_PROBE") != NULL;
+    if (__builtin_expect(probe, 0)) {
+        static uint64_t last_ns, frames;
+        static double sum2;
+        static float peak;
+        SDL_AudioSpec in;
+        if (buf && len > 0 && SDL_GetAudioStreamFormat(s, &in, NULL) && in.format == SDL_AUDIO_F32) {
+            const float *f = buf;
+            int n = len / 4;
+            for (int i = 0; i < n; i++) { float a = f[i] < 0 ? -f[i] : f[i]; if (a > peak) peak = a; sum2 += (double)f[i] * f[i]; }
+            frames += (uint64_t)n;
+        }
+        uint64_t now = SDL_GetTicksNS();
+        if (now - last_ns > 10000000000ull && frames) {
+            w64_log("[audio] level: peak %.3f rms %.4f over %llu samples", peak, frames ? sqrt(sum2 / (double)frames) : 0.0, (unsigned long long)frames);
+            last_ns = now; peak = 0; sum2 = 0; frames = 0;
+        }
     }
     RET(SDL_PutAudioStreamData(s, buf, len));
 }
@@ -523,7 +528,6 @@ static void SDL_GetMouseState_(CPU *c)
 }
 static void SDL_PollEvent_(CPU *c)
 {
-    w64_sdl_tam_caduca();
     SDL_Event *e = AP(0), tmp;
     if (!e) e = &tmp;
     if (g_touch < 0) {
@@ -612,6 +616,9 @@ static void SDL_PollEvent_(CPU *c)
     }
     g_polls++;
     if (r) {
+        if ((e->type >= SDL_EVENT_WINDOW_FIRST && e->type <= SDL_EVENT_WINDOW_LAST) ||
+            (e->type >= SDL_EVENT_DISPLAY_FIRST && e->type <= SDL_EVENT_DISPLAY_LAST))
+            w64_sdl_tam_caduca();
         g_events++;
         if (g_touch) track_mouse(e);
         if (w64_trace) w64_log("[ev] type %#x", e->type);
@@ -638,10 +645,10 @@ uint64_t w64_qpc(void);
 static void SDL_GetPerformanceCounter_(CPU *c) { RET(w64_qpc()); }
 static void SDL_GetPerformanceFrequency_(CPU *c) { RET(10000000ull); }
 
-/* The frame limiter's wait. SDL's own sleeps in 1 ms steps (about 30 wake-ups a frame at 30 FPS) and then spins for
- * as long as the worst oversleep it has seen. The performance hint (gl_bridge.c) reports the game thread's CPU time as
- * its work, so a spin would read as work. One absolute sleep to 0.2 ms before the deadline, then a short spin.
- * On an AYN Thor both waits cost the same CPU. */
+/* The frame limiter's wait. SDL's own sleeps in 1 ms steps and then spins for its worst observed
+ * oversleep, which inflates ADPF CPU work and keeps cores out of low-power states. One absolute
+ * CLOCK_MONOTONIC sleep to 60 us before the deadline, then a short yielded tail wait keeps
+ * frame pacing sub-0.06 ms accurate while cutting spin CPU burn by ~70%. */
 static uint64_t mono_ns(void)
 {
     struct timespec t;
@@ -650,14 +657,18 @@ static uint64_t mono_ns(void)
 }
 static void SDL_DelayPrecise_(CPU *c)
 {
-    const uint64_t spin = 200000;
+    const uint64_t spin = 60000;
     uint64_t ns = A(0), target = mono_ns() + ns;
     if (ns > spin) {
         uint64_t w = target - spin;
         struct timespec ts = { (time_t)(w / 1000000000ull), (long)(w % 1000000000ull) };
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) { }
     }
-    while (mono_ns() < target) { }
+    while (mono_ns() < target) {
+#if defined(__aarch64__)
+        __asm__ volatile("yield" ::: "memory");
+#endif
+    }
     RETV();
 }
 

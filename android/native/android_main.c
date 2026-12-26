@@ -70,12 +70,14 @@ static size_t g_panel_len;
 
 static int panel_interesting(const char *s, size_t n)
 {
-    static const char *keys[] = { "TURN", "LOAD LEVEL", "Trigger Ability", "character died", "killed by",
-                                  "BATTLE", "Battle", "battle", "ROUND", "Round", "popped",
-                                  "Starting Game", "Map group gen" };   /* partida cargada / mapa de aventura */
+    static const struct { const char *k; size_t len; } keys[] = {
+        { "TURN", 4 }, { "LOAD LEVEL", 10 }, { "Trigger Ability", 15 }, { "character died", 14 },
+        { "killed by", 9 }, { "BATTLE", 6 }, { "Battle", 6 }, { "battle", 6 },
+        { "ROUND", 5 }, { "Round", 5 }, { "popped", 6 }, { "Starting Game", 13 },
+        { "Map group gen", 13 }   /* partida cargada / mapa de aventura */
+    };
     for (size_t k = 0; k < sizeof keys / sizeof *keys; k++) {
-        size_t kl = strlen(keys[k]);
-        for (size_t i = 0; i + kl <= n; i++) if (memcmp(s + i, keys[k], kl) == 0) return 1;
+        if (n >= keys[k].len && memmem(s, n, keys[k].k, keys[k].len)) return 1;
     }
     return 0;
 }
@@ -631,7 +633,15 @@ void mew_housecat_hook(uint64_t hc)
     if (!hc) return;
     g_hc_tick++;
     uint64_t a = hc & 0x00FFFFFFFFFFFFFFull;
-    if (!asa_viva(&g_casa) && mew_syms.vt_house) { asa_pon(&g_casa, unico(a, T_HOUSE, mew_syms.vt_house)); w64_log("[casa] %s", g_casa.p ? "cargada" : "sin objeto House"); }
+    /* Check g_casa liveness at most once every 30 frames instead of every cat every frame (~3000 syscalls/s -> ~2/s). */
+    static uint64_t casa_checked_frame;
+    if (mew_syms.vt_house && (!g_casa.p || g_box_frame - casa_checked_frame >= 30)) {
+        casa_checked_frame = g_box_frame;
+        if (!asa_viva(&g_casa)) {
+            asa_pon(&g_casa, unico(a, T_HOUSE, mew_syms.vt_house));
+            w64_log("[casa] %s", g_casa.p ? "cargada" : "sin objeto House");
+        }
+    }
     uint64_t id = *(uint64_t *)(uintptr_t)(a + 0x80), cont = *(uint64_t *)(uintptr_t)(a + 0xe8);
     if ((cont & 0x00FFFFFFFFFFFFFFull) == g_box_ptr) cont = 0;
     if (cont && cont != g_sala) {
@@ -656,9 +666,10 @@ int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
     g_box_frame++;
     uint64_t b = box & 0x00FFFFFFFFFFFFFFull;
     if (!*(uint8_t *)(uintptr_t)(b + 0xf0)) return 0;               /* caja apagada: no es la de aventura */
-    if (g_box_ptr != b || g_box_visto + 2 < g_box_frame || !hay_caja()) g_box_desde = g_box_frame;
-    g_box_ptr = b; g_box_visto = g_box_frame; g_box_ms = vol_now_ms();
-    if ((g_box_frame & 63) == 0) {                                   /* para probar por adb: setprop debug.mew.caja ID */
+    uint64_t now_ms = vol_now_ms();
+    if (g_box_ptr != b || g_box_visto + 2 < g_box_frame || !g_box_ms || now_ms - g_box_ms >= 500) g_box_desde = g_box_frame;
+    g_box_ptr = b; g_box_visto = g_box_frame; g_box_ms = now_ms;
+    if ((g_box_frame & 255) == 0) {                                  /* para probar por adb: setprop debug.mew.caja ID */
         static char ant[PROP_VALUE_MAX];
         static int leida;
         char v[PROP_VALUE_MAX] = "";
@@ -668,7 +679,7 @@ int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
         else if (v[0] && strcmp(v, ant)) {
             strcpy(ant, v);
             long long x = strtoll(v, NULL, 10);
-            if (x) { g_caja_op = x < 0 ? 2 : 1; g_caja_ms = vol_now_ms(); g_caja_id = x < 0 ? -x : x; g_caja_res = 4; }
+            if (x) { g_caja_op = x < 0 ? 2 : 1; g_caja_ms = now_ms; g_caja_id = x < 0 ? -x : x; g_caja_res = 4; }
         }
     }
     int64_t id = g_caja_id;
@@ -785,9 +796,10 @@ static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, 
 void mew_frame_hook(CPU *c)
 {
     static int cur, n, ns; static uint64_t espera;
+    if (g_saliendo || !g_gr_pide || !mew_syms.panel_mem_ok || !mew_syms.va_director) { cur = n = 0; espera = 0; return; }
     uint64_t ya = vol_now_ms();
-    if (g_saliendo || ya - g_gr_pide > 1500) { cur = n = 0; espera = 0; return; }
-    if (ya < espera || !mew_syms.panel_mem_ok || !mew_syms.va_director) return;
+    if (ya - g_gr_pide > 1500) { cur = n = 0; espera = 0; return; }
+    if (ya < espera) return;
     asa dir; dir.p = rd_q(mew_syms.va_director); dir.s = 0; vol_read(mew_syms.va_director + 8, (void *)&dir.s, 8);
     uint64_t db = asa_viva(&dir) ? rd_q(dir.p + 0x598) : 0, fin = db ? rd_q(db + 0xf0) : 0;
     if (!fin) { cur = n = 0; return; }

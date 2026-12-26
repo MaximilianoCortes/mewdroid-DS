@@ -149,4 +149,34 @@
     <string name="status_log_exporting">Exporting log …</string>
     <string name="status_log_exported">Log exported for GitHub (%1$d KB).</string>
     <string name="status_log_export_failed">Could not export log: %1$s</string>
+
+    <string name="steam_cloud_up_to_date">Steam Cloud up to date (%1$d save(s)).</string>
+    <string name="steam_legacy_saves_found">Note: %1$d offline save(s) found from before sign-in. Tap “Sync Cloud now” to migrate and upload them.</string>
+    <string name="steam_legacy_migrate_title">Migrate offline saves?</string>
+    <string name="steam_legacy_migrate_msg">Found %1$d local save(s) created before signing in to Steam. Copy them into your Steam account folder so they sync with PC?</string>
+    <string name="steam_legacy_migrate_yes">Migrate &amp; sync</string>
+    <string name="steam_legacy_migrate_skip">Skip</string>
+    <string name="steam_conflict_title">Steam Cloud save conflict</string>
+    <string name="steam_conflict_intro">%1$d save file(s) differ between this device and Steam Cloud:</string>
+    <string name="steam_conflict_local">Device: %1$d KB · %2$s</string>
+    <string name="steam_conflict_remote">Steam Cloud: %1$d KB · %2$s</string>
+    <string name="steam_conflict_backup_note">An automatic .zip backup is always saved locally before overwriting anything.</string>
+    <string name="steam_conflict_use_local">Upload device save</string>
+    <string name="steam_conflict_use_cloud">Download Cloud save</string>
+
+    <string name="lid_autopause_label">Lid-close auto-pause &amp; power save</string>
+    <string name="lid_autopause_help">ON by default. Pauses the game, powers down the bottom screen, and flushes Steam Cloud when the lid closes or screen turns off.</string>
+    <string name="eco_amoled_label">Bottom screen AMOLED Eco Dim</string>
+    <string name="eco_amoled_help">Pure #000000 dark mode with lower hardware brightness, slower polling, and fast 15 s idle dim on the bottom display.</string>
+
+    <string name="btn_export_zip">Export .zip backup</string>
+    <string name="btn_import_zip">Restore .zip backup</string>
+    <string name="dlg_zip_import_title">Restore save backup (.zip)</string>
+    <string name="dlg_zip_pick_file">Pick .zip file from storage…</string>
+    <string name="status_exporting_zip">Exporting .zip save backup…</string>
+    <string name="status_restoring_zip">Validating and restoring .zip backup…</string>
+    <string name="save_zip_none_local">No local saves found to export.</string>
+    <string name="save_zip_export_ok">Exported %1$d save(s) to .zip backup!</string>
+    <string name="save_zip_empty">No valid Mewgenics .sav files found inside that .zip archive.</string>
+    <string name="save_zip_import_ok">Restored %1$d save(s) from .zip backup!</string>
 </resources>

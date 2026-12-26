@@ -447,8 +447,8 @@ static void VirtualAlloc_(CPU *c)
     if (p == MAP_FAILED) { w64_set_last_error(ERROR_NOT_ENOUGH_MEMORY); RET(0); }
     vreg_t *r = malloc(sizeof *r);
     r->base = (uint64_t)(uintptr_t)p; r->size = size;
-    w64_vmem_live += size;
     pthread_mutex_lock(&g_vmu);
+    w64_vmem_live += size;
     r->next = g_vregs; g_vregs = r;
     pthread_mutex_unlock(&g_vmu);
     RET((uintptr_t)p);
@@ -467,9 +467,9 @@ static void VirtualFree_(CPU *c)
     for (vreg_t **pp = &g_vregs; *pp; pp = &(*pp)->next)
         if ((*pp)->base == addr) {
             vreg_t *r = *pp; *pp = r->next;
+            w64_vmem_live -= r->size;
             pthread_mutex_unlock(&g_vmu);
             munmap((void *)(uintptr_t)r->base, r->size);
-            w64_vmem_live -= r->size;
             free(r);
             RET(1);
         }
@@ -484,17 +484,20 @@ static void VirtualFree_(CPU *c)
 static pthread_mutex_t g_cs_init_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t *cs_mutex(uint64_t cs)
 {
-    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)rd64(cs);
-    if (m && (uint64_t)(uintptr_t)m != ~0ull) return m;
+    uint64_t raw = __atomic_load_n((uint64_t *)(uintptr_t)cs, __ATOMIC_ACQUIRE);
+    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)raw;
+    if (m && raw != ~0ull) return m;
     pthread_mutex_lock(&g_cs_init_mu);
-    m = (pthread_mutex_t *)(uintptr_t)rd64(cs);
-    if (!m || (uint64_t)(uintptr_t)m == ~0ull) {
+    raw = __atomic_load_n((uint64_t *)(uintptr_t)cs, __ATOMIC_RELAXED);
+    m = (pthread_mutex_t *)(uintptr_t)raw;
+    if (!m || raw == ~0ull) {
         m = malloc(sizeof *m);
         pthread_mutexattr_t a;
         pthread_mutexattr_init(&a);
         pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
         pthread_mutex_init(m, &a);
-        wr64(cs, (uint64_t)(uintptr_t)m);
+        pthread_mutexattr_destroy(&a);
+        __atomic_store_n((uint64_t *)(uintptr_t)cs, (uint64_t)(uintptr_t)m, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&g_cs_init_mu);
     return m;
@@ -529,10 +532,19 @@ static void LeaveCriticalSection_(CPU *c)
 }
 static void DeleteCriticalSection_(CPU *c)
 {
-    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)rd64(A(0));
+    pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)__atomic_exchange_n((uint64_t *)(uintptr_t)A(0), 0, __ATOMIC_ACQ_REL);
     if (m && (uint64_t)(uintptr_t)m != ~0ull) { pthread_mutex_destroy(m); free(m); }
-    wr64(A(0), 0);
     RETV();
+}
+
+/* ------------------------------------------------------------------ monotonic condvar helper */
+static void init_mono_cond(pthread_cond_t *cv)
+{
+    pthread_condattr_t ca;
+    pthread_condattr_init(&ca);
+    pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
+    pthread_cond_init(cv, &ca);
+    pthread_condattr_destroy(&ca);
 }
 
 /* ------------------------------------------------------------------ SRW locks + condition variables */
@@ -549,7 +561,7 @@ static srw_t *srw_of(uint64_t p)
     if (!s) {
         s = calloc(1, sizeof *s);
         pthread_mutex_init(&s->m, NULL);
-        pthread_cond_init(&s->cv, NULL);
+        init_mono_cond(&s->cv);
         __atomic_store_n((uint64_t *)(uintptr_t)p, (uint64_t)(uintptr_t)s, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&g_lazy_mu);
@@ -564,7 +576,7 @@ static cond_t *cond_of(uint64_t p)
     if (!s) {
         s = calloc(1, sizeof *s);
         pthread_mutex_init(&s->m, NULL);
-        pthread_cond_init(&s->cv, NULL);
+        init_mono_cond(&s->cv);
         __atomic_store_n((uint64_t *)(uintptr_t)p, (uint64_t)(uintptr_t)s, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&g_lazy_mu);
@@ -614,15 +626,17 @@ static void TryAcquireSRWLockExclusive_(CPU *c)
     RET(ok);
 }
 
-static int timed_wait(pthread_cond_t *cv, pthread_mutex_t *m, uint32_t ms)
+static int timed_wait_deadline(pthread_cond_t *cv, pthread_mutex_t *m, const struct timespec *deadline, int inf)
 {
-    if (ms == INFINITE_) return pthread_cond_wait(cv, m);
-    struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    ts.tv_sec += ms / 1000;
-    ts.tv_nsec += (long)(ms % 1000) * 1000000L;
-    if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
-    return pthread_cond_timedwait(cv, m, &ts);
+    if (inf) return pthread_cond_wait(cv, m);
+    return pthread_cond_timedwait(cv, m, deadline);
+}
+static void make_deadline(struct timespec *ts, uint32_t ms)
+{
+    clock_gettime(CLOCK_MONOTONIC, ts);
+    ts->tv_sec += ms / 1000;
+    ts->tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (ts->tv_nsec >= 1000000000L) { ts->tv_sec++; ts->tv_nsec -= 1000000000L; }
 }
 
 static void SleepConditionVariableSRW_(CPU *c)
@@ -630,11 +644,14 @@ static void SleepConditionVariableSRW_(CPU *c)
     cond_t *cv = cond_of(A(0));
     srw_t *s = srw_of(A(1));
     uint32_t ms = AU(2), shared = AU(3) & 1;
+    struct timespec dl;
+    int inf = (ms == INFINITE_);
+    if (!inf && ms > 0) make_deadline(&dl, ms);
     pthread_mutex_lock(&cv->m);
     uint64_t seq = cv->seq;
     if (shared) srw_unlock_s(s); else srw_unlock_x(s);
-    int to = 0;
-    while (cv->seq == seq && !to) to = timed_wait(&cv->cv, &cv->m, ms) == ETIMEDOUT;
+    int to = (ms == 0);
+    while (cv->seq == seq && !to) to = timed_wait_deadline(&cv->cv, &cv->m, &dl, inf) == ETIMEDOUT;
     pthread_mutex_unlock(&cv->m);
     if (shared) srw_lock_s(s); else srw_lock_x(s);
     if (to) { w64_set_last_error(1460 /* ERROR_TIMEOUT */); RET(0); }
@@ -653,28 +670,40 @@ static void WakeAllConditionVariable_(CPU *c)
     RETV();
 }
 
-/* INIT_ONCE: 0 = fresh, 1 = running, 2 = done (low bits; context pointers are not stored) */
+/* INIT_ONCE: 0 = fresh, 1 = running, 2 = done (condvar-backed wait, zero spin/polling) */
+static pthread_mutex_t g_io_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_io_cv = PTHREAD_COND_INITIALIZER;
 static void InitOnceBeginInitialize_(CPU *c)
 {
     uint64_t *p = (uint64_t *)AP(0);
     uint32_t fl = AU(1);
     uint64_t pend = A(2);
+    uint64_t v = __atomic_load_n(p, __ATOMIC_ACQUIRE);
+    if (v == 2) { if (pend) wr32(pend, 0); if (A(3)) wr64(A(3), 0); RET(1); }
+    if (fl & 1) { w64_set_last_error(31); RET(0); }     /* INIT_ONCE_CHECK_ONLY, not done */
+    pthread_mutex_lock(&g_io_mu);
     for (;;) {
-        uint64_t v = __atomic_load_n(p, __ATOMIC_ACQUIRE);
-        if (v == 2) { if (pend) wr32(pend, 0); if (A(3)) wr64(A(3), 0); RET(1); }
-        if (fl & 1) { w64_set_last_error(31); RET(0); }     /* INIT_ONCE_CHECK_ONLY, not done */
+        v = __atomic_load_n(p, __ATOMIC_ACQUIRE);
+        if (v == 2) {
+            pthread_mutex_unlock(&g_io_mu);
+            if (pend) wr32(pend, 0); if (A(3)) wr64(A(3), 0); RET(1);
+        }
         uint64_t z = 0;
         if (v == 0 && __atomic_compare_exchange_n(p, &z, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            pthread_mutex_unlock(&g_io_mu);
             if (pend) wr32(pend, 1);
             RET(1);
         }
-        usleep(50);
+        pthread_cond_wait(&g_io_cv, &g_io_mu);
     }
 }
 static void InitOnceComplete_(CPU *c)
 {
     uint64_t *p = (uint64_t *)AP(0);
+    pthread_mutex_lock(&g_io_mu);
     __atomic_store_n(p, (AU(1) & 4) ? 0 : 2, __ATOMIC_RELEASE);   /* INIT_ONCE_INIT_FAILED */
+    pthread_cond_broadcast(&g_io_cv);
+    pthread_mutex_unlock(&g_io_mu);
     RET(1);
 }
 
@@ -686,9 +715,24 @@ typedef struct {
     uint64_t owner; int rec;     /* mutex */
     int exited; uint32_t code;   /* thread */
     pthread_t th;
+    pthread_cond_t cv;           /* per-object condvar: eliminates thundering-herd wakeups */
+    int waiters;                 /* threads currently sleeping in WaitForSingleObject on this object */
 } wobj_t;
 static pthread_mutex_t g_wmu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_wcv = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_wcv;
+static pthread_once_t g_wcv_once = PTHREAD_ONCE_INIT;
+static int g_multi_waiters;
+static void wcv_init_once(void) { init_mono_cond(&g_wcv); }
+static inline void wcv_ensure(void) { pthread_once(&g_wcv_once, wcv_init_once); }
+
+static wobj_t *wobj_new(int kind)
+{
+    wcv_ensure();
+    wobj_t *o = calloc(1, sizeof *o);
+    o->kind = kind;
+    init_mono_cond(&o->cv);
+    return o;
+}
 
 static wobj_t *wobj(uint64_t h)
 {
@@ -699,15 +743,22 @@ static wobj_t *wobj(uint64_t h)
 
 static void CreateEventW_(CPU *c)
 {
-    wobj_t *o = calloc(1, sizeof *o);
-    o->kind = H_EVENT; o->manual = AI(1) != 0; o->signaled = AI(2) != 0;
+    wobj_t *o = wobj_new(H_EVENT);
+    o->manual = AI(1) != 0; o->signaled = AI(2) != 0;
     RET(w64_handle_new(H_EVENT, o));
 }
 static void SetEvent_(CPU *c)
 {
     wobj_t *o = wobj(A(0));
     if (!o) RET(0);
-    pthread_mutex_lock(&g_wmu); o->signaled = 1; pthread_cond_broadcast(&g_wcv); pthread_mutex_unlock(&g_wmu);
+    pthread_mutex_lock(&g_wmu);
+    o->signaled = 1;
+    if (o->waiters > 0) {
+        if (o->manual) pthread_cond_broadcast(&o->cv);
+        else pthread_cond_signal(&o->cv);
+    }
+    if (g_multi_waiters > 0) pthread_cond_broadcast(&g_wcv);
+    pthread_mutex_unlock(&g_wmu);
     RET(1);
 }
 static void ResetEvent_(CPU *c)
@@ -719,26 +770,30 @@ static void ResetEvent_(CPU *c)
 }
 static void CreateMutexW_(CPU *c)
 {
-    wobj_t *o = calloc(1, sizeof *o);
-    o->kind = H_MUTEX;
+    wobj_t *o = wobj_new(H_MUTEX);
     if (AI(1)) { o->owner = w64_thread_id(); o->rec = 1; }
     RET(w64_handle_new(H_MUTEX, o));
 }
 static void CreateSemaphoreW_(CPU *c)
 {
-    wobj_t *o = calloc(1, sizeof *o);
-    o->kind = H_SEM; o->count = AI(1); o->max = AI(2);
+    wobj_t *o = wobj_new(H_SEM);
+    o->count = AI(1); o->max = AI(2);
     RET(w64_handle_new(H_SEM, o));
 }
 static void ReleaseSemaphore_(CPU *c)
 {
     wobj_t *o = wobj(A(0));
     if (!o) RET(0);
+    int32_t add = AI(1);
     pthread_mutex_lock(&g_wmu);
     if (A(2)) wr32(A(2), (uint32_t)o->count);
-    o->count += AI(1);
+    o->count += add;
     if (o->max && o->count > o->max) o->count = o->max;
-    pthread_cond_broadcast(&g_wcv);
+    if (o->waiters > 0) {
+        if (add <= 1) pthread_cond_signal(&o->cv);
+        else pthread_cond_broadcast(&o->cv);
+    }
+    if (g_multi_waiters > 0) pthread_cond_broadcast(&g_wcv);
     pthread_mutex_unlock(&g_wmu);
     RET(1);
 }
@@ -769,30 +824,74 @@ static uint32_t wait_objs(int n, const uint64_t *hs, int all, uint32_t ms)
     for (int i = 0; i < n; i++) {
         o[i] = wobj(hs[i]);
         if (!o[i]) {
-            if (hs[i] == (uint64_t)-1 || hs[i] == (uint64_t)-2) { if (ms == INFINITE_) for (;;) sleep(1000); usleep(ms * 1000); return WAIT_TIMEOUT; }
+            if (hs[i] == (uint64_t)-1 || hs[i] == (uint64_t)-2) {
+                if (ms == INFINITE_) for (;;) sleep(1000);
+                struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L };
+                while (clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, &ts) == EINTR) {}
+                return WAIT_TIMEOUT;
+            }
             w64_set_last_error(ERROR_INVALID_HANDLE);
             return WAIT_FAILED;
         }
     }
+    wcv_ensure();
     uint64_t me = w64_thread_id();
+    struct timespec dl;
+    int inf = (ms == INFINITE_);
+    if (!inf && ms > 0) make_deadline(&dl, ms);
+
     pthread_mutex_lock(&g_wmu);
+    if (n == 1) {
+        wobj_t *one = o[0];
+        for (;;) {
+            if (w_ready(one, me)) { w_take(one, me); pthread_mutex_unlock(&g_wmu); return WAIT_OBJECT_0; }
+            if (ms == 0) break;
+            one->waiters++;
+            int r = timed_wait_deadline(&one->cv, &g_wmu, &dl, inf);
+            one->waiters--;
+            if (r == ETIMEDOUT) {
+                if (w_ready(one, me)) { w_take(one, me); pthread_mutex_unlock(&g_wmu); return WAIT_OBJECT_0; }
+                break;
+            }
+        }
+        pthread_mutex_unlock(&g_wmu);
+        return WAIT_TIMEOUT;
+    }
+
+    g_multi_waiters++;
     for (;;) {
         if (all) {
             int ok = 1;
             for (int i = 0; i < n; i++) if (!w_ready(o[i], me)) { ok = 0; break; }
-            if (ok) { for (int i = 0; i < n; i++) w_take(o[i], me); pthread_mutex_unlock(&g_wmu); return WAIT_OBJECT_0; }
+            if (ok) {
+                for (int i = 0; i < n; i++) w_take(o[i], me);
+                g_multi_waiters--;
+                pthread_mutex_unlock(&g_wmu);
+                return WAIT_OBJECT_0;
+            }
         } else {
             for (int i = 0; i < n; i++)
-                if (w_ready(o[i], me)) { w_take(o[i], me); pthread_mutex_unlock(&g_wmu); return WAIT_OBJECT_0 + (uint32_t)i; }
+                if (w_ready(o[i], me)) {
+                    w_take(o[i], me);
+                    g_multi_waiters--;
+                    pthread_mutex_unlock(&g_wmu);
+                    return WAIT_OBJECT_0 + (uint32_t)i;
+                }
         }
         if (ms == 0) break;
-        if (timed_wait(&g_wcv, &g_wmu, ms) == ETIMEDOUT) {
+        if (timed_wait_deadline(&g_wcv, &g_wmu, &dl, inf) == ETIMEDOUT) {
             /* re-check once, then time out */
             for (int i = 0; i < n && !all; i++)
-                if (w_ready(o[i], me)) { w_take(o[i], me); pthread_mutex_unlock(&g_wmu); return WAIT_OBJECT_0 + (uint32_t)i; }
+                if (w_ready(o[i], me)) {
+                    w_take(o[i], me);
+                    g_multi_waiters--;
+                    pthread_mutex_unlock(&g_wmu);
+                    return WAIT_OBJECT_0 + (uint32_t)i;
+                }
             break;
         }
     }
+    g_multi_waiters--;
     pthread_mutex_unlock(&g_wmu);
     return WAIT_TIMEOUT;
 }
@@ -857,7 +956,8 @@ static void *thread_main(void *arg)
     pthread_mutex_lock(&g_wmu);
     t->obj->exited = 1;
     t->obj->code = t->exit_code;
-    pthread_cond_broadcast(&g_wcv);
+    if (t->obj->waiters > 0) pthread_cond_broadcast(&t->obj->cv);
+    if (g_multi_waiters > 0) pthread_cond_broadcast(&g_wcv);
     pthread_mutex_unlock(&g_wmu);
     t_thr = NULL;
     free(t);
@@ -868,14 +968,21 @@ static void CreateThread_(CPU *c)
 {
     thr_t *t = calloc(1, sizeof *t);
     t->start = A(2); t->param = A(3); t->tid = w64_alloc_tid();
-    t->obj = calloc(1, sizeof(wobj_t));
-    t->obj->kind = H_THREAD;
+    t->obj = wobj_new(H_THREAD);
     uint64_t h = w64_handle_new(H_THREAD, t->obj);
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, 64u << 20);      /* lifted frames live on the host stack */
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&t->obj->th, &at, thread_main, t)) { w64_handle_close(h); RET(0); }
+    int err = pthread_create(&t->obj->th, &at, thread_main, t);
+    pthread_attr_destroy(&at);
+    if (err) {
+        w64_handle_close(h);
+        pthread_cond_destroy(&t->obj->cv);
+        free(t->obj);
+        free(t);
+        RET(0);
+    }
     if (A(5)) wr32(A(5), (uint32_t)t->tid);
     if (w64_trace) w64_log("[thread] start %#llx param %#llx", (unsigned long long)t->start, (unsigned long long)t->param);
     RET(h);
@@ -906,7 +1013,12 @@ static void SetThreadPriority_(CPU *c) { RET(1); }
 static void Sleep_(CPU *c)
 {
     uint32_t ms = AU(0);
-    if (ms == 0) sched_yield(); else usleep((useconds_t)ms * 1000);
+    if (ms == 0) {
+        sched_yield();
+    } else {
+        struct timespec ts = { (time_t)(ms / 1000u), (long)(ms % 1000u) * 1000000L };
+        while (clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, &ts) == EINTR) {}
+    }
     RETV();
 }
 
@@ -960,7 +1072,7 @@ static void InterlockedPushEntrySList_(CPU *c)
 }
 
 /* ------------------------------------------------------------------ thread pool work */
-typedef struct { uint64_t cb, ctx; int pending; pthread_mutex_t m; pthread_cond_t cv; } tpw_t;
+typedef struct { uint64_t cb, ctx; int pending, closed; pthread_mutex_t m; pthread_cond_t cv; } tpw_t;
 static void *tp_main(void *arg)
 {
     tpw_t *w = arg;
@@ -968,14 +1080,23 @@ static void *tp_main(void *arg)
     w64_call(c, w->cb, 3, 0ull, w->ctx, (uint64_t)(uintptr_t)w);
     fls_run_callbacks(c);
     w64_thread_detach();
-    pthread_mutex_lock(&w->m); w->pending--; pthread_cond_broadcast(&w->cv); pthread_mutex_unlock(&w->m);
+    pthread_mutex_lock(&w->m);
+    w->pending--;
+    int free_now = (w->closed && w->pending == 0);
+    if (!free_now) pthread_cond_broadcast(&w->cv);
+    pthread_mutex_unlock(&w->m);
+    if (free_now) {
+        pthread_cond_destroy(&w->cv);
+        pthread_mutex_destroy(&w->m);
+        free(w);
+    }
     return NULL;
 }
 static void CreateThreadpoolWork_(CPU *c)
 {
     tpw_t *w = calloc(1, sizeof *w);
     w->cb = A(0); w->ctx = A(1);
-    pthread_mutex_init(&w->m, NULL); pthread_cond_init(&w->cv, NULL);
+    pthread_mutex_init(&w->m, NULL); init_mono_cond(&w->cv);
     RET((uintptr_t)w);
 }
 static void SubmitThreadpoolWork_(CPU *c)
@@ -986,7 +1107,11 @@ static void SubmitThreadpoolWork_(CPU *c)
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, 64u << 20);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    pthread_create(&th, &at, tp_main, w);
+    int err = pthread_create(&th, &at, tp_main, w);
+    pthread_attr_destroy(&at);
+    if (err) {
+        pthread_mutex_lock(&w->m); w->pending--; pthread_cond_broadcast(&w->cv); pthread_mutex_unlock(&w->m);
+    }
     RETV();
 }
 static void WaitForThreadpoolWorkCallbacks_(CPU *c)
@@ -995,7 +1120,21 @@ static void WaitForThreadpoolWorkCallbacks_(CPU *c)
     pthread_mutex_lock(&w->m); while (w->pending) pthread_cond_wait(&w->cv, &w->m); pthread_mutex_unlock(&w->m);
     RETV();
 }
-static void CloseThreadpoolWork_(CPU *c) { RETV(); }
+static void CloseThreadpoolWork_(CPU *c)
+{
+    tpw_t *w = AP(0);
+    if (!w) RETV();
+    pthread_mutex_lock(&w->m);
+    w->closed = 1;
+    int free_now = (w->pending == 0);
+    pthread_mutex_unlock(&w->m);
+    if (free_now) {
+        pthread_cond_destroy(&w->cv);
+        pthread_mutex_destroy(&w->m);
+        free(w);
+    }
+    RETV();
+}
 static void FreeLibraryWhenCallbackReturns_(CPU *c) { RETV(); }
 
 /* ------------------------------------------------------------------ time */

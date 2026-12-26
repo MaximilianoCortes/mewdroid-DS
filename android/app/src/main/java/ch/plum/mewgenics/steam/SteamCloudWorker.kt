@@ -24,19 +24,29 @@ class SteamCloudWorker(
         val ctx = applicationContext
         if (!SteamSessionStore.isLoggedIn(ctx)) return Result.success()
 
-        Log.i(TAG, "Starting background Steam sync worker")
-        var ok = true
-        try {
-            // Always flush pending achievements/stats (unknown Beta achievements are filtered by schema)
-            if (!SteamClientService.flushPendingStats(ctx)) ok = false
-        } catch (e: Exception) {
-            Log.w(TAG, "Background stats flush failed: ${e.message}")
-            ok = false
+        val db = SteamSyncDb.get(ctx)
+        val hasPendingStats = db.getPendingAchievements().isNotEmpty() || db.getPendingStats().isNotEmpty()
+        val session = SteamSessionStore.load(ctx)
+        val shouldPushSaves = session.autoCloudEnabled && !SteamCloudManager.isPushBlocked(ctx) &&
+            SteamCloudManager.hasDirtyLocalSaves(ctx)
+
+        if (!hasPendingStats && !shouldPushSaves) {
+            Log.i(TAG, "Background sync worker skipped: stats and saves already synced.")
+            return Result.success()
         }
 
-        // Push saves ONLY if not running a Beta/custom build and auto-cloud is enabled
-        val session = SteamSessionStore.load(ctx)
-        if (session.autoCloudEnabled && !SteamCloudManager.isPushBlocked(ctx)) {
+        Log.i(TAG, "Starting background Steam sync worker (stats=$hasPendingStats, saves=$shouldPushSaves)")
+        var ok = true
+        if (hasPendingStats) {
+            try {
+                if (!SteamClientService.flushPendingStats(ctx)) ok = false
+            } catch (e: Exception) {
+                Log.w(TAG, "Background stats flush failed: ${e.message}")
+                ok = false
+            }
+        }
+
+        if (shouldPushSaves) {
             try {
                 val res = SteamCloudManager.pushSaves(ctx)
                 Log.i(TAG, "Background Cloud push: ${res.summary}")
@@ -55,17 +65,20 @@ class SteamCloudWorker(
         private const val UNIQUE_WORK = "mew_steam_cloud_push"
 
         @JvmStatic
-        fun enqueue(ctx: Context) {
+        @JvmOverloads
+        fun enqueue(ctx: Context, delaySeconds: Long = 12L) {
             if (!SteamSessionStore.isLoggedIn(ctx)) return
             try {
                 val constraints = Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
-                val req = OneTimeWorkRequestBuilder<SteamCloudWorker>()
+                val reqBuilder = OneTimeWorkRequestBuilder<SteamCloudWorker>()
                     .setConstraints(constraints)
-                    .build()
+                if (delaySeconds > 0L) {
+                    reqBuilder.setInitialDelay(delaySeconds, java.util.concurrent.TimeUnit.SECONDS)
+                }
                 WorkManager.getInstance(ctx.applicationContext)
-                    .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, req)
+                    .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, reqBuilder.build())
             } catch (e: Exception) {
                 Log.w(TAG, "Could not enqueue SteamCloudWorker: ${e.message}")
             }

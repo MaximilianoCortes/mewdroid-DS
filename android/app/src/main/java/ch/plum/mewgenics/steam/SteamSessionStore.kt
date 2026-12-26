@@ -20,12 +20,15 @@ data class SteamSession(
     val autoCloudEnabled: Boolean = true,
     val cloudConflictPolicy: String = POLICY_NEWEST,
     val lastCloudSyncMs: Long = 0L,
-    val lastCloudSummary: String = ""
+    val lastCloudSummary: String = "",
+    val clientId: Long = 0L,
+    val initialCloudPullSteamId: Long = 0L
 ) {
     val isValid: Boolean
         get() = steamId64 > 0L && accountName.isNotEmpty() && refreshToken.isNotEmpty()
 
     companion object {
+        const val POLICY_ASK = "ask"
         const val POLICY_NEWEST = "newest"
         const val POLICY_REMOTE = "remote"
         const val POLICY_LOCAL = "local"
@@ -48,6 +51,26 @@ object SteamSessionStore {
     private fun sessionFile(ctx: Context): File = File(steamDir(ctx), "session.json")
 
     @JvmStatic
+    fun cloudLogFile(ctx: Context): File = File(steamDir(ctx), "cloud_sync.log")
+
+    @JvmStatic
+    @Synchronized
+    fun appendCloudLog(ctx: Context, line: String) {
+        try {
+            val f = cloudLogFile(ctx)
+            val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+            val entry = "[$ts] $line\n"
+            if (f.isFile && f.length() > 128 * 1024) {
+                val tail = f.readText(StandardCharsets.UTF_8).takeLast(64 * 1024)
+                f.writeText(tail + entry, StandardCharsets.UTF_8)
+            } else {
+                f.appendText(entry, StandardCharsets.UTF_8)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
     fun load(ctx: Context): SteamSession {
         val f = sessionFile(ctx)
         if (!f.isFile || f.length() == 0L) return SteamSession()
@@ -63,7 +86,9 @@ object SteamSessionStore {
                 autoCloudEnabled = j.optBoolean("autoCloudEnabled", true),
                 cloudConflictPolicy = j.optString("cloudConflictPolicy", SteamSession.POLICY_NEWEST),
                 lastCloudSyncMs = j.optLong("lastCloudSyncMs", 0L),
-                lastCloudSummary = j.optString("lastCloudSummary", "")
+                lastCloudSummary = j.optString("lastCloudSummary", ""),
+                clientId = j.optLong("clientId", 0L),
+                initialCloudPullSteamId = j.optLong("initialCloudPullSteamId", 0L)
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to parse session.json: ${e.message}")
@@ -77,6 +102,7 @@ object SteamSessionStore {
         val dir = steamDir(ctx)
         val tmp = File(dir, "session.json.tmp")
         val dst = sessionFile(ctx)
+        val cid = if (session.clientId != 0L) session.clientId else generateClientId()
         val j = JSONObject().apply {
             put("steamId64", session.steamId64)
             put("accountName", session.accountName)
@@ -87,6 +113,8 @@ object SteamSessionStore {
             put("cloudConflictPolicy", session.cloudConflictPolicy)
             put("lastCloudSyncMs", session.lastCloudSyncMs)
             put("lastCloudSummary", session.lastCloudSummary)
+            put("clientId", cid)
+            put("initialCloudPullSteamId", session.initialCloudPullSteamId)
         }
         try {
             tmp.writeText(j.toString(2), StandardCharsets.UTF_8)
@@ -98,6 +126,38 @@ object SteamSessionStore {
             Log.e(TAG, "Failed to save session.json: ${e.message}")
             tmp.delete()
         }
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun markInitialCloudPullDone(ctx: Context, steamId64: Long) {
+        val cur = load(ctx)
+        if (!cur.isValid || cur.steamId64 != steamId64) return
+        if (cur.initialCloudPullSteamId == steamId64) return
+        save(ctx, cur.copy(initialCloudPullSteamId = steamId64))
+    }
+
+    @JvmStatic
+    fun isInitialCloudPullDone(ctx: Context): Boolean {
+        val cur = load(ctx)
+        return cur.isValid && cur.initialCloudPullSteamId == cur.steamId64
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun ensureClientId(ctx: Context): Long {
+        val cur = load(ctx)
+        if (cur.clientId != 0L) return cur.clientId
+        val cid = generateClientId()
+        if (cur.isValid) {
+            save(ctx, cur.copy(clientId = cid))
+        }
+        return cid
+    }
+
+    private fun generateClientId(): Long {
+        val v = java.security.SecureRandom().nextLong() and Long.MAX_VALUE
+        return if (v == 0L) 1L else v
     }
 
     @JvmStatic

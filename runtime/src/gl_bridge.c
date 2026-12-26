@@ -91,7 +91,9 @@ static void glGetString_(CPU *c)
  * extra - an ES driver reports ES extension names the desktop game does not look for. */
 static int ext_hidden(const char *e)
 {
-    const char *h = getenv("W64_HIDE_EXT");
+    static int init = 0;
+    static const char *h = NULL;
+    if (!init) { h = getenv("W64_HIDE_EXT"); init = 1; }
     if (!h || !e) return 0;
     size_t n = strlen(e);
     for (const char *p = h; (p = strstr(p, e)); p += n)
@@ -129,8 +131,9 @@ static void glShaderSource_(CPU *c)
         memcpy(q, strs[i], l); q += l;
     }
     *q = 0;
-    static int dumped;
-    const char *dd = getenv("W64_SHADER_DUMP");
+    static int dumped, dd_init;
+    static const char *dd;
+    if (!dd_init) { dd = getenv("W64_SHADER_DUMP"); dd_init = 1; }
     if (dd && dumped < 400) {
         char fn[1024];
         snprintf(fn, sizeof fn, "%s/shader_%03d_%u.glsl", dd, dumped++, sh);
@@ -275,9 +278,9 @@ static void fstat_frame(uint64_t now)
 
 /* ---- Performance hint (Android 13+, ADPF) + Thermal Headroom feedback ----
  * A hint session tells Android, every frame, how much CPU the game thread used against the
- * frame budget (1 s / frame cap). We target 92% of the budget for steady 60/120 fps pacing on
- * Snapdragon 8 Gen 2 (AYN Thor), and smoothly relax to 105% if AThermal headroom >= 0.85 to
- * avoid hitting hard thermal throttling cliffs during long sessions.
+ * frame budget (1 s / frame cap). We target 95% of the budget so Snapdragon 8 Gen 2 DVFS stays
+ * on low-voltage energy-efficient OPPs whenever frame CPU work is well under budget, while
+ * smoothly relaxing to 103% if AThermal headroom >= 0.82 to avoid thermal throttling cliffs.
  * W64_NO_HINT=1 turns it off. */
 static struct {
     int state;
@@ -305,7 +308,7 @@ static void hint_apply_target(void)
 {
     if (!g_hint.s || !g_hint.update_target) return;
     int fps = g_hint.target_fps > 0 ? g_hint.target_fps : 60;
-    int pct = g_hint.thermal_relaxed ? 105 : 92;
+    int pct = g_hint.thermal_relaxed ? 103 : 95;
     int64_t target_ns = (1000000000ll / fps) * pct / 100;
     if (target_ns != g_hint.cur_target_ns) {
         g_hint.update_target(g_hint.s, target_ns);
@@ -334,7 +337,7 @@ static void hint_frame(uint64_t now_ns)
         int cap = g_hint.pending_fps > 0 ? g_hint.pending_fps : (e ? atoi(e) : 0);
         if (cap <= 0) cap = 60;
         g_hint.target_fps = cap;
-        int64_t init_ns = (1000000000ll / cap) * 92 / 100;
+        int64_t init_ns = (1000000000ll / cap) * 95 / 100;
         int32_t tid = (int32_t)syscall(SYS_gettid);
         void *m = mgr();
         g_hint.s = m ? make(m, &tid, 1, init_ns) : NULL;
@@ -356,10 +359,10 @@ static void hint_frame(uint64_t now_ns)
         g_hint.thermal_next_ns = now_ns + 10000000000ull;
         float hr = g_hint.thermal_headroom(g_hint.tm, 10);
         if (hr == hr && hr >= 0.0f) { /* !NaN */
-            if (!g_hint.thermal_relaxed && hr >= 0.85f) {
+            if (!g_hint.thermal_relaxed && hr >= 0.82f) {
                 g_hint.thermal_relaxed = 1;
                 hint_apply_target();
-            } else if (g_hint.thermal_relaxed && hr <= 0.70f) {
+            } else if (g_hint.thermal_relaxed && hr <= 0.68f) {
                 g_hint.thermal_relaxed = 0;
                 hint_apply_target();
             }
@@ -384,41 +387,53 @@ static void SDL_GL_SwapWindow_(CPU *c)
     uint64_t now = w64_now_ns();
     if (!g_t0) g_t0 = now;
     g_frames++;
-    const char *dir = getenv("W64_SHOT_DIR");
-    if (dir) {
-        double every = getenv("W64_SHOT_EVERY") ? atof(getenv("W64_SHOT_EVERY")) : 5.0;
-        if (!g_last_shot_ns || (double)(now - g_last_shot_ns) / 1e9 >= every) {
+    static int shot_init = 0;
+    static const char *shot_dir = NULL;
+    static double shot_every = 5.0;
+    if (!shot_init) {
+        shot_dir = getenv("W64_SHOT_DIR");
+        const char *se = getenv("W64_SHOT_EVERY");
+        if (se && *se) shot_every = atof(se);
+        shot_init = 1;
+    }
+    if (__builtin_expect(shot_dir != NULL, 0)) {
+        if (!g_last_shot_ns || (double)(now - g_last_shot_ns) / 1e9 >= shot_every) {
             char p[1024];
-            snprintf(p, sizeof p, "%s/f%06llu_%05.1fs.ppm", dir, (unsigned long long)g_frames, (double)(now - g_t0) / 1e9);
-            mkdir(dir, 0777);
+            snprintf(p, sizeof p, "%s/f%06llu_%05.1fs.ppm", shot_dir, (unsigned long long)g_frames, (double)(now - g_t0) / 1e9);
+            mkdir(shot_dir, 0777);
             capture(w, p);
             g_last_shot_ns = now;
             w64_log("[shot] %s", p);
         }
-    }
-    /* on-demand capture: create $W64_SHOT_DIR/req, get $W64_SHOT_DIR/req.ppm */
-    if (dir && (g_frames % 10) == 0) {
-        char rq[1024], out[1024];
-        snprintf(rq, sizeof rq, "%s/req", dir);
-        if (access(rq, F_OK) == 0) {
-            snprintf(out, sizeof out, "%s/req.ppm.tmp", dir);
-            capture(w, out);
-            char fin[1024];
-            snprintf(fin, sizeof fin, "%s/req.ppm", dir);
-            rename(out, fin);
-            unlink(rq);
+        /* on-demand capture: create $W64_SHOT_DIR/req, get $W64_SHOT_DIR/req.ppm */
+        if ((g_frames % 10) == 0) {
+            char rq[1024], out[1024];
+            snprintf(rq, sizeof rq, "%s/req", shot_dir);
+            if (access(rq, F_OK) == 0) {
+                snprintf(out, sizeof out, "%s/req.ppm.tmp", shot_dir);
+                capture(w, out);
+                char fin[1024];
+                snprintf(fin, sizeof fin, "%s/req.ppm", shot_dir);
+                rename(out, fin);
+                unlink(rq);
+            }
         }
     }
-    static uint64_t fps_t, fps_n;
-    fps_n++;
-    if (!fps_t) fps_t = now;
-    if (now - fps_t >= 5000000000ull) { w64_log("[fps] %.1f (frame %llu)", fps_n * 1e9 / (double)(now - fps_t), (unsigned long long)g_frames); fps_t = now; fps_n = 0; }
+    if (g_fstat < 0) fstat_start(now);
+    if (w64_trace || g_fstat) {
+        static uint64_t fps_t, fps_n;
+        fps_n++;
+        if (!fps_t) fps_t = now;
+        if (now - fps_t >= 5000000000ull) {
+            w64_log("[fps] %.1f (frame %llu)", fps_n * 1e9 / (double)(now - fps_t), (unsigned long long)g_frames);
+            fps_t = now; fps_n = 0;
+        }
+    }
     { void w64_slotstat_report(uint64_t); static uint64_t f0; if (g_frames - f0 >= 300) { w64_slotstat_report(g_frames - f0); f0 = g_frames; } }
     { void w64_apply_render_size(SDL_Window *); if ((g_frames % 60) == 1) w64_apply_render_size(w); }
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
-    { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
+    if ((g_frames % 60) == 1) { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
     hint_frame(now);
-    if (g_fstat < 0) fstat_start(now);
     if (!g_fstat) RET(SDL_GL_SwapWindow(w));
     fstat_frame(now);
     uint64_t s0 = w64_now_ns();
@@ -464,8 +479,10 @@ __attribute__((constructor)) static void gl_bridge_init(void)
     w64_register(g_gl_exports);
 }
 
+extern void w64_gl_es_on_context(void) __attribute__((weak));
 void w64_gl_on_context(void)
 {
+    if (w64_gl_es_on_context) w64_gl_es_on_context();
     static int once;
     if (once++) return;
     PFN_glGetString p = (PFN_glGetString)gl_host_proc("glGetString");

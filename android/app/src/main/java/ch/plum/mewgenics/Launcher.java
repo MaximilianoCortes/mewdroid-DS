@@ -47,6 +47,8 @@ public class Launcher extends Activity {
     private static final int PICK_SAVE_IMPORT = 2;
     private static final int PICK_SAVE_EXPORT = 3;
     private static final int PICK_EXPORT_LOG = 4;
+    private static final int PICK_ZIP_EXPORT = 5;
+    private static final int PICK_ZIP_IMPORT = 6;
 
     static final String PREFS = "mewgenics";
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
@@ -59,6 +61,8 @@ public class Launcher extends Activity {
     static final String PREF_CLEAN_TOP_HUD = "clean_top_hud";// experimental (OFF by default): hide redundant bottom HUD on top screen
     static final String PREF_COMBAT_ZOOM = "combat_auto_zoom";// experimental (OFF by default): native engine zoom-in on combat start
     static final String PREF_RIGHT_STICK_AIM = "right_stick_aim";// swap Right Stick -> aim cursor on top screen (toggleable live in-game)
+    static final String PREF_LID_AUTOPAUSE = "lid_autopause";// auto-pause & power-save when clamshell lid closes (ON by default)
+    static final String PREF_ECO_AMOLED = "eco_amoled";      // AMOLED Eco Dim mode for bottom display (lower brightness + faster idle dim)
     /** Long-press shortcut "Options" (publishOptionsShortcut): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
@@ -486,16 +490,22 @@ public class Launcher extends Activity {
         View t1 = toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS);
         View t2 = toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD);
         View t3 = toggleRow(R.string.combat_zoom_label, getString(R.string.combat_zoom_help), prefs.getBoolean(PREF_COMBAT_ZOOM, false), true, PREF_COMBAT_ZOOM);
+        View t4 = toggleRow(R.string.lid_autopause_label, getString(R.string.lid_autopause_help), prefs.getBoolean(PREF_LID_AUTOPAUSE, true), true, PREF_LID_AUTOPAUSE);
+        View t5 = toggleRow(R.string.eco_amoled_label, getString(R.string.eco_amoled_help), prefs.getBoolean(PREF_ECO_AMOLED, false), true, PREF_ECO_AMOLED);
         t0.setBackground(stripedRowStates(STRIP_CLEAR));
         t1.setBackground(stripedRowStates(STRIP_LIGHT));
         t2.setBackground(stripedRowStates(STRIP_CLEAR));
         t3.setBackground(stripedRowStates(STRIP_LIGHT));
-        p.addView(t0); p.addView(t1); p.addView(t2); p.addView(t3);
+        t4.setBackground(stripedRowStates(STRIP_CLEAR));
+        t5.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(t0); p.addView(t1); p.addView(t2); p.addView(t3); p.addView(t4); p.addView(t5);
 
         p.addView(heading(R.string.hdr_saves));
         saveStatus = note("");
         p.addView(saveStatus);
         p.addView(buttons(button(R.string.btn_import_save, v -> pickSaveImport()), button(R.string.btn_export_save, v -> pickSaveExportSlot())));
+        p.addView(buttons(button(R.string.btn_export_zip, v -> pickZipExport()), button(R.string.btn_import_zip, v -> pickZipImportOrRestore())));
+        p.addView(buttons(button(R.string.steam_btn_sync_now, v -> ch.plum.mewgenics.steam.SteamUiController.syncCloudNow(this, this::refresh))));
 
         p.addView(heading(R.string.hdr_game_data));
         dataInfo = note("");
@@ -1042,6 +1052,13 @@ public class Launcher extends Activity {
             if (gameLaunched) {
                 gameLaunched = false;
                 note = readCrashHint(new File(userDir(this), "runtime.log"));
+                ch.plum.mewgenics.steam.SteamUiController.syncAfterGameReturn(this, summary -> {
+                    refreshInfo();
+                    if (status != null && (status.getText() == null || status.getText().length() == 0)) {
+                        say(summary, false);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                });
             }
             say(note, note != null);
         }
@@ -1134,6 +1151,8 @@ public class Launcher extends Activity {
         i.putExtra(PREF_THOR_CONTROLS, prefs.getBoolean(PREF_THOR_CONTROLS, true));
         i.putExtra(PREF_CLEAN_TOP_HUD, prefs.getBoolean(PREF_CLEAN_TOP_HUD, false));
         i.putExtra(PREF_COMBAT_ZOOM, prefs.getBoolean(PREF_COMBAT_ZOOM, false));
+        i.putExtra(PREF_LID_AUTOPAUSE, prefs.getBoolean(PREF_LID_AUTOPAUSE, true));
+        i.putExtra(PREF_ECO_AMOLED, prefs.getBoolean(PREF_ECO_AMOLED, false));
         gameLaunched = true;
         if (sheetWrap != null) {
             // Smoothly whisk away the torn-paper menu & UI, leaving ONLY the Charcoal DS on the
@@ -1306,6 +1325,66 @@ public class Launcher extends Activity {
                 .show();
     }
 
+    private void pickZipExport() {
+        String ts = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date());
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, "MewDroid-saves-" + ts + ".zip");
+        try {
+            startActivityForResult(i, PICK_ZIP_EXPORT);
+        } catch (Exception e) {
+            say(getString(R.string.save_export_failed, String.valueOf(e.getMessage())), true);
+        }
+    }
+
+    private void pickZipImportOrRestore() {
+        java.util.List<File> autoBackups = ch.plum.mewgenics.steam.SteamCloudManager.listBackupZips(userDir(this));
+        if (autoBackups.isEmpty()) {
+            openZipImportDocument();
+            return;
+        }
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault());
+        String[] items = new String[autoBackups.size() + 1];
+        items[0] = getString(R.string.dlg_zip_pick_file);
+        for (int i = 0; i < autoBackups.size(); i++) {
+            File f = autoBackups.get(i);
+            long kb = Math.max(1L, (f.length() + 1023L) / 1024L);
+            items[i + 1] = f.getName() + " (" + kb + " KB · " + fmt.format(new java.util.Date(f.lastModified())) + ")";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dlg_zip_import_title)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        openZipImportDocument();
+                    } else {
+                        File chosen = autoBackups.get(which - 1);
+                        say(getString(R.string.status_restoring_zip), false);
+                        new Thread(() -> {
+                            SaveManager.Result r = SaveManager.importBackupZipFile(this, chosen, userDir(this));
+                            ui.post(() -> {
+                                refresh();
+                                say(r.message, !r.ok);
+                            });
+                        }, "zip-restore").start();
+                    }
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void openZipImportDocument() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/octet-stream", "*/*" });
+        try {
+            startActivityForResult(i, PICK_ZIP_IMPORT);
+        } catch (Exception e) {
+            say(getString(R.string.save_import_failed, String.valueOf(e.getMessage())), true);
+        }
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
@@ -1313,10 +1392,11 @@ public class Launcher extends Activity {
         if (req == PICK_EXPORT_LOG) {
             final String hdr = buildDiagnosticHeader();
             final File udir = userDir(this);
+            final File clog = ch.plum.mewgenics.steam.SteamSessionStore.cloudLogFile(this);
             say(getString(R.string.status_log_exporting), false);
             new Thread(() -> {
                 try {
-                    String content = LogExporter.buildFullExport(hdr, udir, "runtime.log");
+                    String content = LogExporter.buildFullExport(hdr, udir, "runtime.log", clog);
                     long n = LogExporter.writeToUri(getContentResolver(), uri, content);
                     ui.post(() -> say(getString(R.string.status_log_exported, Math.max(1L, (n + 1023L) / 1024L)), false));
                 } catch (Exception e) {
@@ -1335,6 +1415,25 @@ public class Launcher extends Activity {
                 SaveManager.Result r = SaveManager.exportSave(this, getContentResolver(), userDir(this), slot, uri);
                 ui.post(() -> say(r.message, !r.ok));
             }, "save-export").start();
+            return;
+        }
+        if (req == PICK_ZIP_EXPORT) {
+            say(getString(R.string.status_exporting_zip), false);
+            new Thread(() -> {
+                SaveManager.Result r = SaveManager.exportBackupZip(this, getContentResolver(), userDir(this), uri);
+                ui.post(() -> say(r.message, !r.ok));
+            }, "zip-export").start();
+            return;
+        }
+        if (req == PICK_ZIP_IMPORT) {
+            say(getString(R.string.status_restoring_zip), false);
+            new Thread(() -> {
+                SaveManager.Result r = SaveManager.importBackupZip(this, getContentResolver(), uri, userDir(this));
+                ui.post(() -> {
+                    refresh();
+                    say(r.message, !r.ok);
+                });
+            }, "zip-import").start();
             return;
         }
         if (req != PICK_FOLDER) return;

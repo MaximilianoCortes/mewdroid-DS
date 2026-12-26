@@ -169,15 +169,160 @@ final class SaveManager {
         if (!src.isFile() || src.length() == 0) {
             return new Result(false, ctx.getString(R.string.status_slot_empty, slotIndex + 1));
         }
-        try (InputStream in = new FileInputStream(src); OutputStream out = cr.openOutputStream(dstUri)) {
+        try (OutputStream out = cr.openOutputStream(dstUri)) {
             if (out == null) return new Result(false, ctx.getString(R.string.save_err_write));
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            byte[] data = ch.plum.mewgenics.steam.SteamCloudManager.readConsistentSaveBytes(ctx, src);
+            out.write(data);
             return new Result(true, ctx.getString(R.string.save_export_ok, slotIndex + 1, src.getName()));
         } catch (Exception e) {
             return new Result(false, ctx.getString(R.string.save_export_failed, e.getMessage()));
         }
+    }
+
+    /** Exports all local .sav files for the active profile into a single .zip archive. */
+    static Result exportBackupZip(Context ctx, ContentResolver cr, File userDir, Uri dstUri) {
+        File dir = savesDir(ctx, userDir);
+        File[] all = dir.listFiles();
+        java.util.List<File> savs = new java.util.ArrayList<>();
+        if (all != null) {
+            for (File f : all) {
+                if (f.isFile() && f.length() > 0 && f.getName().toLowerCase(Locale.ROOT).endsWith(".sav")
+                        && !f.getName().equalsIgnoreCase("test00.sav")) {
+                    savs.add(f);
+                }
+            }
+        }
+        if (savs.isEmpty()) {
+            return new Result(false, ctx.getString(R.string.save_zip_none_local));
+        }
+        try (OutputStream os = cr.openOutputStream(dstUri)) {
+            if (os == null) return new Result(false, ctx.getString(R.string.save_err_write));
+            try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(os)) {
+                for (File f : savs) {
+                    byte[] data = ch.plum.mewgenics.steam.SteamCloudManager.readConsistentSaveBytes(ctx, f);
+                    java.util.zip.ZipEntry ze = new java.util.zip.ZipEntry(f.getName());
+                    ze.setTime(f.lastModified());
+                    zos.putNextEntry(ze);
+                    zos.write(data);
+                    zos.closeEntry();
+                }
+            }
+            return new Result(true, ctx.getString(R.string.save_zip_export_ok, savs.size()));
+        } catch (Exception e) {
+            return new Result(false, ctx.getString(R.string.save_export_failed, e.getMessage()));
+        }
+    }
+
+    /** Restores validated .sav files from a user-selected .zip backup URI. */
+    static Result importBackupZip(Context ctx, ContentResolver cr, Uri srcUri, File userDir) {
+        try (InputStream in = cr.openInputStream(srcUri)) {
+            if (in == null) return new Result(false, ctx.getString(R.string.save_err_open));
+            return importBackupZipStream(ctx, in, userDir);
+        } catch (Exception e) {
+            return new Result(false, ctx.getString(R.string.save_import_failed, e.getMessage()));
+        }
+    }
+
+    /** Restores validated .sav files from a local automatic rotating backup .zip file. */
+    static Result importBackupZipFile(Context ctx, File zipFile, File userDir) {
+        if (zipFile == null || !zipFile.isFile()) {
+            return new Result(false, ctx.getString(R.string.save_err_open));
+        }
+        try (InputStream in = new FileInputStream(zipFile)) {
+            return importBackupZipStream(ctx, in, userDir);
+        } catch (Exception e) {
+            return new Result(false, ctx.getString(R.string.save_import_failed, e.getMessage()));
+        }
+    }
+
+    private static Result importBackupZipStream(Context ctx, InputStream rawIn, File userDir) {
+        File dir = savesDir(ctx, userDir);
+        dir.mkdirs();
+        java.util.List<File> staged = new java.util.ArrayList<>();
+        java.util.List<String> names = new java.util.ArrayList<>();
+        byte[] magic = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
+        try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(rawIn)) {
+            java.util.zip.ZipEntry ze;
+            byte[] buf = new byte[65536];
+            while ((ze = zis.getNextEntry()) != null) {
+                if (ze.isDirectory()) continue;
+                String base = new File(ze.getName().replace('\\', '/')).getName();
+                if (base.isEmpty() || base.contains("..") || !base.toLowerCase(Locale.ROOT).endsWith(".sav")
+                        || base.equalsIgnoreCase("test00.sav")) {
+                    continue;
+                }
+                File tmp = new File(dir, base + ".zip_tmp");
+                File work = new File(ctx.getCacheDir(), base + ".zip_check");
+                try {
+                    try (OutputStream out = new FileOutputStream(tmp)) {
+                        int n;
+                        while ((n = zis.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    if (tmp.length() < 16) {
+                        tmp.delete();
+                        continue;
+                    }
+                    byte[] hdr = new byte[16];
+                    try (InputStream hi = new FileInputStream(tmp)) {
+                        if (readFully(hi, hdr) < 16 || !bytesEqual(hdr, magic)) {
+                            tmp.delete();
+                            continue;
+                        }
+                    }
+                    MewSave.readableCopy(tmp, work);
+                    try (SQLiteDatabase db = SQLiteDatabase.openDatabase(work.getPath(), null,
+                            SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS)) {
+                        if (!tableExists(db, "properties") && !tableExists(db, "cats")) {
+                            tmp.delete();
+                            continue;
+                        }
+                        try (Cursor c = db.rawQuery("PRAGMA quick_check(1)", null)) {
+                            if (!c.moveToFirst() || !"ok".equals(c.getString(0))) {
+                                tmp.delete();
+                                continue;
+                            }
+                        }
+                    }
+                    staged.add(tmp);
+                    names.add(base);
+                } catch (Exception ignored) {
+                    tmp.delete();
+                } finally {
+                    SQLiteDatabase.deleteDatabase(work);
+                }
+            }
+        } catch (Exception e) {
+            for (File f : staged) f.delete();
+            return new Result(false, ctx.getString(R.string.save_import_failed, e.getMessage()));
+        }
+
+        if (staged.isEmpty()) {
+            return new Result(false, ctx.getString(R.string.save_zip_empty));
+        }
+
+        // Back up existing saves before replacing anything
+        ch.plum.mewgenics.steam.SteamCloudManager.createRotatingBackupZip(userDir, dir, "pre_zip_import");
+
+        int restored = 0;
+        for (int i = 0; i < staged.size(); i++) {
+            File tmp = staged.get(i);
+            File target = new File(dir, names.get(i));
+            new File(target.getPath() + "-wal").delete();
+            new File(target.getPath() + "-shm").delete();
+            new File(target.getPath() + "-journal").delete();
+            if (!tmp.renameTo(target)) {
+                target.delete();
+                if (!tmp.renameTo(target)) {
+                    tmp.delete();
+                    continue;
+                }
+            }
+            restored++;
+        }
+        if (restored == 0) {
+            return new Result(false, ctx.getString(R.string.save_err_overwrite));
+        }
+        return new Result(true, ctx.getString(R.string.save_zip_import_ok, restored));
     }
 
     private static boolean tableExists(SQLiteDatabase db, String name) {

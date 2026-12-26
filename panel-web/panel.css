@@ -482,6 +482,16 @@ canvas.gato.ya { opacity: 1; }
 /* ---- Phase 4: AYN Thor AMOLED #000000 theme, L1/R1 card focus, Trackpad & Steam HUD ---- */
 .panel.amoled, .panel.amoled .fondo { background: #000000 !important; background-image: none !important; }
 .panel.amoled .equipo, .panel.amoled .resumen, .panel.amoled .ajustes { background: #000000; }
+.panel.eco-amoled, .panel.eco-amoled .fondo, .panel.eco-amoled .equipo,
+.panel.eco-amoled .resumen, .panel.eco-amoled .ajustes, .panel.eco-amoled .overlay-ds {
+  background: #000000 !important; background-image: none !important; --anda: paused;
+}
+.panel.eco-amoled .marcador, .panel.eco-amoled .orden, .panel.eco-amoled .ataques,
+.panel.eco-amoled .abajo, .panel.eco-amoled .equipo, .panel.eco-amoled .rival {
+  filter: brightness(0.76);
+}
+.panel.eco-amoled.atenuado .atenua { opacity: .85; transition: opacity 1.1s; }
+.panel.eco-amoled.dormido .atenua { opacity: .96; }
 .thor-focus {
   outline: 5px solid #f5c84c !important;
   outline-offset: 3px;

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
+import `in`.dragonbra.javasteam.base.IPacketMsg
 import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EOSType
 import `in`.dragonbra.javasteam.enums.EResult
@@ -14,6 +15,7 @@ import `in`.dragonbra.javasteam.rpc.service.Cloud
 import `in`.dragonbra.javasteam.steam.authentication.AuthSessionDetails
 import `in`.dragonbra.javasteam.steam.authentication.IAuthenticator
 import `in`.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged
+import `in`.dragonbra.javasteam.steam.handlers.ClientMsgHandler
 import `in`.dragonbra.javasteam.steam.handlers.steamfriends.SteamFriends
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
@@ -60,6 +62,78 @@ data class SteamAuthResult(
 object SteamClientService {
     private const val TAG = "MewSteam"
 
+    private data class StoreUserStatsReply(
+        val eresult: EResult,
+        val crcStats: Int,
+        val statsOutOfDate: Boolean,
+        val failedValidationCount: Int
+    )
+
+    /**
+     * JavaSteam's built-in `SteamUserStats` handler does not listen for `ClientStoreUserStatsResponse`
+     * or `ClientStatsUpdated`. Registering this lightweight handler lets us await server confirmation,
+     * track the updated `crc_stats` across multiple unlocks in a session, and retry on `stats_out_of_date`.
+     */
+    private class StoreUserStatsHandler : ClientMsgHandler() {
+        override fun handleMsg(packetMsg: IPacketMsg) {
+            when (packetMsg.msgType) {
+                EMsg.ClientStoreUserStatsResponse -> {
+                    try {
+                        val msg = ClientMsgProtobuf<SteammessagesClientserverUserstats.CMsgClientStoreUserStatsResponse.Builder>(
+                            SteammessagesClientserverUserstats.CMsgClientStoreUserStatsResponse::class.java,
+                            packetMsg
+                        )
+                        val body = msg.body
+                        if (body.gameId == 0L || body.gameId == SteamSessionStore.APP_ID.toLong()) {
+                            val res = EResult.from(body.eresult) ?: EResult.Fail
+                            if (body.hasCrcStats() || body.crcStats != 0) {
+                                lastCrcStats = body.crcStats
+                            }
+                            Log.i(
+                                TAG,
+                                "ClientStoreUserStatsResponse: eresult=$res crc=${body.crcStats} outOfDate=${body.statsOutOfDate} failedVal=${body.statsFailedValidationCount}"
+                            )
+                            storeStatsWaiter?.complete(
+                                StoreUserStatsReply(
+                                    eresult = res,
+                                    crcStats = body.crcStats,
+                                    statsOutOfDate = body.statsOutOfDate,
+                                    failedValidationCount = body.statsFailedValidationCount
+                                )
+                            )
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Error decoding ClientStoreUserStatsResponse: ${e.message}")
+                    }
+                }
+                EMsg.ClientStatsUpdated -> {
+                    try {
+                        val msg = ClientMsgProtobuf<SteammessagesClientserverUserstats.CMsgClientStatsUpdated.Builder>(
+                            SteammessagesClientserverUserstats.CMsgClientStatsUpdated::class.java,
+                            packetMsg
+                        )
+                        val body = msg.body
+                        if (body.gameId == SteamSessionStore.APP_ID.toLong()) {
+                            if (body.crcStats != 0) {
+                                lastCrcStats = body.crcStats
+                            }
+                            for (st in body.updatedStatsList) {
+                                if (schema.achievementsByStatId.containsKey(st.statId)) {
+                                    remoteStatMasks[st.statId] = st.statValue
+                                } else {
+                                    remoteStatValues[st.statId] = st.statValue
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Error decoding ClientStatsUpdated: ${e.message}")
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
     private val bcReady = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val connectMutex = Mutex()
@@ -72,6 +146,7 @@ object SteamClientService {
 
     @Volatile private var connected = false
     @Volatile private var loggedOn = false
+    @Volatile private var playingAnnounced = false
     @Volatile private var currentSteamId: Long = 0L
     @Volatile private var currentPersona: String = ""
     @Volatile private var lastCrcStats: Int = 0
@@ -84,6 +159,7 @@ object SteamClientService {
 
     @Volatile private var connectWaiter: CompletableDeferred<Boolean>? = null
     @Volatile private var logonWaiter: CompletableDeferred<LoggedOnCallback>? = null
+    @Volatile private var storeStatsWaiter: CompletableDeferred<StoreUserStatsReply>? = null
 
     private fun ensureBouncyCastle() {
         if (bcReady.compareAndSet(false, true)) {
@@ -116,6 +192,7 @@ object SteamClientService {
         teardownLocked()
 
         val sc = SteamClient()
+        sc.addHandler(StoreUserStatsHandler())
         val mgr = CallbackManager(sc)
         client = sc
         callbackMgr = mgr
@@ -132,9 +209,11 @@ object SteamClientService {
             val wasLogged = loggedOn
             connected = false
             loggedOn = false
+            playingAnnounced = false
             Log.i(TAG, "Disconnected from Steam CM3 (userInitiated=${cb.isUserInitiated})")
             connectWaiter?.complete(false)
             logonWaiter?.complete(LoggedOnCallback(EResult.NoConnection))
+            storeStatsWaiter?.complete(StoreUserStatsReply(EResult.NoConnection, 0, false, 0))
             if (wasLogged) {
                 SteamNativeBridge.pushIdentityFromState(currentSteamId, currentPersona, loggedOn = false)
             }
@@ -175,6 +254,9 @@ object SteamClientService {
     private fun teardownLocked() {
         connected = false
         loggedOn = false
+        playingAnnounced = false
+        storeStatsWaiter?.complete(StoreUserStatsReply(EResult.NoConnection, 0, false, 0))
+        storeStatsWaiter = null
         pumpJob?.cancel()
         pumpJob = null
         subs.forEach { runCatching { it.close() } }
@@ -386,7 +468,9 @@ object SteamClientService {
             autoCloudEnabled = prev.autoCloudEnabled,
             cloudConflictPolicy = prev.cloudConflictPolicy,
             lastCloudSyncMs = prev.lastCloudSyncMs,
-            lastCloudSummary = prev.lastCloudSummary
+            lastCloudSummary = prev.lastCloudSummary,
+            clientId = prev.clientId,
+            initialCloudPullSteamId = if (prev.steamId64 == sid) prev.initialCloudPullSteamId else 0L
         )
         SteamSessionStore.save(ctx, saved)
         return SteamAuthResult(true, "Signed in as $persona ($sid)", saved)
@@ -425,6 +509,7 @@ object SteamClientService {
                 )
             }
             sc.send(msg)
+            playingAnnounced = playing
             Log.i(TAG, "Sent CMsgClientGamesPlayed(playing=$playing, appId=${SteamSessionStore.APP_ID})")
         } catch (e: Exception) {
             Log.w(TAG, "Failed sending CMsgClientGamesPlayed: ${e.message}")
@@ -557,12 +642,43 @@ object SteamClientService {
 
     /**
      * Merges pending achievements & stats from SQLite with the last known remote bitmasks
-     * (bitwise OR for unlocks, filtering out unknown Beta achievements) and sends
-     * `CMsgClientStoreUserStats2` over Steam3 CM.
+     * (bitwise OR for unlocks, filtering out unknown Beta achievements), sends
+     * `CMsgClientStoreUserStats2` over Steam3 CM, and awaits `CMsgClientStoreUserStatsResponse`.
      */
     suspend fun flushPendingStats(ctx: Context): Boolean = withContext(Dispatchers.IO) {
         statsMutex.withLock {
             flushPendingLocked(ctx)
+        }
+    }
+
+    private fun refreshAuthoritativeStatsLocked(ctx: Context, sc: SteamClient, sid: Long): Boolean {
+        return try {
+            val userStats = sc.getHandler(SteamUserStats::class.java) ?: return false
+            val cb = userStats.getUserStats(SteamSessionStore.APP_ID, SteamID(sid))
+                .toFuture()
+                .get(20, TimeUnit.SECONDS)
+            if (cb.result != EResult.OK) {
+                Log.w(TAG, "GetUserStats before store returned ${cb.result}")
+                return false
+            }
+            lastCrcStats = cb.crcStats
+            val rawSchema = cb.schema?.toByteArray() ?: ByteArray(0)
+            if (rawSchema.isNotEmpty()) {
+                SteamStatsSchema.saveRaw(ctx, rawSchema)
+                schema = SteamStatsSchema.parseBinary(rawSchema)
+            } else if (cb.schemaKeyValues != null) {
+                schema = SteamStatsSchema.parseKeyValue(cb.schemaKeyValues)
+            }
+            remoteStatMasks.clear()
+            remoteStatValues.clear()
+            for (st in cb.stats) {
+                if (schema.achievementsByStatId.containsKey(st.statId)) remoteStatMasks[st.statId] = st.statValue
+                else remoteStatValues[st.statId] = st.statValue
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed fetching bitmasks before store: ${e.message}")
+            false
         }
     }
 
@@ -583,116 +699,144 @@ object SteamClientService {
         val sid = currentSteamId
         if (sid == 0L) return false
 
-        // If we haven't fetched remote bitmasks in this session yet, do NOT blindly overwrite bitmasks!
-        if (schema.isEmpty || (remoteStatMasks.isEmpty() && schema.achievementsByStatId.isNotEmpty())) {
-            Log.i(TAG, "Fetching authoritative remote bitmasks before storing stats...")
-            try {
-                val userStats = sc.getHandler(SteamUserStats::class.java) ?: return false
-                val cb = userStats.getUserStats(SteamSessionStore.APP_ID, SteamID(sid))
-                    .toFuture()
-                    .get(20, TimeUnit.SECONDS)
-                if (cb.result != EResult.OK) return false
-                lastCrcStats = cb.crcStats
-                val rawSchema = cb.schema?.toByteArray() ?: ByteArray(0)
-                if (rawSchema.isNotEmpty()) {
-                    SteamStatsSchema.saveRaw(ctx, rawSchema)
-                    schema = SteamStatsSchema.parseBinary(rawSchema)
+        // Steam may reject StoreUserStats2 if the session has not announced playing AppID 686060
+        // (for instance, when flushing offline achievements from SteamCloudWorker after exit).
+        val tempAnnounce = !playingAnnounced
+        if (tempAnnounce) {
+            announcePlaying(true)
+            delay(200L)
+        }
+
+        try {
+            for (attempt in 0 until 2) {
+                val needRefresh = attempt > 0 || schema.isEmpty ||
+                    (remoteStatMasks.isEmpty() && schema.achievementsByStatId.isNotEmpty())
+                if (needRefresh) {
+                    Log.i(TAG, "Fetching authoritative remote bitmasks (attempt=${attempt + 1})...")
+                    if (!refreshAuthoritativeStatsLocked(ctx, sc, sid)) return false
                 }
-                remoteStatMasks.clear()
-                remoteStatValues.clear()
-                for (st in cb.stats) {
-                    if (schema.achievementsByStatId.containsKey(st.statId)) remoteStatMasks[st.statId] = st.statValue
-                    else remoteStatValues[st.statId] = st.statValue
+
+                val updatedMasks = LinkedHashMap<Int, Int>()
+                val flushedAchNames = mutableListOf<String>()
+                val skippedBetaNames = mutableListOf<String>()
+
+                for (p in pendingAchs) {
+                    val def = schema.achievementsByName[p.apiName]
+                    if (def == null) {
+                        // Unknown achievement (e.g. Beta-only achievement not yet in public Steam schema):
+                        // DO NOT send to Steam; drop from pending queue with warning.
+                        Log.w(TAG, "Filtering unknown/beta achievement '${p.apiName}' (not in schema)")
+                        skippedBetaNames += p.apiName
+                        continue
+                    }
+                    val curMask = updatedMasks[def.statId] ?: remoteStatMasks[def.statId] ?: 0
+                    val bit = 1 shl def.bitIndex
+                    val nextMask = if (p.unlocked) (curMask or bit) else (curMask and bit.inv())
+                    updatedMasks[def.statId] = nextMask
+                    flushedAchNames += p.apiName
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed fetching bitmasks before store: ${e.message}")
+
+                val updatedStats = LinkedHashMap<Int, Int>()
+                val flushedStatNames = mutableListOf<String>()
+                for (p in pendingStats) {
+                    val def = schema.statsByName[p.apiName]
+                    if (def == null) {
+                        Log.w(TAG, "Filtering unknown/beta stat '${p.apiName}' (not in schema)")
+                        flushedStatNames += p.apiName
+                        continue
+                    }
+                    val encoded = if (def.isFloat) java.lang.Float.floatToRawIntBits(p.floatVal) else p.intVal
+                    updatedStats[def.statId] = encoded
+                    flushedStatNames += p.apiName
+                }
+
+                if (updatedMasks.isEmpty() && updatedStats.isEmpty()) {
+                    db.clearPendingAchievements(skippedBetaNames)
+                    db.clearPendingStats(flushedStatNames)
+                    return true
+                }
+
+                val msg = ClientMsgProtobuf<SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Builder>(
+                    SteammessagesClientserverUserstats.CMsgClientStoreUserStats2::class.java,
+                    EMsg.ClientStoreUserStats2
+                ).apply {
+                    sourceJobID = sc.getNextJobID()
+                    protoHeader.routingAppid = SteamSessionStore.APP_ID
+                    body.gameId = SteamSessionStore.APP_ID.toLong()
+                    body.settorSteamId = sid
+                    body.setteeSteamId = sid
+                    body.crcStats = lastCrcStats
+                    body.explicitReset = false
+                }
+
+                for ((statId, mask) in updatedMasks) {
+                    msg.body.addStats(
+                        SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Stats.newBuilder()
+                            .setStatId(statId)
+                            .setStatValue(mask)
+                            .build()
+                    )
+                }
+                for ((statId, value) in updatedStats) {
+                    msg.body.addStats(
+                        SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Stats.newBuilder()
+                            .setStatId(statId)
+                            .setStatValue(value)
+                            .build()
+                    )
+                }
+
+                val waiter = CompletableDeferred<StoreUserStatsReply>()
+                storeStatsWaiter = waiter
+                sc.send(msg)
+                Log.i(TAG, "Sent CMsgClientStoreUserStats2 (crc=$lastCrcStats): ${updatedMasks.size} ach bitfields, ${updatedStats.size} stats (filtered=${skippedBetaNames.size})")
+
+                val reply = try {
+                    withTimeout(15_000L) { waiter.await() }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Timed out waiting for ClientStoreUserStatsResponse — keeping queue for retry")
+                    SteamSessionStore.appendCloudLog(ctx, "Achievements store timed out (kept queued for retry)")
+                    return false
+                } finally {
+                    if (storeStatsWaiter === waiter) storeStatsWaiter = null
+                }
+
+                if (reply.eresult == EResult.OK && !reply.statsOutOfDate) {
+                    if (reply.crcStats != 0) lastCrcStats = reply.crcStats
+                    for ((statId, mask) in updatedMasks) remoteStatMasks[statId] = mask
+                    for ((statId, value) in updatedStats) remoteStatValues[statId] = value
+                    db.clearPendingAchievements(flushedAchNames + skippedBetaNames)
+                    db.clearPendingStats(flushedStatNames)
+                    SteamNativeBridge.notifyStatsStored(ok = true)
+                    for (name in flushedAchNames) {
+                        SteamNativeBridge.notifyAchievementStored(name)
+                    }
+                    SteamSessionStore.appendCloudLog(
+                        ctx,
+                        "Achievements/stats synced to Steam OK (${flushedAchNames.size} ach, ${flushedStatNames.size} stats, crc=$lastCrcStats)"
+                    )
+                    return true
+                }
+
+                if (reply.statsOutOfDate && attempt == 0) {
+                    Log.w(TAG, "ClientStoreUserStatsResponse returned stats_out_of_date — refreshing remote bitmasks & retrying")
+                    SteamSessionStore.appendCloudLog(ctx, "Achievements stats_out_of_date — refreshing & retrying")
+                    continue
+                }
+
+                Log.w(TAG, "ClientStoreUserStatsResponse failed: ${reply.eresult} (outOfDate=${reply.statsOutOfDate}, failedVal=${reply.failedValidationCount}) — keeping pending queue")
+                SteamSessionStore.appendCloudLog(ctx, "Achievements store failed: ${reply.eresult} (kept queued for retry)")
+                SteamNativeBridge.notifyStatsStored(ok = false)
                 return false
             }
-        }
-
-        val updatedMasks = LinkedHashMap<Int, Int>()
-        val flushedAchNames = mutableListOf<String>()
-        val skippedBetaNames = mutableListOf<String>()
-
-        for (p in pendingAchs) {
-            val def = schema.achievementsByName[p.apiName]
-            if (def == null) {
-                // Unknown achievement (e.g. Beta-only achievement not yet in public Steam schema):
-                // DO NOT send to Steam; drop from pending queue with warning.
-                Log.w(TAG, "Filtering unknown/beta achievement '${p.apiName}' (not in schema)")
-                skippedBetaNames += p.apiName
-                continue
-            }
-            val curMask = updatedMasks[def.statId] ?: remoteStatMasks[def.statId] ?: 0
-            val bit = 1 shl def.bitIndex
-            val nextMask = if (p.unlocked) (curMask or bit) else (curMask and bit.inv())
-            updatedMasks[def.statId] = nextMask
-            flushedAchNames += p.apiName
-        }
-
-        val updatedStats = LinkedHashMap<Int, Int>()
-        val flushedStatNames = mutableListOf<String>()
-        for (p in pendingStats) {
-            val def = schema.statsByName[p.apiName]
-            if (def == null) {
-                Log.w(TAG, "Filtering unknown/beta stat '${p.apiName}' (not in schema)")
-                flushedStatNames += p.apiName
-                continue
-            }
-            val encoded = if (def.isFloat) java.lang.Float.floatToRawIntBits(p.floatVal) else p.intVal
-            updatedStats[def.statId] = encoded
-            flushedStatNames += p.apiName
-        }
-
-        if (updatedMasks.isEmpty() && updatedStats.isEmpty()) {
-            db.clearPendingAchievements(skippedBetaNames)
-            db.clearPendingStats(flushedStatNames)
-            return true
-        }
-
-        return try {
-            val msg = ClientMsgProtobuf<SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Builder>(
-                SteammessagesClientserverUserstats.CMsgClientStoreUserStats2::class.java,
-                EMsg.ClientStoreUserStats2
-            )
-            msg.body.gameId = SteamSessionStore.APP_ID.toLong()
-            msg.body.settorSteamId = sid
-            msg.body.setteeSteamId = sid
-            msg.body.crcStats = lastCrcStats
-            msg.body.explicitReset = false
-
-            for ((statId, mask) in updatedMasks) {
-                msg.body.addStats(
-                    SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Stats.newBuilder()
-                        .setStatId(statId)
-                        .setStatValue(mask)
-                        .build()
-                )
-                remoteStatMasks[statId] = mask
-            }
-            for ((statId, value) in updatedStats) {
-                msg.body.addStats(
-                    SteammessagesClientserverUserstats.CMsgClientStoreUserStats2.Stats.newBuilder()
-                        .setStatId(statId)
-                        .setStatValue(value)
-                        .build()
-                )
-                remoteStatValues[statId] = value
-            }
-
-            sc.send(msg)
-            Log.i(TAG, "Sent CMsgClientStoreUserStats2: ${updatedMasks.size} ach bitfields, ${updatedStats.size} stats (filtered=${skippedBetaNames.size})")
-
-            db.clearPendingAchievements(flushedAchNames + skippedBetaNames)
-            db.clearPendingStats(flushedStatNames)
-            SteamNativeBridge.notifyStatsStored(ok = true)
-            for (name in flushedAchNames) {
-                SteamNativeBridge.notifyAchievementStored(name)
-            }
-            true
+            return false
         } catch (e: Exception) {
             Log.w(TAG, "Failed sending CMsgClientStoreUserStats2: ${e.message}")
-            false
+            return false
+        } finally {
+            if (tempAnnounce) {
+                announcePlaying(false)
+            }
         }
     }
 }

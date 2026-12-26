@@ -39,7 +39,7 @@ object SteamUiController {
         val s = SteamSessionStore.load(activity)
         if (!s.isValid) return activity.getString(R.string.steam_signed_out)
         val name = s.personaName.ifBlank { s.accountName }
-        val betaLock = if (GameProfile.isBetaOrCustomBuild(activity)) {
+        val betaLock = if (GameProfile.isCloudPushBlocked(activity)) {
             " · " + activity.getString(R.string.steam_beta_cloud_locked)
         } else ""
         val cloud = if (s.lastCloudSyncMs > 0L) {
@@ -60,8 +60,41 @@ object SteamUiController {
     }
 
     /**
-     * Runs a quick pre-launch Steam Cloud pull if logged in and auto-cloud is enabled,
-     * then invokes [onReady] on the UI thread even if offline.
+     * Direct entry point for the Launcher's manual "Sync Cloud now" button.
+     */
+    @JvmStatic
+    fun syncCloudNow(activity: Activity, onChanged: Runnable) {
+        if (!SteamSessionStore.isLoggedIn(activity)) {
+            openAccountDialog(activity, onChanged)
+            return
+        }
+        runManualSync(activity, onChanged)
+    }
+
+    /**
+     * Quiet background push when returning to the Launcher after a game session if local saves changed.
+     */
+    @JvmStatic
+    fun syncAfterGameReturn(activity: Activity, onDone: (String) -> Unit) {
+        val session = SteamSessionStore.load(activity)
+        if (!session.isValid || !session.autoCloudEnabled || SteamCloudManager.isPushBlocked(activity)) return
+        scope.launch {
+            val dirty = withContext(Dispatchers.IO) {
+                SteamCloudManager.hasDirtyLocalSaves(activity.applicationContext)
+            }
+            if (!dirty) return@launch
+            val res = withContext(Dispatchers.IO) {
+                SteamCloudManager.pushSaves(activity.applicationContext)
+            }
+            if (!activity.isFinishing) {
+                onDone(res.summary)
+            }
+        }
+    }
+
+    /**
+     * Pre-launch Steam Cloud check: pulls newer remote saves, uploads safe unconflicted local saves,
+     * and prompts the user with an interactive conflict dialog whenever local & Cloud diverged.
      */
     @JvmStatic
     fun preLaunchPullIfNeeded(activity: Activity, onStatus: (String) -> Unit, onReady: Runnable) {
@@ -72,11 +105,53 @@ object SteamUiController {
         }
         onStatus(activity.getString(R.string.steam_cloud_pulling))
         scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                SteamCloudManager.pullSaves(activity.applicationContext)
+            val plan = withContext(Dispatchers.IO) {
+                SteamCloudManager.inspectSyncPlan(activity.applicationContext)
             }
-            onStatus(res.summary)
-            onReady.run()
+            if (activity.isFinishing) return@launch
+            if (!plan.ok) {
+                onStatus(plan.error)
+                onReady.run()
+                return@launch
+            }
+            if (plan.conflicts.isNotEmpty()) {
+                showConflictResolutionDialog(
+                    activity = activity,
+                    plan = plan,
+                    onResolved = { resolutions ->
+                        onStatus(activity.getString(R.string.steam_cloud_syncing))
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                SteamCloudManager.executeSyncPlan(activity.applicationContext, plan, resolutions)
+                            }
+                            if (!activity.isFinishing) {
+                                onStatus(res.summary)
+                                onReady.run()
+                            }
+                        }
+                    },
+                    onCancel = {
+                        onReady.run()
+                    }
+                )
+                return@launch
+            }
+            if (plan.toPull.isNotEmpty()) {
+                onStatus(activity.getString(R.string.steam_cloud_syncing))
+                // Pre-launch NEVER pushes automatically — only pull remote saves so a fresh/unplayed
+                // install can never overwrite an existing PC Cloud save before the user plays.
+                val pullOnlyPlan = plan.copy(toPush = emptyList())
+                val res = withContext(Dispatchers.IO) {
+                    SteamCloudManager.executeSyncPlan(activity.applicationContext, pullOnlyPlan, emptyMap())
+                }
+                if (!activity.isFinishing) {
+                    onStatus(res.summary)
+                    onReady.run()
+                }
+            } else {
+                onStatus(activity.getString(R.string.steam_cloud_up_to_date, plan.upToDateCount))
+                onReady.run()
+            }
         }
     }
 
@@ -206,7 +281,8 @@ object SteamUiController {
     }
 
     private fun showSignedInDialog(activity: Activity, session: SteamSession, onChanged: Runnable) {
-        val isBeta = GameProfile.isBetaOrCustomBuild(activity)
+        val isBeta = GameProfile.isCloudPushBlocked(activity)
+        val legacySaves = SteamCloudManager.listMigratableLegacySaves(activity)
         val msg = StringBuilder()
             .append(session.personaName.ifBlank { session.accountName })
             .append(" (").append(session.accountName).append(")\n")
@@ -215,6 +291,9 @@ object SteamUiController {
                 if (session.autoCloudEnabled) "ON" else "OFF"))
         if (session.lastCloudSummary.isNotEmpty()) {
             msg.append("\n").append(session.lastCloudSummary)
+        }
+        if (legacySaves.isNotEmpty()) {
+            msg.append("\n\n").append(activity.getString(R.string.steam_legacy_saves_found, legacySaves.size))
         }
         if (isBeta) {
             msg.append("\n\n").append(activity.getString(R.string.steam_beta_cloud_warning))
@@ -242,6 +321,76 @@ object SteamUiController {
     }
 
     private fun runManualSync(activity: Activity, onChanged: Runnable) {
+        val legacy = SteamCloudManager.listMigratableLegacySaves(activity)
+        if (legacy.isNotEmpty()) {
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.steam_legacy_migrate_title)
+                .setMessage(activity.getString(R.string.steam_legacy_migrate_msg, legacy.size))
+                .setPositiveButton(R.string.steam_legacy_migrate_yes) { _, _ ->
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            SteamCloudManager.migrateLegacyOfflineSaves(activity.applicationContext)
+                        }
+                        if (!activity.isFinishing) {
+                            onChanged.run()
+                            inspectAndRunManualSync(activity, onChanged)
+                        }
+                    }
+                }
+                .setNegativeButton(R.string.steam_legacy_migrate_skip) { _, _ ->
+                    inspectAndRunManualSync(activity, onChanged)
+                }
+                .show()
+            return
+        }
+        inspectAndRunManualSync(activity, onChanged)
+    }
+
+    private fun inspectAndRunManualSync(activity: Activity, onChanged: Runnable) {
+        val progress = AlertDialog.Builder(activity)
+            .setTitle(R.string.steam_dialog_title)
+            .setMessage(R.string.steam_cloud_pulling)
+            .setCancelable(false)
+            .show()
+
+        scope.launch {
+            val plan = withContext(Dispatchers.IO) {
+                SteamCloudManager.inspectSyncPlan(activity.applicationContext)
+            }
+            if (activity.isFinishing) return@launch
+            progress.dismiss()
+
+            if (!plan.ok) {
+                AlertDialog.Builder(activity)
+                    .setTitle(R.string.steam_dialog_title)
+                    .setMessage(plan.error)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+                onChanged.run()
+                return@launch
+            }
+
+            if (plan.conflicts.isNotEmpty()) {
+                showConflictResolutionDialog(
+                    activity = activity,
+                    plan = plan,
+                    onResolved = { resolutions ->
+                        executeManualPlan(activity, plan, resolutions, onChanged)
+                    },
+                    onCancel = { onChanged.run() }
+                )
+            } else {
+                executeManualPlan(activity, plan, emptyMap(), onChanged)
+            }
+        }
+    }
+
+    private fun executeManualPlan(
+        activity: Activity,
+        plan: CloudSyncPlan,
+        resolutions: Map<String, ConflictChoice>,
+        onChanged: Runnable
+    ) {
         val progress = AlertDialog.Builder(activity)
             .setTitle(R.string.steam_dialog_title)
             .setMessage(R.string.steam_cloud_syncing)
@@ -250,7 +399,7 @@ object SteamUiController {
 
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                SteamCloudManager.syncBidirectional(activity.applicationContext)
+                SteamCloudManager.executeSyncPlan(activity.applicationContext, plan, resolutions)
             }
             if (!activity.isFinishing) {
                 progress.dismiss()
@@ -262,6 +411,45 @@ object SteamUiController {
                 onChanged.run()
             }
         }
+    }
+
+    private fun showConflictResolutionDialog(
+        activity: Activity,
+        plan: CloudSyncPlan,
+        onResolved: (Map<String, ConflictChoice>) -> Unit,
+        onCancel: () -> Unit
+    ) {
+        val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+        val sb = StringBuilder()
+        sb.append(activity.getString(R.string.steam_conflict_intro, plan.conflicts.size)).append("\n\n")
+        for (c in plan.conflicts) {
+            val localKb = ((c.localSize + 1023L) / 1024L).coerceAtLeast(1L)
+            val remoteKb = ((c.remoteSize + 1023L) / 1024L).coerceAtLeast(1L)
+            val localDate = if (c.localModifiedMs > 0L) fmt.format(Date(c.localModifiedMs)) else "?"
+            val remoteDate = if (c.remoteTimestampSec > 0L) fmt.format(Date(c.remoteTimestampSec * 1000L)) else "?"
+            val extra = if (c.localDetails.isNotEmpty()) " (${c.localDetails})" else ""
+            sb.append("• ").append(c.baseName).append("\n")
+            sb.append("  ").append(activity.getString(R.string.steam_conflict_local, localKb, localDate)).append(extra).append("\n")
+            sb.append("  ").append(activity.getString(R.string.steam_conflict_remote, remoteKb, remoteDate)).append("\n\n")
+        }
+        sb.append(activity.getString(R.string.steam_conflict_backup_note))
+
+        val b = AlertDialog.Builder(activity)
+            .setTitle(R.string.steam_conflict_title)
+            .setMessage(sb.toString().trim())
+            .setCancelable(false)
+            .setNegativeButton(R.string.steam_conflict_use_cloud) { _, _ ->
+                onResolved(plan.conflicts.associate { it.baseName to ConflictChoice.USE_REMOTE })
+            }
+            .setNeutralButton(R.string.btn_cancel) { _, _ ->
+                onCancel()
+            }
+        if (!plan.blockedByBeta) {
+            b.setPositiveButton(R.string.steam_conflict_use_local) { _, _ ->
+                onResolved(plan.conflicts.associate { it.baseName to ConflictChoice.USE_LOCAL })
+            }
+        }
+        b.show()
     }
 
     private fun showQrLoginDialog(activity: Activity, onChanged: Runnable) {

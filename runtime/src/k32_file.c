@@ -370,7 +370,27 @@ static void SetEndOfFile_(CPU *c)
     off_t p = lseek(o->fd, 0, SEEK_CUR);
     RET(ftruncate(o->fd, p) == 0);
 }
-static void FlushFileBuffers_(CPU *c) { fobj_t *o = fobj(A(0)); if (o && !o->std) fsync(o->fd); RET(1); }
+static int ends_with_sav(const char *p)
+{
+    size_t l = strlen(p);
+    return l >= 4 && !strcasecmp(p + l - 4, ".sav");
+}
+static int ends_with_sav_journal(const char *p)
+{
+    size_t l = strlen(p);
+    return l >= 12 && !strcasecmp(p + l - 12, ".sav-journal");
+}
+static void FlushFileBuffers_(CPU *c)
+{
+    fobj_t *o = fobj(A(0));
+    if (o && !o->std) {
+        fsync(o->fd);
+        if (!o->is_dir && o->wrote && ends_with_sav(o->path)) {
+            steam_notify_save_closed(o->path);
+        }
+    }
+    RET(1);
+}
 static void GetFileTime_(CPU *c)
 {
     fobj_t *o = fobj(A(0));
@@ -435,6 +455,7 @@ static void SetFileInformationByHandle_(CPU *c)
         free(u);
         if (rename(o->path, np)) { w64_set_last_error(errno_to_win(errno)); RET(0); }
         snprintf(o->path, sizeof o->path, "%s", np);
+        if (ends_with_sav(np)) steam_notify_save_closed(np);
         RET(1);
     }
     RET(1);
@@ -524,11 +545,23 @@ static void RemoveDirectoryW_(CPU *c)
     if (rmdir(p)) { w64_set_last_error(errno_to_win(errno)); RET(0); }
     RET(1);
 }
+static void notify_if_sav_journal_deleted(const char *p)
+{
+    if (!ends_with_sav_journal(p)) return;
+    char sav[1024];
+    size_t l = strlen(p);
+    size_t sl = l > 8 ? l - 8 : 0;
+    if (sl >= sizeof sav) sl = sizeof sav - 1;
+    memcpy(sav, p, sl);
+    sav[sl] = 0;
+    steam_notify_save_closed(sav);
+}
 static void DeleteFileW_(CPU *c)
 {
     char p[1024];
     host_path_w(AW(0), p, sizeof p);
     if (unlink(p)) { w64_set_last_error(errno_to_win(errno)); RET(0); }
+    notify_if_sav_journal_deleted(p);
     RET(1);
 }
 static void DeleteFileA_(CPU *c)
@@ -536,6 +569,7 @@ static void DeleteFileA_(CPU *c)
     char p[1024];
     w64_host_path(AS(0), p, sizeof p);
     if (unlink(p)) { w64_set_last_error(errno_to_win(errno)); RET(0); }
+    notify_if_sav_journal_deleted(p);
     RET(1);
 }
 static void MoveFileExW_(CPU *c)
@@ -545,6 +579,7 @@ static void MoveFileExW_(CPU *c)
     host_path_w(AW(1), b, sizeof b);
     if (!(AU(2) & 1) && access(b, F_OK) == 0) { w64_set_last_error(ERROR_ALREADY_EXISTS); RET(0); }
     if (rename(a, b)) { w64_set_last_error(errno_to_win(errno)); RET(0); }
+    if (ends_with_sav(b)) steam_notify_save_closed(b);
     RET(1);
 }
 static void CopyFileExW_(CPU *c)
@@ -560,6 +595,7 @@ static void CopyFileExW_(CPU *c)
     char buf[65536]; ssize_t n;
     while ((n = read(in, buf, sizeof buf)) > 0) if (write(out, buf, (size_t)n) != n) break;
     close(in); close(out);
+    if (ends_with_sav(b)) steam_notify_save_closed(b);
     RET(1);
 }
 
@@ -628,11 +664,6 @@ static void FindClose_(CPU *c)
 
 /* ------------------------------------------------------------------ CloseHandle */
 int w64_close_waitable(uint64_t h);
-static int ends_with_sav(const char *p)
-{
-    size_t l = strlen(p);
-    return l >= 4 && !strcasecmp(p + l - 4, ".sav");
-}
 static void CloseHandle_(CPU *c)
 {
     uint64_t h = A(0);

@@ -92,7 +92,44 @@ public final class GameProfile {
         return sha.length() == 64 ? new File(root, sha) : root;
     }
 
-    /** True if running the Beta branch OR a non-1.1.21239 executable (used to lock Cloud auto-push). */
+    /** Reads the installed Steam depot branch from .steam_depot.json, or "" if unknown. */
+    public static String installedDepotBranch(Context ctx) {
+        File meta = new File(gameDir(ctx), ".steam_depot.json");
+        if (!meta.isFile()) return "";
+        try {
+            byte[] raw = java.nio.file.Files.readAllBytes(meta.toPath());
+            org.json.JSONObject j = new org.json.JSONObject(new String(raw, java.nio.charset.StandardCharsets.UTF_8));
+            return j.optString("branch", "").trim();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /** Reads the installed Steam depot buildId from .steam_depot.json, or 0 if unknown. */
+    public static long installedBuildId(Context ctx) {
+        File meta = new File(gameDir(ctx), ".steam_depot.json");
+        if (!meta.isFile()) return 0L;
+        try {
+            byte[] raw = java.nio.file.Files.readAllBytes(meta.toPath());
+            org.json.JSONObject j = new org.json.JSONObject(new String(raw, java.nio.charset.StandardCharsets.UTF_8));
+            String bid = j.optString("buildId", "").trim();
+            return bid.isEmpty() ? 0L : Long.parseLong(bid);
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    /**
+     * True ONLY when running the isolated Beta profile or an explicitly installed non-public Steam Beta branch.
+     * Official Steam updates on the `public` branch change Mewgenics.exe's SHA-256 and MUST NOT block Cloud sync.
+     */
+    public static boolean isCloudPushBlocked(Context ctx) {
+        if (isBetaBranch(ctx)) return true;
+        String depotBranch = installedDepotBranch(ctx);
+        return !depotBranch.isEmpty() && !"public".equalsIgnoreCase(depotBranch);
+    }
+
+    /** True if running the Beta branch OR a non-1.1.21239 executable (used for hardcoded-offset/panel checks). */
     public static boolean isBetaOrCustomBuild(Context ctx) {
         if (isBetaBranch(ctx)) return true;
         String sha = exeSha256(ctx);

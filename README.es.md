@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>v1.0.0</code> · Clean-Room Lazy JIT (ARM64) · Steam Cloud y Logros en vivo · Soporte de ramas Beta · Licencia MIT
+  <code>v1.0.2</code> · Clean-Room Lazy JIT (ARM64) · Steam Cloud y Logros en vivo · Soporte de ramas Beta · Licencia MIT
 </p>
 
 <p align="center">
@@ -76,17 +76,17 @@ Como guiño personal del fork, los dos gatos reales del autor protagonizan el ic
 
 ## Hoja de ruta (Roadmap)
 
-- **`v1.0.0` (Actual):** Primer hito jugable completo — rebrand MewDroid DS, integración con Steam (Descarga directa, Cloud y Logros), soporte Beta, Sin HUD arriba nativo y Configuración DS personalizable in-game.
-- **`v1.0.1` (Próxima — Calidad de vida / QoL):** Botón manual *Sincronizar Cloud ahora* con diálogo de conflictos, exportar/importar respaldos locales `.zip` desde el Launcher, auto-pausa al cerrar la tapa y Modo Eco AMOLED en la pantalla inferior.
-- **`v1.0.2` (Siguiente — Rendimiento interno sin sacrificar calidad):** Profiling real en hardware (`W64_PROF` / `W64_FRAMESTAT`), caza de *memory leaks* y asignaciones por frame, auditoría de *busy-waits* en `k32_sync.c` / `sdl_bridge.c`, S3TC selectivo para `GL_TEXTURE_2D` en Adreno 740 y afinado de rutas calientes del JIT ARM64.
+- **`v1.0.0` (Completada):** Primer hito jugable completo — rebrand MewDroid DS, integración con Steam (Descarga directa, Cloud y Logros), soporte Beta, Sin HUD arriba nativo y Configuración DS personalizable in-game.
+- **`v1.0.1` (Completada — Calidad de vida / QoL + Steam Cloud arreglado):** Corrección integral de Steam Cloud (ruta canónica `%WinAppDataRoaming%`, `CompleteAppUploadBatchBlocking`, `client_id`/`app_build_id`, desbloqueo de builds `public` actualizados, hooks `FlushFileBuffers`/`-journal`/rename y migración de saves offline), botón manual *Sincronizar Cloud ahora* con diálogo interactivo de conflictos, exportar/importar respaldos locales `.zip` desde el Launcher, auto-pausa al cerrar la tapa y Modo Eco AMOLED en la pantalla inferior.
+- **`v1.0.2` (Actual — Eficiencia energética y rendimiento interno sin perder calidad):** Eliminación de *thundering-herd* en hilos trabajadores (`wobj_t` con condvars `CLOCK_MONOTONIC` por objeto), limpieza de *busy-waits* y *leaks*, reducción del spin de `SDL_DelayPrecise` en 70% con `yield` ARM64, sonda de audio desactivada por defecto, S3TC/DXT5 hardware selectivo para `GL_TEXTURE_2D` en Adreno 740 + decodificador DXT sin asignaciones, reducción de syscalls en `mew_housecat_hook` (~3,000/s → ~2/s), `REP STOS`/`MOVS` vectorizados en el JIT, protección anti-borrado en primer inicio de Steam Cloud y confirmación real (`ClientStoreUserStatsResponse`) en sincronización de logros.
 
 ---
 
 ## Instalación y uso
 
-1. Instala `MewDroid-DS-1.0.0.apk` desde [Releases](../../releases) (o compílalo tú mismo):
+1. Instala `MewDroid-DS-1.0.2.apk` desde [Releases](../../releases) (o compílalo tú mismo):
    ```sh
-   adb install -r out/MewDroid-DS-1.0.0.apk
+   adb install -r out/MewDroid-DS-1.0.2.apk
    ```
    *(El APK mantiene `io.github.espi0207.mewdroidduo` como `applicationId` por defecto para actualizar encima de instalaciones previas sin perder tus 5.1 GB de datos ni tu sesión; si quieres instalarlo aparte, define `MEW_APP_ID` al compilar).*
 2. Aporta tu propia copia legal de **Mewgenics** (`Mewgenics.exe` + `resources.gpak`, ~5.1 GB):
@@ -106,7 +106,7 @@ docker build -t mewgenics-build docker/
 docker run --rm -v "$PWD":/w mewgenics-build tools/build.sh --lazy
 ```
 
-Esto compila `jit/` y `panelkit/` (`libmewjit.a`), enlaza `libmain.so` sin código del juego y genera `out/MewDroid-DS-1.0.0.apk`.
+Esto compila `jit/` y `panelkit/` (`libmewjit.a`), enlaza `libmain.so` sin código del juego y genera `out/MewDroid-DS-1.0.2.apk`.
 
 ---
 

@@ -49,6 +49,9 @@ public class MewActivity extends SDLActivity {
     private boolean cleanTopHudEnabled = false;
     private boolean combatZoomEnabled = false;
     private boolean rightStickAimEnabled = false;
+    private boolean lidAutoPauseEnabled = true;
+    private boolean ecoAmoledEnabled = false;
+    private boolean lidClosedPaused = false;
     private boolean cleanHudApplied = false;
     private boolean combatZoomed = false;
     private boolean panelInCombat = false;
@@ -56,14 +59,50 @@ public class MewActivity extends SDLActivity {
     private volatile boolean panelDpadEngaged = false;
     private int lastHatX = 0, lastHatY = 0;
     private long lastDpadMs = 0;
+    private android.hardware.SensorManager sensorManager;
+    private android.hardware.Sensor hingeSensor;
+    private boolean screenReceiverRegistered = false;
+    private final android.content.BroadcastReceiver screenStateReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+            if (intent == null) return;
+            String act = intent.getAction();
+            if (android.content.Intent.ACTION_SCREEN_OFF.equals(act)) {
+                enterLidPause("screen_off");
+            } else if (android.content.Intent.ACTION_SCREEN_ON.equals(act)) {
+                exitLidPause("screen_on");
+            }
+        }
+    };
+    private final android.hardware.SensorEventListener hingeListener = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent event) {
+            if (!lidAutoPauseEnabled || event.values == null || event.values.length == 0) return;
+            float angle = event.values[0];
+            if (angle <= 18f && !lidClosedPaused) {
+                enterLidPause("hinge=" + Math.round(angle));
+            } else if (angle >= 35f && lidClosedPaused) {
+                exitLidPause("hinge=" + Math.round(angle));
+            }
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) { }
+    };
     /** La segunda pantalla puede aparecer o irse con el juego abierto (funda, cable, plegado). */
     private final android.hardware.display.DisplayManager.DisplayListener displayListener =
             new android.hardware.display.DisplayManager.DisplayListener() {
-        @Override public void onDisplayAdded(int id) { if (resumed) showPanel(); }
+        @Override public void onDisplayAdded(int id) { if (resumed && !lidClosedPaused) showPanel(); }
         @Override public void onDisplayRemoved(int id) {
-            if (panel != null && panel.getDisplay().getDisplayId() == id) { hidePanel(); if (resumed) showPanel(); }
+            if (panel != null && panel.getDisplay().getDisplayId() == id) { hidePanel(); if (resumed && !lidClosedPaused) showPanel(); }
         }
-        @Override public void onDisplayChanged(int id) { }
+        @Override public void onDisplayChanged(int id) {
+            if (!lidAutoPauseEnabled || id != android.view.Display.DEFAULT_DISPLAY) return;
+            android.view.Display def = displays().getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            if (def == null) return;
+            int st = def.getState();
+            if (st == android.view.Display.STATE_OFF && !lidClosedPaused) {
+                enterLidPause("display_off");
+            } else if (st == android.view.Display.STATE_ON && lidClosedPaused) {
+                exitLidPause("display_on");
+            }
+        }
     };
     private final Runnable syncTask = new Runnable() {
         @Override public void run() {
@@ -114,8 +153,15 @@ public class MewActivity extends SDLActivity {
         combatZoomEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_COMBAT_ZOOM)
                 ? getIntent().getBooleanExtra(Launcher.PREF_COMBAT_ZOOM, false)
                 : prefs.getBoolean(Launcher.PREF_COMBAT_ZOOM, false);
+        lidAutoPauseEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_LID_AUTOPAUSE)
+                ? getIntent().getBooleanExtra(Launcher.PREF_LID_AUTOPAUSE, true)
+                : prefs.getBoolean(Launcher.PREF_LID_AUTOPAUSE, true);
+        ecoAmoledEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_ECO_AMOLED)
+                ? getIntent().getBooleanExtra(Launcher.PREF_ECO_AMOLED, false)
+                : prefs.getBoolean(Launcher.PREF_ECO_AMOLED, false);
         rightStickAimEnabled = prefs.getBoolean(Launcher.PREF_RIGHT_STICK_AIM, false);
         org.libsdl.app.SDLControllerManager.swapSticksForAim = rightStickAimEnabled;
+        initLidMonitoring();
         keepBarsHidden();
         applyRenderScale(renderMode);
         syncDisplayRefreshRate(MewPanel.displayFor(this) != null);
@@ -126,10 +172,72 @@ public class MewActivity extends SDLActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    private void initLidMonitoring() {
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+            f.addAction(android.content.Intent.ACTION_SCREEN_ON);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenStateReceiver, f, RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenStateReceiver, f);
+            }
+            screenReceiverRegistered = true;
+        } catch (Throwable t) {
+            Log.w("Mewgenics", "screenStateReceiver: " + t);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                sensorManager = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+                if (sensorManager != null) {
+                    hingeSensor = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE);
+                }
+            } catch (Throwable t) {
+                Log.w("Mewgenics", "hingeSensor: " + t);
+            }
+        }
+    }
+
+    private void enterLidPause(String reason) {
+        if (!lidAutoPauseEnabled || lidClosedPaused) return;
+        lidClosedPaused = true;
+        Log.i("Mewgenics", "Lid-close auto-pause (" + reason + "): pausing game & powering down second screen");
+        try {
+            if (gameFrames() > 0) {
+                SDLActivity.onNativeKeyDown(android.view.KeyEvent.KEYCODE_ESCAPE);
+                SDLActivity.onNativeKeyUp(android.view.KeyEvent.KEYCODE_ESCAPE);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            pauseNativeThread();
+        } catch (Throwable ignored) { }
+        try {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } catch (Throwable ignored) { }
+        hidePanel();
+        ch.plum.mewgenics.steam.SteamNativeBridge.onActivityStop(this);
+        ch.plum.mewgenics.steam.SteamCloudWorker.enqueue(this, 8L);
+    }
+
+    private void exitLidPause(String reason) {
+        if (!lidClosedPaused) return;
+        lidClosedPaused = false;
+        Log.i("Mewgenics", "Lid-open resume (" + reason + ")");
+        if (resumed) {
+            try {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } catch (Throwable ignored) { }
+            try {
+                resumeNativeThread();
+            } catch (Throwable ignored) { }
+            showPanel();
+        }
+    }
+
     private void branchEnv() {
         try {
             android.system.Os.setenv("W64_BRANCH", GameProfile.activeBranch(this), true);
-            android.system.Os.setenv("W64_IS_BETA", GameProfile.isBetaOrCustomBuild(this) ? "1" : "0", true);
+            android.system.Os.setenv("W64_IS_BETA", GameProfile.isBetaBranch(this) ? "1" : "0", true);
             String sha = GameProfile.exeSha256(this);
             if (!sha.isEmpty()) android.system.Os.setenv("W64_EXE_SHA256", sha, true);
         } catch (Exception e) {
@@ -204,8 +312,19 @@ public class MewActivity extends SDLActivity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        showPanel();
+        if (lidClosedPaused) {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm == null || pm.isInteractive()) {
+                lidClosedPaused = false;
+                try { getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Throwable ignored) { }
+            }
+        }
+        if (!lidClosedPaused) showPanel();
         displays().registerDisplayListener(displayListener, ui);
+        if (sensorManager != null && hingeSensor != null && lidAutoPauseEnabled) {
+            try { sensorManager.registerListener(hingeListener, hingeSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL); }
+            catch (Throwable ignored) { }
+        }
         if (pill != null) { ui.removeCallbacks(syncTask); ui.postDelayed(syncTask, 200); }
     }
 
@@ -215,8 +334,16 @@ public class MewActivity extends SDLActivity {
         org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
         panelOwnsDpad = false;
         panelDpadEngaged = false;
+        if (sensorManager != null && hingeSensor != null) {
+            try { sensorManager.unregisterListener(hingeListener); } catch (Throwable ignored) { }
+        }
         displays().unregisterDisplayListener(displayListener);
-        hidePanel();
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (lidAutoPauseEnabled && pm != null && !pm.isInteractive()) {
+            enterLidPause("pause_noninteractive");
+        } else {
+            hidePanel();
+        }
         ui.removeCallbacks(syncTask);
     }
 
@@ -623,20 +750,58 @@ public class MewActivity extends SDLActivity {
     }
 
     boolean panelIsRightStickAim() { return rightStickAimEnabled; }
+
+    boolean panelToggleEcoAmoled() {
+        ecoAmoledEnabled = !ecoAmoledEnabled;
+        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(Launcher.PREF_ECO_AMOLED, ecoAmoledEnabled).apply();
+        if (panel != null) panel.setEcoAmoled(ecoAmoledEnabled);
+        return ecoAmoledEnabled;
+    }
+
+    boolean panelIsEcoAmoled() { return ecoAmoledEnabled; }
+
+    boolean panelToggleLidAutoPause() {
+        lidAutoPauseEnabled = !lidAutoPauseEnabled;
+        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(Launcher.PREF_LID_AUTOPAUSE, lidAutoPauseEnabled).apply();
+        if (sensorManager != null && hingeSensor != null && resumed) {
+            try {
+                if (lidAutoPauseEnabled) {
+                    sensorManager.registerListener(hingeListener, hingeSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+                } else {
+                    sensorManager.unregisterListener(hingeListener);
+                }
+            } catch (Throwable ignored) { }
+        }
+        return lidAutoPauseEnabled;
+    }
+
+    boolean panelIsLidAutoPause() { return lidAutoPauseEnabled; }
+
     void safeInjectMouseRel(float dx, float dy) { try { nativeInjectMouseRel(dx, dy); } catch (Throwable ignored) { } }
     void safeInjectMouseClick(int btn)          { try { nativeInjectMouseClick(btn); } catch (Throwable ignored) { } }
     void safeInjectMouseWheel(float dy)         { try { nativeInjectMouseWheel(dy); } catch (Throwable ignored) { } }
 
     @Override protected void onStop() {
         super.onStop();
-        ch.plum.mewgenics.steam.SteamCloudWorker.enqueue(this);
+        ch.plum.mewgenics.steam.SteamNativeBridge.onActivityStop(this);
+        ch.plum.mewgenics.steam.SteamCloudWorker.enqueue(this, 12L);
         // Asleep it stays, ready for waking up; if you go somewhere else, the other display goes back to what it had.
-        if (getSystemService(android.os.PowerManager.class).isInteractive()) PanelBack.close();
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm != null && pm.isInteractive()) PanelBack.close();
     }
 
     @Override protected void onDestroy() {
         org.libsdl.app.SDLControllerManager.swapSticksForAim = false;
         org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
+        if (screenReceiverRegistered) {
+            try { unregisterReceiver(screenStateReceiver); } catch (Throwable ignored) { }
+            screenReceiverRegistered = false;
+        }
+        if (sensorManager != null && hingeSensor != null) {
+            try { sensorManager.unregisterListener(hingeListener); } catch (Throwable ignored) { }
+        }
         PanelBack.close();
         hidePanel();
         if (perfThread != null) { perfThread.quit(); perfThread = null; }

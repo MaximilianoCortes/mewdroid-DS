@@ -52,6 +52,10 @@ final class LogExporter {
     }
 
     static String buildFullExport(String header, File userDir, String primaryLogName) {
+        return buildFullExport(header, userDir, primaryLogName, null);
+    }
+
+    static String buildFullExport(String header, File userDir, String primaryLogName, File cloudLog) {
         StringBuilder sb = new StringBuilder(64 * 1024);
         sb.append(header);
         if (!header.endsWith("\n")) sb.append('\n');
@@ -77,6 +81,11 @@ final class LogExporter {
         for (File aux : findAuxDiagFiles(userDir, primaryLogName)) {
             sb.append("\n=== Diagnostic File (").append(aux.getName()).append(") ===\n");
             sb.append(collapseTeardownSpam(readTailBytes(aux, 128 * 1024)));
+        }
+
+        if (cloudLog != null && cloudLog.isFile() && cloudLog.length() > 0) {
+            sb.append("\n=== Steam Cloud Sync Log ===\n");
+            sb.append(readTailBytes(cloudLog, 64 * 1024));
         }
 
         String lc = captureRecentLogcat(200);

@@ -163,7 +163,9 @@ static void poll_inject(double secs)
     /* host: W64_INJECT_FILE, one command per line appended over time: "click x y", "rclick x y",
      * "tap x y", "tap2 x y", "move x y", "key Name" */
     static long off;
-    const char *fn = getenv("W64_INJECT_FILE");
+    static int fn_init = 0;
+    static const char *fn = NULL;
+    if (!fn_init) { fn = getenv("W64_INJECT_FILE"); fn_init = 1; }
     if (!fn) return;
     FILE *f = fopen(fn, "r");
     if (!f) return;
@@ -194,7 +196,7 @@ static void poll_inject(double secs)
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs)
 {
     if (g_nev < 0) parse();
-    if ((frame % 15) == 0) poll_inject(secs);
+    if ((frame % 60) == 0) poll_inject(secs);
     for (int i = 0; i < g_nev; i++) {
         ev_t *e = &g_ev[i];
         if (e->done >= 2 || secs < e->t) continue;

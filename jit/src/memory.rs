@@ -842,13 +842,25 @@ pub unsafe extern "C" fn se_jit_rep_string(c: *mut SeCpu, op_flags: u32, elem_si
     match op {
         0 => {
             // MOVS [RDI] <- [RSI]
-            if identity && dir > 0 && count >= 16 && (cpu.r[6].abs_diff(cpu.r[7]) >= count * (sz as u64)) {
+            if identity && dir > 0 && count >= 2 {
                 let bytes = (count as usize) * sz;
-                core::ptr::copy_nonoverlapping(cpu.r[6] as *const u8, cpu.r[7] as *mut u8, bytes);
-                cpu.r[6] = cpu.r[6].wrapping_add(bytes as u64);
-                cpu.r[7] = cpu.r[7].wrapping_add(bytes as u64);
-                if rep != 0 { cpu.r[1] = 0; }
-                return SE_OK;
+                let src = cpu.r[6];
+                let dst = cpu.r[7];
+                if src.abs_diff(dst) >= bytes as u64 {
+                    core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, bytes);
+                    cpu.r[6] = src.wrapping_add(bytes as u64);
+                    cpu.r[7] = dst.wrapping_add(bytes as u64);
+                    if rep != 0 { cpu.r[1] = 0; }
+                    return SE_OK;
+                }
+                if dst < src {
+                    // Forward copy with dst < src is strictly equivalent to memmove
+                    core::ptr::copy(src as *const u8, dst as *mut u8, bytes);
+                    cpu.r[6] = src.wrapping_add(bytes as u64);
+                    cpu.r[7] = dst.wrapping_add(bytes as u64);
+                    if rep != 0 { cpu.r[1] = 0; }
+                    return SE_OK;
+                }
             }
             while count > 0 {
                 let v = read_val(c, cpu.r[6]);
@@ -863,11 +875,49 @@ pub unsafe extern "C" fn se_jit_rep_string(c: *mut SeCpu, op_flags: u32, elem_si
             SE_OK
         }
         1 => {
-            // STOS [RDI] <- RAX
+            // STOS [RDI] <- RAX (MSVC emits REP STOSQ/STOSD heavily for struct/buffer zeroing)
             let v = cpu.r[0];
-            if identity && dir > 0 && sz == 1 && count >= 16 {
-                core::ptr::write_bytes(cpu.r[7] as *mut u8, v as u8, count as usize);
-                cpu.r[7] = cpu.r[7].wrapping_add(count);
+            if identity && dir > 0 && count >= 2 {
+                let bytes = (count as usize) * sz;
+                let b0 = v as u8;
+                let uniform_byte = match sz {
+                    1 => true,
+                    2 => (v as u16) == u16::from_ne_bytes([b0; 2]),
+                    4 => (v as u32) == u32::from_ne_bytes([b0; 4]),
+                    8 => v == u64::from_ne_bytes([b0; 8]),
+                    _ => false,
+                };
+                if uniform_byte {
+                    core::ptr::write_bytes(cpu.r[7] as *mut u8, b0, bytes);
+                    cpu.r[7] = cpu.r[7].wrapping_add(bytes as u64);
+                    if rep != 0 { cpu.r[1] = 0; }
+                    return SE_OK;
+                }
+                let mut dst = cpu.r[7] as *mut u8;
+                match sz {
+                    2 => {
+                        let v16 = v as u16;
+                        for _ in 0..count {
+                            core::ptr::write_unaligned(dst as *mut u16, v16);
+                            dst = dst.add(2);
+                        }
+                    }
+                    4 => {
+                        let v32 = v as u32;
+                        for _ in 0..count {
+                            core::ptr::write_unaligned(dst as *mut u32, v32);
+                            dst = dst.add(4);
+                        }
+                    }
+                    8 => {
+                        for _ in 0..count {
+                            core::ptr::write_unaligned(dst as *mut u64, v);
+                            dst = dst.add(8);
+                        }
+                    }
+                    _ => {}
+                }
+                cpu.r[7] = dst as u64;
                 if rep != 0 { cpu.r[1] = 0; }
                 return SE_OK;
             }

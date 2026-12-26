@@ -1324,18 +1324,27 @@ function fuera() {
 $("#resumen").onclick = fuera;
 setInterval(() => { if (!enCombate && !panel.classList.contains("equipando") && !panel.classList.contains("resumiendo")) fuera(); }, 5000);
 
-// ----- cuidar el OLED: se atenúa a los X s (ajustes) y fuera de combate, a los 5 min, casi se apaga -----
-let quieto = null, dormir = null;
-const despertar = () => { panel.classList.remove("atenuado", "dormido"); clearTimeout(quieto); clearTimeout(dormir);
-  if (+AJ.aten) quieto = setTimeout(() => panel.classList.add("atenuado"), AJ.aten * 1000);
-  dormir = setTimeout(() => { if (!enCombate) panel.classList.add("atenuado", "dormido"); }, 300000); };
+// ----- cuidar el OLED: se atenúa a los X s (ajustes) y en Modo Eco AMOLED baja brillo a los 15 s -----
+let quieto = null, dormir = null, ecoAmoled = false;
+const setEcoDimHw = on => { try { if (MEW.setEcoDim) MEW.setEcoDim(!!on); } catch (e) {} };
+const despertar = () => {
+  panel.classList.remove("atenuado", "dormido");
+  setEcoDimHw(false);
+  clearTimeout(quieto); clearTimeout(dormir);
+  const dimMs = ecoAmoled ? 15000 : (+AJ.aten ? AJ.aten * 1000 : 0);
+  if (dimMs > 0) quieto = setTimeout(() => { panel.classList.add("atenuado"); if (ecoAmoled) setEcoDimHw(true); }, dimMs);
+  dormir = setTimeout(() => { if (!enCombate) { panel.classList.add("atenuado", "dormido"); if (ecoAmoled) setEcoDimHw(true); } }, ecoAmoled ? 90000 : 300000);
+};
 panel.addEventListener("pointerdown", despertar, true);
 setInterval(() => { panel.style.setProperty("--dx", `${Math.round(Math.random() * 4 - 2)}px`); panel.style.setProperty("--dy", `${Math.round(Math.random() * 4 - 2)}px`); }, 30000);
 
 // ----- botones de abajo y ajustes -----
 function aplicarAjustes() {
-  animar = AJ.anima !== "no"; panel.classList.toggle("grande", AJ.letra === "grande"); panel.classList.toggle("izq", AJ.lado === "izq");
-  panel.classList.toggle("amoled", AJ.amoled !== "no");
+  animar = !ecoAmoled && AJ.anima !== "no";
+  panel.classList.toggle("grande", AJ.letra === "grande");
+  panel.classList.toggle("izq", AJ.lado === "izq");
+  panel.classList.toggle("amoled", ecoAmoled || AJ.amoled !== "no");
+  panel.classList.toggle("eco-amoled", ecoAmoled);
   document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", AJ[g.dataset.k] === b.dataset.v)));
 }
 // títulos largos (nombre de evento o de zona): bajar la letra hasta que quepan, sin cortar con «…»
@@ -1431,7 +1440,29 @@ aplicarAjustes(); despertar(); fuera();
       az.classList.toggle("on", on);
       az.textContent = on ? "Auto-zoom combate: ON" : "Auto-zoom combate: OFF";
     }
+    const lp = $("#cfgLidPause");
+    if (lp) {
+      let on = true;
+      try { on = MEW.lidAutoPauseState ? !!MEW.lidAutoPauseState() : true; } catch (e) {}
+      lp.classList.toggle("on", on);
+      lp.textContent = on ? "Auto-pausa tapa: ON" : "Auto-pausa tapa: OFF";
+    }
+    const ea = $("#cfgEcoAmoled");
+    if (ea) {
+      let on = ecoAmoled;
+      try { if (MEW.ecoAmoledState) on = !!MEW.ecoAmoledState(); } catch (e) {}
+      ea.classList.toggle("on", on);
+      ea.textContent = on ? "Modo Eco AMOLED: ON" : "Modo Eco AMOLED: OFF";
+    }
   };
+
+  mew.setEco = on => {
+    ecoAmoled = !!on;
+    aplicarAjustes();
+    despertar();
+    syncConfigHub();
+  };
+  try { if (MEW.ecoAmoledState) mew.setEco(!!MEW.ecoAmoledState()); } catch (e) {}
 
   const setDsMode = idx => {
     dsModeIdx = ((idx % DS_MODES.length) + DS_MODES.length) % DS_MODES.length;
@@ -1493,8 +1524,8 @@ aplicarAjustes(); despertar(); fuera();
       rows.push([{ key: "cfgU", el: $("#cfgDpadUp") }, { key: "cfgD", el: $("#cfgDpadDown") }].filter(x => isVis(x.el)));
       rows.push([{ key: "cfgL", el: $("#cfgDpadLeft") }, { key: "cfgR", el: $("#cfgDpadRight") }].filter(x => isVis(x.el)));
       rows.push([{ key: "cfgRS", el: $("#cfgRightStick") }, { key: "cfgCH", el: $("#cfgCleanHud") }, { key: "cfgAZ", el: $("#cfgAutoZoom") }].filter(x => isVis(x.el)));
-      rows.push([{ key: "cfgZI", el: $("#cfgZoomIn") }, { key: "cfgZO", el: $("#cfgZoomOut") }].filter(x => isVis(x.el)));
-      rows.push([{ key: "cfgST", el: $("#cfgOpenSteam") }, { key: "cfgVS", el: $("#cfgOpenVisual") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgZI", el: $("#cfgZoomIn") }, { key: "cfgZO", el: $("#cfgZoomOut") }, { key: "cfgLP", el: $("#cfgLidPause") }].filter(x => isVis(x.el)));
+      rows.push([{ key: "cfgST", el: $("#cfgOpenSteam") }, { key: "cfgEA", el: $("#cfgEcoAmoled") }, { key: "cfgVS", el: $("#cfgOpenVisual") }].filter(x => isVis(x.el)));
       return rows.filter(r => r.length > 0);
     }
     if (panel.classList.contains("ds-steam")) {
@@ -1729,6 +1760,8 @@ aplicarAjustes(); despertar(); fuera();
   $("#cfgAutoZoom")?.addEventListener("click", () => { vibrar(12); try { if (MEW.combatZoomToggle) MEW.combatZoomToggle(); } catch (e) {} syncConfigHub(); });
   $("#cfgZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
   $("#cfgZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
+  $("#cfgLidPause")?.addEventListener("click", () => { vibrar(12); try { if (MEW.lidAutoPauseToggle) MEW.lidAutoPauseToggle(); } catch (e) {} syncConfigHub(); });
+  $("#cfgEcoAmoled")?.addEventListener("click", () => { vibrar(12); let on = !ecoAmoled; try { if (MEW.ecoAmoledToggle) on = !!MEW.ecoAmoledToggle(); } catch (e) {} mew.setEco(on); });
   $("#cfgOpenSteam")?.addEventListener("click", () => { vibrar(10); setDsMode(3); });
   $("#cfgOpenVisual")?.addEventListener("click", () => { vibrar(10); setDsMode(0); abrirAjustes(); });
 

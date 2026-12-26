@@ -47,11 +47,16 @@ final class MewPanel extends Presentation {
     private static final Charset CP1252 = Charset.forName("windows-1252");
     private static final long TICK_ACTIVE_MS = 160;
     private static final long TICK_IDLE_MS = 480;
+    private static final long TICK_ECO_ACTIVE_MS = 260;
+    private static final long TICK_ECO_IDLE_MS = 800;
+    private static final float ECO_BRIGHTNESS_ACTIVE = 0.24f;
+    private static final float ECO_BRIGHTNESS_DIM = 0.04f;
 
     private final MewActivity act;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean running, ready, nativeOk = true;
+    private boolean ecoAmoled = false, ecoDimmed = false;
     private String lastLive = null, lastCaja = "";   // null: la primera vez se avisa siempre, aunque no haya combate
     private int lastToggles = -1;
     private long lastEpoch = -1;
@@ -69,9 +74,33 @@ final class MewPanel extends Presentation {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             boolean active = frame();
-            if (running) ui.postDelayed(this, active ? TICK_ACTIVE_MS : TICK_IDLE_MS);
+            long delay = ecoAmoled ? (active ? TICK_ECO_ACTIVE_MS : TICK_ECO_IDLE_MS)
+                    : (active ? TICK_ACTIVE_MS : TICK_IDLE_MS);
+            if (running) ui.postDelayed(this, delay);
         }
     };
+
+    void setEcoAmoled(boolean on) {
+        ui.post(() -> {
+            ecoAmoled = on;
+            ecoDimmed = false;
+            applyEcoBrightness();
+            if (web != null && ready) {
+                web.evaluateJavascript("if(window.mew&&mew.setEco)mew.setEco(" + on + ")", null);
+            }
+        });
+    }
+
+    private void applyEcoBrightness() {
+        if (getWindow() == null) return;
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = ecoAmoled
+                    ? (ecoDimmed ? ECO_BRIGHTNESS_DIM : ECO_BRIGHTNESS_ACTIVE)
+                    : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) { }
+    }
 
     void cycleCard(int dir) {
         ui.post(() -> {
@@ -173,6 +202,9 @@ final class MewPanel extends Presentation {
         super.onCreate(b);
         // Que tocar el panel no le quite el foco (ni el teclado) al juego.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ecoAmoled = act.panelIsEcoAmoled();
+        ecoDimmed = false;
+        applyEcoBrightness();
         File dir = dir(act);
         try { Prepare.page(act, dir); } catch (java.io.IOException e) { Log.w("Mewgenics", "panel: " + e); }
         File index = new File(dir, "index.html");
@@ -190,7 +222,10 @@ final class MewPanel extends Presentation {
         s.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(), "Mew");
         web.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) { ready = true; lastLive = null; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false; }
+            @Override public void onPageFinished(WebView v, String url) {
+                ready = true; lastLive = null; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false;
+                v.evaluateJavascript("if(window.mew&&mew.setEco)mew.setEco(" + ecoAmoled + ")", null);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
@@ -386,6 +421,34 @@ final class MewPanel extends Presentation {
             return act.panelIsRightStickAim();
         }
 
+        /** Toggle bottom-screen AMOLED Eco Dim mode live. */
+        @JavascriptInterface public boolean ecoAmoledToggle() {
+            return act.panelToggleEcoAmoled();
+        }
+
+        @JavascriptInterface public boolean ecoAmoledState() {
+            return act.panelIsEcoAmoled();
+        }
+
+        /** Lower/restore hardware window brightness while Eco AMOLED idles/wakes. */
+        @JavascriptInterface public void setEcoDim(boolean dimmed) {
+            ui.post(() -> {
+                if (ecoDimmed != dimmed) {
+                    ecoDimmed = dimmed;
+                    applyEcoBrightness();
+                }
+            });
+        }
+
+        /** Toggle lid-close auto-pause live. */
+        @JavascriptInterface public boolean lidAutoPauseToggle() {
+            return act.panelToggleLidAutoPause();
+        }
+
+        @JavascriptInterface public boolean lidAutoPauseState() {
+            return act.panelIsLidAutoPause();
+        }
+
         /** JSON snapshot of Steam account, Cloud status, and unlocked achievements for bottom HUD. */
         @JavascriptInterface public String steamHud() {
             try {
@@ -410,7 +473,7 @@ final class MewPanel extends Presentation {
                 j.put("loggedIn", s.isValid());
                 j.put("persona", s.getPersonaName().isEmpty() ? s.getAccountName() : s.getPersonaName());
                 j.put("steamId", String.valueOf(s.getSteamId64()));
-                j.put("beta", GameProfile.isBetaOrCustomBuild(act));
+                j.put("beta", GameProfile.isCloudPushBlocked(act));
                 j.put("cloud", s.getLastCloudSummary());
                 j.put("unlocked", unlocked);
                 j.put("total", all.size());

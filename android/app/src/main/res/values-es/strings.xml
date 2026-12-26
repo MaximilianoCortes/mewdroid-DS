@@ -140,4 +140,34 @@
     <string name="status_log_exporting">Exportando el registro…</string>
     <string name="status_log_exported">Registro exportado (%1$d KB).</string>
     <string name="status_log_export_failed">No se ha podido exportar el registro: %1$s</string>
+
+    <string name="steam_cloud_up_to_date">Steam Cloud al día (%1$d partida(s)).</string>
+    <string name="steam_legacy_saves_found">Aviso: hay %1$d partida(s) offline creadas antes de iniciar sesión. Pulsa «Sincronizar Cloud ahora» para migrarlas y subirlas.</string>
+    <string name="steam_legacy_migrate_title">¿Migrar partidas offline?</string>
+    <string name="steam_legacy_migrate_msg">Se encontraron %1$d partida(s) locales creadas antes de iniciar sesión en Steam. ¿Copiarlas a tu carpeta de Steam para sincronizarlas con tu PC?</string>
+    <string name="steam_legacy_migrate_yes">Migrar y sincronizar</string>
+    <string name="steam_legacy_migrate_skip">Omitir</string>
+    <string name="steam_conflict_title">Conflicto de Steam Cloud</string>
+    <string name="steam_conflict_intro">%1$d archivo(s) de guardado difieren entre esta consola y Steam Cloud:</string>
+    <string name="steam_conflict_local">Consola: %1$d KB · %2$s</string>
+    <string name="steam_conflict_remote">Steam Cloud: %1$d KB · %2$s</string>
+    <string name="steam_conflict_backup_note">Siempre se guarda un respaldo automático .zip local antes de sobrescribir nada.</string>
+    <string name="steam_conflict_use_local">Subir partida local</string>
+    <string name="steam_conflict_use_cloud">Descargar de Cloud</string>
+
+    <string name="lid_autopause_label">Auto-pausa al cerrar la tapa</string>
+    <string name="lid_autopause_help">Activado por defecto. Pausa el juego, apaga la pantalla inferior y sube el guardado a Steam Cloud al cerrar la tapa o apagar la pantalla.</string>
+    <string name="eco_amoled_label">Modo Eco AMOLED (pantalla inferior)</string>
+    <string name="eco_amoled_help">Fondo negro puro #000000, menor brillo de hardware, menor sondeo y atenuación rápida tras 15 s sin tocar la pantalla inferior.</string>
+
+    <string name="btn_export_zip">Exportar respaldo .zip</string>
+    <string name="btn_import_zip">Restaurar respaldo .zip</string>
+    <string name="dlg_zip_import_title">Restaurar respaldo de partidas (.zip)</string>
+    <string name="dlg_zip_pick_file">Elegir archivo .zip del almacenamiento…</string>
+    <string name="status_exporting_zip">Exportando respaldo .zip de partidas…</string>
+    <string name="status_restoring_zip">Validando y restaurando respaldo .zip…</string>
+    <string name="save_zip_none_local">No hay partidas locales para exportar.</string>
+    <string name="save_zip_export_ok">Respaldo .zip exportado (%1$d partida(s)).</string>
+    <string name="save_zip_empty">No se encontraron archivos .sav válidos de Mewgenics en ese .zip.</string>
+    <string name="save_zip_import_ok">Restauradas %1$d partida(s) desde el respaldo .zip.</string>
 </resources>

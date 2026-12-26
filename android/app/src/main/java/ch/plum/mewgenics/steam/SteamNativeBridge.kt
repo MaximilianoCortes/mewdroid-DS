@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -27,6 +29,7 @@ object SteamNativeBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var appCtx: Context? = null
     @Volatile private var nativeAttached = false
+    @Volatile private var statsDebounceJob: Job? = null
 
     @JvmStatic external fun nativeRegisterBridge()
     @JvmStatic external fun nativeSetIdentity(steamId: Long, persona: String?, lang: String?, loggedOn: Boolean)
@@ -133,6 +136,15 @@ object SteamNativeBridge {
         }
     }
 
+    private fun scheduleDebouncedStatsFlush(ctx: Context) {
+        if (!SteamSessionStore.isLoggedIn(ctx)) return
+        statsDebounceJob?.cancel()
+        statsDebounceJob = scope.launch {
+            delay(2500L)
+            SteamClientService.flushPendingStats(ctx)
+        }
+    }
+
     // ---- Callbacks invoked directly from C (runtime/src/steam_jni_bridge.c) ----
     // MUST NEVER block the calling thread!
 
@@ -153,9 +165,10 @@ object SteamNativeBridge {
     @JvmStatic
     fun onNativeShutdown() {
         val ctx = appCtx ?: return
+        statsDebounceJob?.cancel()
         scope.launch {
-            SteamClientService.announcePlaying(false)
             SteamClientService.flushPendingStats(ctx)
+            SteamClientService.announcePlaying(false)
             if (!SteamCloudManager.isPushBlocked(ctx)) {
                 SteamCloudManager.pushSaves(ctx)
             }
@@ -176,6 +189,7 @@ object SteamNativeBridge {
         val nowSec = (System.currentTimeMillis() / 1000L).toInt()
         scope.launch {
             SteamSyncDb.get(ctx).queueAchievement(apiName, unlocked = true, unlockTime = nowSec)
+            scheduleDebouncedStatsFlush(ctx)
         }
     }
 
@@ -184,6 +198,7 @@ object SteamNativeBridge {
         val ctx = appCtx ?: return
         scope.launch {
             SteamSyncDb.get(ctx).queueAchievement(apiName, unlocked = false, unlockTime = 0)
+            scheduleDebouncedStatsFlush(ctx)
         }
     }
 
@@ -192,6 +207,7 @@ object SteamNativeBridge {
         val ctx = appCtx ?: return
         scope.launch {
             SteamSyncDb.get(ctx).queueStatInt(apiName, value)
+            scheduleDebouncedStatsFlush(ctx)
         }
     }
 
@@ -200,12 +216,14 @@ object SteamNativeBridge {
         val ctx = appCtx ?: return
         scope.launch {
             SteamSyncDb.get(ctx).queueStatFloat(apiName, value)
+            scheduleDebouncedStatsFlush(ctx)
         }
     }
 
     @JvmStatic
     fun onNativeStoreStats() {
         val ctx = appCtx ?: return
+        statsDebounceJob?.cancel()
         scope.launch {
             SteamClientService.flushPendingStats(ctx)
         }
@@ -215,5 +233,25 @@ object SteamNativeBridge {
     fun onNativeSaveClosed(hostPath: String) {
         val ctx = appCtx ?: return
         SteamCloudManager.scheduleDebouncedPush(ctx, hostPath)
+    }
+
+    /**
+     * Triggered from `MewActivity.onStop()` / lid-close to flush stats & modified `.sav` files
+     * immediately over `:game`'s already-open Steam CM3 connection (avoiding a redundant dual-process login).
+     */
+    @JvmStatic
+    fun onActivityStop(ctx: Context) {
+        val app = ctx.applicationContext
+        if (!SteamSessionStore.isLoggedIn(app)) return
+        scope.launch {
+            runCatching { SteamClientService.flushPendingStats(app) }
+            val session = SteamSessionStore.load(app)
+            if (session.autoCloudEnabled && !SteamCloudManager.isPushBlocked(app)) {
+                runCatching {
+                    val res = SteamCloudManager.pushSaves(app)
+                    Log.i(TAG, "onActivityStop Cloud push: ${res.summary}")
+                }
+            }
+        }
     }
 }

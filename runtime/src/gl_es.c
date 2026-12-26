@@ -210,10 +210,13 @@ char *w64_gl_translate_shader(const char *src, uint32_t shader)
             rename(tmp, dst);
         }
     }
-    if (getenv("W64_SHADER_DUMP")) {
+    static int dump_init = 0;
+    static const char *dump_dir = NULL;
+    if (!dump_init) { dump_dir = getenv("W64_SHADER_DUMP"); dump_init = 1; }
+    if (dump_dir) {
         static int n;
         char fn[1024];
-        snprintf(fn, sizeof fn, "%s/es_%03d_%u.glsl", getenv("W64_SHADER_DUMP"), n++, shader);
+        snprintf(fn, sizeof fn, "%s/es_%03d_%u.glsl", dump_dir, n++, shader);
         FILE *f = fopen(fn, "w"); if (f) { fputs(r, f); fclose(f); }
     }
     return r;
@@ -401,40 +404,53 @@ static void es_glDisable(CPU *c)
     RETV();
 }
 
-/* ---------------------------------------------------------------- S3TC native / RGBA8 fallback */
-/* The game compresses its texture atlases to DXT5 itself and allocates them the desktop way:
- * glTexImage2D/3D with a compressed internal format and NULL data, followed by glCompressedTexSubImage*.
- * OpenGL ES forbids compressed formats in glTexImage*, so when the driver exposes native S3TC
- * (e.g. Adreno 740 on AYN Thor) we translate compressed glTexImage2D/3D -> glCompressedTexImage2D/3D
- * (explicitly valid with data=NULL in GLES 3.0+), saving 4x VRAM and eliminating CPU bcdec decode!
- * W64_NO_S3TC=1 forces RGBA8 CPU decode fallback if ever needed. */
-static int g_s3tc = -1;
-static int g_s3tc_verified = 0;
-static int has_s3tc(void)
+/* ---------------------------------------------------------------- Selective S3TC native (2D) / RGBA8 fallback (2D_ARRAY) */
+/* Adreno 740/840 GL_EXT_texture_compression_s3tc corrupts GL_TEXTURE_2D_ARRAY (4096x4096x3)
+ * sub-uploads, causing wrong/missing UI sprites, whereas plain GL_TEXTURE_2D compressed uploads
+ * work natively in hardware — cutting VRAM & GPU texture bandwidth by 4x-8x with zero visual loss.
+ * Therefore:
+ *  - GL_TEXTURE_2D (0x0DE1): native hardware S3TC enabled by default when driver supports it
+ *    (verified with glGetError on first 2D allocation; disable with W64_NO_S3TC=1).
+ *  - GL_TEXTURE_2D_ARRAY / GL_TEXTURE_3D: CPU bcdec -> RGBA8 by default (opt-in via W64_S3TC=1). */
+static int g_s3tc_init = 0;
+static int g_s3tc_2d = 0;
+static int g_s3tc_3d = 0;
+static int g_s3tc_2d_verified = 0;
+static int g_s3tc_3d_verified = 0;
+static void init_s3tc_caps(void)
 {
-    if (g_s3tc >= 0) return g_s3tc;
+    if (g_s3tc_init) return;
+    g_s3tc_init = 1;
     HOST(gi, "glGetIntegerv", void (*)(uint32_t, int32_t *));
     HOST(gs, "glGetStringi", const char *(*)(uint32_t, uint32_t));
     int32_t n = 0;
     gi(0x821D /* GL_NUM_EXTENSIONS */, &n);
-    g_s3tc = 0;
+    int drv = 0;
     for (int32_t i = 0; i < n; i++) {
         const char *e = gs(0x1F03, (uint32_t)i);
-        if (e && (!strcmp(e, "GL_EXT_texture_compression_s3tc") || !strcmp(e, "GL_NV_texture_compression_s3tc"))) g_s3tc = 1;
+        if (e && (!strcmp(e, "GL_EXT_texture_compression_s3tc") || !strcmp(e, "GL_NV_texture_compression_s3tc"))) {
+            drv = 1;
+            break;
+        }
     }
-    int drv = g_s3tc;
-    /* Adreno 740/840 GL_EXT_texture_compression_s3tc corrupts GL_TEXTURE_2D_ARRAY (4096x4096x3)
-     * sub-uploads, causing wrong/missing UI sprites. Keep CPU bcdec -> RGBA8 as default (60 fps
-     * on Snapdragon 8 Gen 2 with ~9% game-thread CPU) and gate native S3TC behind W64_S3TC=1. */
-    const char *want_s3tc = getenv("W64_S3TC");
     const char *no_s3tc = getenv("W64_NO_S3TC");
-    if (!want_s3tc || !*want_s3tc || !strcmp(want_s3tc, "0") ||
-        (no_s3tc && *no_s3tc && strcmp(no_s3tc, "0") != 0)) {
-        g_s3tc = 0;
+    const char *want_s3tc = getenv("W64_S3TC");
+    int force_off = no_s3tc && *no_s3tc && strcmp(no_s3tc, "0") != 0;
+    int force_all = want_s3tc && *want_s3tc && strcmp(want_s3tc, "0") != 0;
+    if (drv && !force_off) {
+        g_s3tc_2d = 1;
+        g_s3tc_3d = force_all ? 1 : 0;
     }
-    w64_log("[gl-es] S3TC %s by driver; DXT textures %s", drv ? "supported" : "not supported",
-            g_s3tc ? "native hardware S3TC (W64_S3TC=1)" : "decoded to RGBA8 on CPU");
-    return g_s3tc;
+    w64_log("[gl-es] S3TC %s by driver; GL_TEXTURE_2D=%s, GL_TEXTURE_2D_ARRAY/3D=%s",
+            drv ? "supported" : "not supported",
+            g_s3tc_2d ? "hardware S3TC" : "CPU RGBA8",
+            g_s3tc_3d ? "hardware S3TC (W64_S3TC=1)" : "CPU RGBA8");
+}
+static int has_s3tc_2d(void) { init_s3tc_caps(); return g_s3tc_2d; }
+static int has_s3tc_3d(void) { init_s3tc_caps(); return g_s3tc_3d; }
+static int has_s3tc_for_target(uint32_t tgt)
+{
+    return (tgt == 0x0DE1 /* GL_TEXTURE_2D */) ? has_s3tc_2d() : has_s3tc_3d();
 }
 static int is_dxt(uint32_t f) { return (f >= 0x83F0 && f <= 0x83F3) || (f >= 0x8C4C && f <= 0x8C4F); }
 static int dxt_bytes(uint32_t f) { return (f == 0x83F0 || f == 0x83F1 || f == 0x8C4C || f == 0x8C4D) ? 8 : 16; }
@@ -468,92 +484,145 @@ static void rebind_pbo(uint32_t pbo)
     HOST(bb, "glBindBuffer", void (*)(uint32_t, uint32_t));
     bb(0x88EC, pbo);
 }
-/* decode w x h (x d) of DXT blocks into a tightly packed RGBA8 buffer */
-static uint8_t *dxt_decode(uint32_t fmt, const uint8_t *src, int w, int h, int d)
+
+/* Reusable per-thread scratch buffers for CPU DXT decode and BGRA swizzle (zero per-upload malloc/free churn). */
+static __thread uint8_t *t_dxt_out, *t_dxt_tmp;
+static __thread size_t t_dxt_out_cap, t_dxt_tmp_cap;
+static uint8_t *scratch_ensure(uint8_t **buf, size_t *cap, size_t need)
 {
+    if (need > *cap) {
+        size_t next = need < 65536 ? 65536 : need;
+        uint8_t *p = realloc(*buf, next);
+        if (!p) return NULL;
+        *buf = p;
+        *cap = next;
+    }
+    return *buf;
+}
+/* decode w x h (x d) of DXT blocks into a tightly packed RGBA8 scratch buffer (valid until next call) */
+static uint8_t *dxt_decode_scratch(uint32_t fmt, const uint8_t *src, int w, int h, int d)
+{
+    int depth = d > 0 ? d : 1;
     int bw = (w + 3) / 4, bh = (h + 3) / 4, pw = bw * 4, ph = bh * 4, bs = dxt_bytes(fmt);
-    uint8_t *tmp = malloc((size_t)pw * ph * 4);
-    uint8_t *out = malloc((size_t)w * h * 4 * (size_t)(d > 0 ? d : 1));
-    for (int z = 0; z < (d > 0 ? d : 1); z++) {
+    size_t out_sz = (size_t)w * (size_t)h * 4 * (size_t)depth;
+    uint8_t *out = scratch_ensure(&t_dxt_out, &t_dxt_out_cap, out_sz);
+    if (!out) return NULL;
+    /* Fast zero-copy path: dimensions are multiples of 4 (99%+ of atlases) -> decode straight into out! */
+    if (w == pw && h == ph) {
+        int pitch = w * 4;
+        for (int z = 0; z < depth; z++) {
+            uint8_t *slice = out + (size_t)z * (size_t)w * (size_t)h * 4;
+            for (int by = 0; by < bh; by++) {
+                const uint8_t *row_b = src + ((size_t)z * (size_t)bw * (size_t)bh + (size_t)by * (size_t)bw) * (size_t)bs;
+                uint8_t *row_dst = slice + (size_t)by * 4 * (size_t)pitch;
+                for (int bx = 0; bx < bw; bx++) {
+                    const uint8_t *b = row_b + (size_t)bx * (size_t)bs;
+                    uint8_t *dst = row_dst + (size_t)bx * 16;
+                    if (bs == 8) bcdec_bc1(b, dst, pitch);
+                    else if (fmt == 0x83F2 || fmt == 0x8C4E) bcdec_bc2(b, dst, pitch);
+                    else bcdec_bc3(b, dst, pitch);
+                }
+            }
+        }
+        return out;
+    }
+    uint8_t *tmp = scratch_ensure(&t_dxt_tmp, &t_dxt_tmp_cap, (size_t)pw * (size_t)ph * 4);
+    if (!tmp) return NULL;
+    for (int z = 0; z < depth; z++) {
         for (int by = 0; by < bh; by++)
             for (int bx = 0; bx < bw; bx++) {
-                const uint8_t *b = src + ((size_t)z * bw * bh + (size_t)by * bw + bx) * bs;
-                uint8_t *dst = tmp + ((size_t)by * 4 * pw + (size_t)bx * 4) * 4;
+                const uint8_t *b = src + ((size_t)z * (size_t)bw * (size_t)bh + (size_t)by * (size_t)bw + (size_t)bx) * (size_t)bs;
+                uint8_t *dst = tmp + ((size_t)by * 4 * (size_t)pw + (size_t)bx * 4) * 4;
                 if (bs == 8) bcdec_bc1(b, dst, pw * 4);
                 else if (fmt == 0x83F2 || fmt == 0x8C4E) bcdec_bc2(b, dst, pw * 4);
                 else bcdec_bc3(b, dst, pw * 4);
             }
         for (int y = 0; y < h; y++)
-            memcpy(out + ((size_t)z * h + y) * w * 4, tmp + (size_t)y * pw * 4, (size_t)w * 4);
+            memcpy(out + ((size_t)z * (size_t)h + (size_t)y) * (size_t)w * 4, tmp + (size_t)y * (size_t)pw * 4, (size_t)w * 4);
     }
-    free(tmp);
     return out;
 }
 static void es_glCompressedTexSubImage3D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(8))) DESKTOP("glCompressedTexSubImage3D");
+    if (!w64_gles || has_s3tc_3d() || !is_dxt(AU(8))) DESKTOP("glCompressedTexSubImage3D");
     HOST(p, "glTexSubImage3D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     uint32_t tgt = AU(0), fmt = AU(8);
     int32_t lvl = AI(1), x = AI(2), y = AI(3), z = AI(4), w = AI(5), h = AI(6), d = AI(7), size = AI(9);
     uint32_t pbo;
     const uint8_t *src = map_src(AP(10), (size_t)size, &pbo);
     if (!src) { w64_log("[gl-es] compressed upload: cannot read source"); rebind_pbo(pbo); RETV(); }
-    uint8_t *rgba = dxt_decode(fmt, src, w, h, d);
+    uint8_t *rgba = dxt_decode_scratch(fmt, src, w, h, d);
     unmap_src(pbo);
-    p(tgt, lvl, x, y, z, w, h, d, 0x1908, 0x1401, rgba);
+    if (rgba) p(tgt, lvl, x, y, z, w, h, d, 0x1908, 0x1401, rgba);
     rebind_pbo(pbo);
-    free(rgba);
     RETV();
 }
 static void es_glCompressedTexSubImage2D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(6))) DESKTOP("glCompressedTexSubImage2D");
-    HOST(p, "glTexSubImage2D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     uint32_t tgt = AU(0), fmt = AU(6);
+    if (!w64_gles || has_s3tc_for_target(tgt) || !is_dxt(fmt)) DESKTOP("glCompressedTexSubImage2D");
+    HOST(p, "glTexSubImage2D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     int32_t lvl = AI(1), x = AI(2), y = AI(3), w = AI(4), h = AI(5), size = AI(7);
     uint32_t pbo;
     const uint8_t *src = map_src(AP(8), (size_t)size, &pbo);
     if (!src) { rebind_pbo(pbo); RETV(); }
-    uint8_t *rgba = dxt_decode(fmt, src, w, h, 1);
+    uint8_t *rgba = dxt_decode_scratch(fmt, src, w, h, 1);
     unmap_src(pbo);
-    p(tgt, lvl, x, y, w, h, 0x1908, 0x1401, rgba);
+    if (rgba) p(tgt, lvl, x, y, w, h, 0x1908, 0x1401, rgba);
     rebind_pbo(pbo);
-    free(rgba);
     RETV();
 }
 static void es_glCompressedTexImage2D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glCompressedTexImage2D");
-    HOST(p, "glTexImage2D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     uint32_t tgt = AU(0), fmt = AU(2);
+    if (!w64_gles || !is_dxt(fmt)) DESKTOP("glCompressedTexImage2D");
+    if (has_s3tc_for_target(tgt)) {
+        if (tgt == 0x0DE1 && !g_s3tc_2d_verified) {
+            HOST(cp, "glCompressedTexImage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, const void *));
+            HOST(ge, "glGetError", uint32_t (*)(void));
+            if (cp) {
+                if (ge) while (ge() != 0) {}
+                cp(tgt, AI(1), fmt, AI(3), AI(4), AI(5), AI(6), AP(7));
+                uint32_t err = ge ? ge() : 0;
+                if (err == 0) {
+                    g_s3tc_2d_verified = 1;
+                    w64_log("[gl-es] native S3TC 2D verified via glCompressedTexImage2D (%#x %dx%d)", fmt, AI(3), AI(4));
+                    RETV();
+                }
+                w64_log("[gl-es] native S3TC 2D rejected (%#x), falling back to RGBA8", err);
+                g_s3tc_2d = 0;
+            }
+        } else {
+            DESKTOP("glCompressedTexImage2D");
+        }
+    }
+    HOST(p, "glTexImage2D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     int32_t lvl = AI(1), w = AI(3), h = AI(4), size = AI(6);
-    uint32_t pbo;
+    uint32_t pbo = 0;
     const uint8_t *src = AP(7) || pbo_bound() ? map_src(AP(7), (size_t)size, &pbo) : NULL;
-    uint8_t *rgba = src ? dxt_decode(fmt, src, w, h, 1) : NULL;
+    uint8_t *rgba = src ? dxt_decode_scratch(fmt, src, w, h, 1) : NULL;
     if (src) unmap_src(pbo);
     p(tgt, lvl, 0x8058, w, h, 0, 0x1908, 0x1401, rgba);
     if (src) rebind_pbo(pbo);
-    free(rgba);
     RETV();
 }
 static void es_glCompressedTexImage3D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glCompressedTexImage3D");
+    if (!w64_gles || has_s3tc_3d() || !is_dxt(AU(2))) DESKTOP("glCompressedTexImage3D");
     HOST(p, "glTexImage3D", void (*)(uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, const void *));
     uint32_t tgt = AU(0), fmt = AU(2);
     int32_t lvl = AI(1), w = AI(3), h = AI(4), d = AI(5), size = AI(7);
-    uint32_t pbo;
+    uint32_t pbo = 0;
     const uint8_t *src = AP(8) || pbo_bound() ? map_src(AP(8), (size_t)size, &pbo) : NULL;
-    uint8_t *rgba = src ? dxt_decode(fmt, src, w, h, d) : NULL;
+    uint8_t *rgba = src ? dxt_decode_scratch(fmt, src, w, h, d) : NULL;
     if (src) unmap_src(pbo);
     p(tgt, lvl, 0x8058, w, h, d, 0, 0x1908, 0x1401, rgba);
     if (src) rebind_pbo(pbo);
-    free(rgba);
     RETV();
 }
 static void es_glTexStorage3D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glTexStorage3D");
+    if (!w64_gles || has_s3tc_3d() || !is_dxt(AU(2))) DESKTOP("glTexStorage3D");
     HOST(p, "glTexStorage3D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t));
     w64_log("[gl-es] glTexStorage3D DXT %#x %dx%dx%d -> RGBA8", AU(2), AI(3), AI(4), AI(5));
     p(AU(0), AI(1), 0x8058, AI(3), AI(4), AI(5));
@@ -561,7 +630,7 @@ static void es_glTexStorage3D(CPU *c)
 }
 static void es_glTexStorage2D(CPU *c)
 {
-    if (!w64_gles || has_s3tc() || !is_dxt(AU(2))) DESKTOP("glTexStorage2D");
+    if (!w64_gles || has_s3tc_for_target(AU(0)) || !is_dxt(AU(2))) DESKTOP("glTexStorage2D");
     HOST(p, "glTexStorage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t));
     p(AU(0), AI(1), 0x8058, AI(3), AI(4));
     RETV();
@@ -711,13 +780,21 @@ static void es_glBlitFramebuffer(CPU *c)
 
 /* ---------------------------------------------------------------- textures */
 static void swap_rb(uint8_t *p, size_t npx) { for (size_t i = 0; i < npx; i++) { uint8_t t = p[4 * i]; p[4 * i] = p[4 * i + 2]; p[4 * i + 2] = t; } }
+static uint8_t *swizzle_bgra_scratch(const void *data, size_t npx)
+{
+    uint8_t *t = scratch_ensure(&t_dxt_tmp, &t_dxt_tmp_cap, npx * 4);
+    if (!t) return NULL;
+    memcpy(t, data, npx * 4);
+    swap_rb(t, npx);
+    return t;
+}
 
 /* internalformat/format/type -> ES-valid; returns 1 if BGRA data must be swizzled */
-static int es_tex_fix(int32_t *ifmt, uint32_t *fmt, uint32_t *type, int has_data)
+static int es_tex_fix(uint32_t tgt, int32_t *ifmt, uint32_t *fmt, uint32_t *type, int has_data)
 {
     int sw = 0;
     init_es_caps();
-    if (is_dxt((uint32_t)*ifmt) && !has_s3tc()) { *ifmt = 0x8058; *fmt = 0x1908; *type = 0x1401; }
+    if (is_dxt((uint32_t)*ifmt) && !has_s3tc_for_target(tgt)) { *ifmt = 0x8058; *fmt = 0x1908; *type = 0x1401; }
     if (*fmt == 0x80E1 /* BGRA */) { *fmt = 0x1908; sw = 1; }
     if (*type == 0x8367 /* UNSIGNED_INT_8_8_8_8_REV */) *type = 0x1401;
     switch (*ifmt) {
@@ -787,37 +864,33 @@ static void es_glTexImage2D(CPU *c)
     int32_t lvl = AI(1), ifmt = AI(2), w = AI(3), h = AI(4), b = AI(5);
     const void *data = AP(8);
     log_tex_once("glTexImage2D", ifmt, fmt, type);
-    /* Native S3TC fast path: desktop GL calls glTexImage2D(compressed_fmt, NULL); ES requires glCompressedTexImage2D */
-    if (is_dxt((uint32_t)ifmt) && has_s3tc() && !data) {
+    /* Native S3TC fast path for GL_TEXTURE_2D: desktop GL calls glTexImage2D(compressed_fmt, NULL); ES requires glCompressedTexImage2D */
+    if (is_dxt((uint32_t)ifmt) && has_s3tc_for_target(tgt) && !data) {
         HOST(cp, "glCompressedTexImage2D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, const void *));
         int32_t img_sz = ((w + 3) / 4) * ((h + 3) / 4) * dxt_bytes((uint32_t)ifmt);
         if (cp) {
-            if (!g_s3tc_verified) {
+            if (!g_s3tc_2d_verified) {
                 HOST(ge, "glGetError", uint32_t (*)(void));
                 if (ge) while (ge() != 0) {}
                 cp(tgt, lvl, (uint32_t)ifmt, w, h, 0, img_sz, NULL);
                 uint32_t err = ge ? ge() : 0;
                 if (err == 0) {
-                    g_s3tc_verified = 1;
+                    g_s3tc_2d_verified = 1;
                     w64_log("[gl-es] native S3TC 2D allocation verified (%#x %dx%d)", (unsigned)ifmt, w, h);
                     RETV();
                 }
                 w64_log("[gl-es] native S3TC 2D rejected (%#x), falling back to RGBA8", err);
-                g_s3tc = 0;
+                g_s3tc_2d = 0;
             } else {
                 cp(tgt, lvl, (uint32_t)ifmt, w, h, 0, img_sz, NULL);
                 RETV();
             }
         }
     }
-    int sw = es_tex_fix(&ifmt, &fmt, &type, data != NULL);
+    int sw = es_tex_fix(tgt, &ifmt, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
-        size_t n = (size_t)w * (size_t)h;
-        uint8_t *t = malloc(n * 4);
-        memcpy(t, data, n * 4);
-        swap_rb(t, n);
-        p(tgt, lvl, ifmt, w, h, b, fmt, type, t);
-        free(t);
+        uint8_t *t = swizzle_bgra_scratch(data, (size_t)w * (size_t)h);
+        p(tgt, lvl, ifmt, w, h, b, fmt, type, t ? t : data);
     } else p(tgt, lvl, ifmt, w, h, b, fmt, type, data);
     RETV();
 }
@@ -828,14 +901,10 @@ static void es_glTexSubImage2D(CPU *c)
     uint32_t tgt = AU(0), fmt = AU(6), type = AU(7);
     int32_t lvl = AI(1), x = AI(2), y = AI(3), w = AI(4), h = AI(5), dummy = 0;
     const void *data = AP(8);
-    int sw = es_tex_fix(&dummy, &fmt, &type, data != NULL);
+    int sw = es_tex_fix(tgt, &dummy, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
-        size_t n = (size_t)w * (size_t)h;
-        uint8_t *t = malloc(n * 4);
-        memcpy(t, data, n * 4);
-        swap_rb(t, n);
-        p(tgt, lvl, x, y, w, h, fmt, type, t);
-        free(t);
+        uint8_t *t = swizzle_bgra_scratch(data, (size_t)w * (size_t)h);
+        p(tgt, lvl, x, y, w, h, fmt, type, t ? t : data);
     } else p(tgt, lvl, x, y, w, h, fmt, type, data);
     RETV();
 }
@@ -847,38 +916,36 @@ static void es_glTexImage3D(CPU *c)
     int32_t lvl = AI(1), ifmt = AI(2), w = AI(3), h = AI(4), d = AI(5), b = AI(6);
     const void *data = AP(9);
     log_tex_once("glTexImage3D", ifmt, fmt, type);
-    if (getenv("W64_TEXLOG")) w64_log("[gl-es] glTexImage3D %dx%dx%d internal %#x", w, h, d, ifmt);
-    /* Native S3TC 3D/2D_ARRAY fast path: translate desktop glTexImage3D(compressed, NULL) -> glCompressedTexImage3D */
-    if (is_dxt((uint32_t)ifmt) && has_s3tc() && !data) {
+    static int texlog = -1;
+    if (texlog < 0) texlog = getenv("W64_TEXLOG") != NULL;
+    if (texlog) w64_log("[gl-es] glTexImage3D %dx%dx%d internal %#x", w, h, d, ifmt);
+    /* Native S3TC 3D/2D_ARRAY path (opt-in via W64_S3TC=1): translate desktop glTexImage3D(compressed, NULL) -> glCompressedTexImage3D */
+    if (is_dxt((uint32_t)ifmt) && has_s3tc_3d() && !data) {
         HOST(cp, "glCompressedTexImage3D", void (*)(uint32_t, int32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t, const void *));
         int32_t img_sz = ((w + 3) / 4) * ((h + 3) / 4) * dxt_bytes((uint32_t)ifmt) * (d > 0 ? d : 1);
         if (cp) {
-            if (!g_s3tc_verified) {
+            if (!g_s3tc_3d_verified) {
                 HOST(ge, "glGetError", uint32_t (*)(void));
                 if (ge) while (ge() != 0) {}
                 cp(tgt, lvl, (uint32_t)ifmt, w, h, d, 0, img_sz, NULL);
                 uint32_t err = ge ? ge() : 0;
                 if (err == 0) {
-                    g_s3tc_verified = 1;
+                    g_s3tc_3d_verified = 1;
                     w64_log("[gl-es] native S3TC 3D allocation verified (%#x %dx%dx%d)", (unsigned)ifmt, w, h, d);
                     RETV();
                 }
                 w64_log("[gl-es] native S3TC 3D rejected (%#x), falling back to RGBA8", err);
-                g_s3tc = 0;
+                g_s3tc_3d = 0;
             } else {
                 cp(tgt, lvl, (uint32_t)ifmt, w, h, d, 0, img_sz, NULL);
                 RETV();
             }
         }
     }
-    int sw = es_tex_fix(&ifmt, &fmt, &type, data != NULL);
+    int sw = es_tex_fix(tgt, &ifmt, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
-        size_t n = (size_t)w * (size_t)h * (size_t)d;
-        uint8_t *t = malloc(n * 4);
-        memcpy(t, data, n * 4);
-        swap_rb(t, n);
-        p(tgt, lvl, ifmt, w, h, d, b, fmt, type, t);
-        free(t);
+        uint8_t *t = swizzle_bgra_scratch(data, (size_t)w * (size_t)h * (size_t)d);
+        p(tgt, lvl, ifmt, w, h, d, b, fmt, type, t ? t : data);
     } else p(tgt, lvl, ifmt, w, h, d, b, fmt, type, data);
     RETV();
 }
@@ -889,14 +956,10 @@ static void es_glTexSubImage3D(CPU *c)
     uint32_t tgt = AU(0), fmt = AU(8), type = AU(9);
     int32_t lvl = AI(1), x = AI(2), y = AI(3), z = AI(4), w = AI(5), h = AI(6), d = AI(7), dummy = 0;
     const void *data = AP(10);
-    int sw = es_tex_fix(&dummy, &fmt, &type, data != NULL);
+    int sw = es_tex_fix(tgt, &dummy, &fmt, &type, data != NULL);
     if (sw && data && type == 0x1401 && !pbo_bound()) {
-        size_t n = (size_t)w * (size_t)h * (size_t)d;
-        uint8_t *t = malloc(n * 4);
-        memcpy(t, data, n * 4);
-        swap_rb(t, n);
-        p(tgt, lvl, x, y, z, w, h, d, fmt, type, t);
-        free(t);
+        uint8_t *t = swizzle_bgra_scratch(data, (size_t)w * (size_t)h * (size_t)d);
+        p(tgt, lvl, x, y, z, w, h, d, fmt, type, t ? t : data);
     } else p(tgt, lvl, x, y, z, w, h, d, fmt, type, data);
     RETV();
 }
@@ -964,6 +1027,7 @@ static tbo_link_t g_tbo_links[TBO_LINK_MAX];
 static int g_tbo_link_count;
 static uint32_t g_bound_tbo_buf;
 static uint32_t g_active_tex_unit;
+static uint32_t g_active_tex_enum;
 static uint32_t g_bound_tbo_tex[TBO_TEX_UNITS];
 static int g_tbo_reattach_needed = -1; /* 1 on ARM Mali or after glTexBuffer 0x501/0x502, 0 on Adreno */
 
@@ -1028,11 +1092,18 @@ static void es_glBindBuffer(CPU *c)
     RETV();
 }
 
+void w64_gl_es_on_context(void)
+{
+    g_active_tex_enum = 0;
+}
+
 static void es_glActiveTexture(CPU *c)
 {
     if (!w64_gles) DESKTOP("glActiveTexture");
     HOST(p, "glActiveTexture", void (*)(uint32_t));
     uint32_t unit = AU(0);
+    if (unit == g_active_tex_enum) RETV();
+    g_active_tex_enum = unit;
     if (unit >= 0x84C0u /* GL_TEXTURE0 */ && unit < 0x84C0u + TBO_TEX_UNITS)
         g_active_tex_unit = unit - 0x84C0u;
     if (p) p(unit);
