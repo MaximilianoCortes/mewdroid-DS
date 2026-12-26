@@ -35,7 +35,7 @@ import java.util.Map;
  *  - files('chapter_map'): el primer «xxx.gon» es la zona de la aventura.
  *  - furniture(key, data): u32, {u64 largo, nombre}, u64, {u64 largo, habitación} ("" = guardado), posición…
  */
-final class MewSave {
+public final class MewSave {
     private MewSave() { }
 
     /** El archivo con ese nombre bajo pref/Glaiel Games/Mewgenics/<id>/saves, o null. Con varios <id>, el más reciente. */
@@ -57,7 +57,7 @@ final class MewSave {
      * ") STRICT" becomes ")" and spaces in the schema (first pages): same length, so the file stays valid and the data
      * do not change. For reading only; the save itself is never touched.
      */
-    static void readableCopy(File sav, File copy) throws java.io.IOException {
+    public static void readableCopy(File sav, File copy) throws java.io.IOException {
         byte[] raw = Files.readAllBytes(sav.toPath());
         byte[] pat = ") STRICT".getBytes(StandardCharsets.US_ASCII);
         int lim = Math.min(raw.length - pat.length, 65536);
