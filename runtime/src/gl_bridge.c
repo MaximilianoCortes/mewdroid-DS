@@ -352,7 +352,7 @@ static void hint_frame(uint64_t now_ns)
         if (tm_acq && g_hint.thermal_headroom) g_hint.tm = tm_acq();
         g_hint.cur_target_ns = init_ns;
         g_hint.cpu_last = ts_ns(CLOCK_THREAD_CPUTIME_ID);
-        g_hint.thermal_next_ns = now_ns + 10000000000ull;
+        g_hint.thermal_next_ns = now_ns + 30000000000ull;
         g_hint.state = 1;
         w64_log("[hint] ADPF active on game thread: %d fps (%.2f ms target, thermal_api=%d)",
                 cap, (double)init_ns / 1e6, g_hint.tm != NULL);
@@ -363,7 +363,7 @@ static void hint_frame(uint64_t now_ns)
         hint_apply_target();
     }
     if (g_hint.tm && g_hint.thermal_headroom && now_ns >= g_hint.thermal_next_ns) {
-        g_hint.thermal_next_ns = now_ns + 10000000000ull;
+        g_hint.thermal_next_ns = now_ns + 30000000000ull;
         float hr = g_hint.thermal_headroom(g_hint.tm, 10);
         if (hr == hr && hr >= 0.0f) { /* !NaN */
             if (!g_hint.thermal_relaxed && hr >= 0.82f) {

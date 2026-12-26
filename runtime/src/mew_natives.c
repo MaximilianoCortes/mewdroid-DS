@@ -105,6 +105,7 @@ static inline int quiet16(const float *p)
 
 void mew_snd_gain(float *p, uint32_t n, float g)
 {
+    if (!n || g == 1.0f) return;
     const f4 k = { g, g, g, g };
     const int quiet = __builtin_isfinite(g) && !__builtin_signbit(g);
     uint32_t i = 0;
@@ -125,11 +126,25 @@ int mew_snd_mix(uint32_t frames, const float *in, float *out, const float *m)
     if (a != b && a < b + 8 * n && b < a + 8 * n) return 0;
     if (!n) return 1;
     const float ll = m[0], lr = m[1], rl = m[2], rr = m[3];
+    if (ll == 0.f && lr == 0.f && rl == 0.f && rr == 0.f) return 1;
+    const int quiet = __builtin_isfinite(ll) && __builtin_isfinite(lr) && __builtin_isfinite(rl) && __builtin_isfinite(rr);
+    if (lr == 0.f && rl == 0.f) {
+        /* Standard un-cross-panned stereo (most buses): half the vector ops, zero shuffles. */
+        const f4 ks = { ll, rr, ll, rr };
+#define MIX2S(k) { stf4(out + 2 * i + (k), ldf4(in + 2 * i + (k)) * ks + ldf4(out + 2 * i + (k))); }
+        for (; n - i >= 8; i += 8) { if (quiet && quiet16(in + 2 * i)) continue; MIX2S(0) MIX2S(4) MIX2S(8) MIX2S(12) }
+        for (; n - i >= 2; i += 2) MIX2S(0)
+#undef MIX2S
+        if (i < n) {
+            out[2 * i] += in[2 * i] * ll;
+            out[2 * i + 1] += in[2 * i + 1] * rr;
+        }
+        return 1;
+    }
     const f4 kl = { ll, rl, ll, rl }, kr = { lr, rr, lr, rr };
 #define MIX2(k) { f4 v = ldf4(in + 2 * i + (k)); \
                   stf4(out + 2 * i + (k), (__builtin_shufflevector(v, v, 1, 1, 3, 3) * kr + __builtin_shufflevector(v, v, 0, 0, 2, 2) * kl) \
                                           + ldf4(out + 2 * i + (k))); }
-    const int quiet = __builtin_isfinite(ll) && __builtin_isfinite(lr) && __builtin_isfinite(rl) && __builtin_isfinite(rr);
     for (; n - i >= 8; i += 8) { if (quiet && quiet16(in + 2 * i)) continue; MIX2(0) MIX2(4) MIX2(8) MIX2(12) }
     for (; n - i >= 2; i += 2) MIX2(0)
 #undef MIX2

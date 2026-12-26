@@ -87,7 +87,7 @@ KEPT(glScissor, S_SCISSOR, AU(0), AU(1), AU(2), AU(3))
 #define OTHER(name) static void st_##name(CPU *c) { static w64_fn f; g_known = 0; if (!f) f = thunk(#name); f(c); }
 #define OTHERS(X) X(glStencilMaskSeparate) X(glColorMaski) X(glStencilFuncSeparate) X(glStencilOpSeparate) X(glBlendFunc) \
     X(glBlendFunci) X(glBlendFuncSeparatei) X(glBlendEquation) X(glBlendEquationi) X(glBlendEquationSeparatei) X(glEnablei) \
-    X(glDisablei) X(glDeleteVertexArrays) X(glDeleteProgram) X(glLinkProgram)
+    X(glDisablei) X(glDeleteVertexArrays)
 OTHERS(OTHER)
 
 #define ROW(name) { "OPENGL32.dll", #name, st_##name },

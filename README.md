@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>v1.0.4</code> · Clean-Room ARM64 NEON Lazy JIT · Native Steam Cloud, Depot &amp; Achievements · 7-Language Launcher · GPLv3+
+  <code>v1.0.5</code> · Clean-Room ARM64 NEON Lazy JIT · Native Steam Cloud, Depot &amp; Achievements · 7-Language Launcher · GPLv3+
 </p>
 
 <p align="center">
@@ -58,15 +58,16 @@
 - **`v1.0.1` (Completed — QoL + Steam Cloud Reliability):** Comprehensive Steam Cloud fix (`%WinAppDataRoaming%` path, `CompleteAppUploadBatchBlocking`, `FlushFileBuffers`/`-journal`/rename commit hooks, WAL snapshots & offline save migration), manual *Sync Cloud Now* with interactive conflict dialog, local `.zip` save backup export/restore, and lid-close auto-pause/power-save.
 - **`v1.0.2` (Completed — Power Efficiency & Anti-Wipe):** Per-object `CLOCK_MONOTONIC` condvars, zero busy-waits, 70% less `SDL_DelayPrecise` spin, selective hardware S3TC, throttled `mew_housecat_hook`, vectorized JIT `REP STOS`/`MOVS`, first-launch Cloud anti-wipe protection, and server-confirmed Steam Achievements sync.
 - **`v1.0.3` (Completed — Upstream 0.6.1 Sync, 16-Worker Steam Downloader, 7-Language UI, Granular AMOLED Profiles & Persistent Signing):** Full sync of upstream ARM64 NEON JIT / GPU / runtime optimizations (`mewdroid-duo` up to `0.6.1`), Adreno TBDR depth/stencil discard, extended GL state cache, 0 Hz idle bottom-panel timers, 16-worker 4-CDN Steam Depot Downloader, complete 7-language start menu, granular AMOLED/Eco profiles, fixed Launcher cat-paw alignment, GPLv3+ compliance, and persistent release signing for seamless Obtainium updates.
-- **`v1.0.4` (Current — Deep System Audit, Full Butch Jobs 1.2.21765 Parity & Zero-Waste Runtime):** Full dynamic `mew_build` panel/HUD compatibility for Butch Jobs `1.2.21765`, unlisted Beta JIT crash guard, deterministic sorted mod loading, GLES `glBindTexture`/`glBindBuffer` bind cache, lock-free `SDL_GetPerformanceCounter`, zero-alloc FNV-1a panel dedup + combat idle backoff, 25× fewer idle Steam CM3 wakeups, zero hidden touch-pill wakeups/GC churn, and ~6–8 MB loading bitmap RAM reclaim.
+- **`v1.0.4` (Completed — Deep System Audit, Full Butch Jobs 1.2.21765 Parity & Zero-Waste Runtime):** Full dynamic `mew_build` panel/HUD compatibility for Butch Jobs `1.2.21765`, unlisted Beta JIT crash guard, deterministic sorted mod loading, GLES `glBindTexture`/`glBindBuffer` bind cache, lock-free `SDL_GetPerformanceCounter`, zero-alloc FNV-1a panel dedup + combat idle backoff, 25× fewer idle Steam CM3 wakeups, zero hidden touch-pill wakeups/GC churn, and ~6–8 MB loading bitmap RAM reclaim.
+- **`v1.0.5` (Current — Regression Fix, FBO Bind Cache, Audio DSP Fast Paths & Daily Upstream Watch):** Resolved `glDeleteProgram`/`glLinkProgram` export collision so persistent GPU shader binary caching + `gl_state` invalidation always run deterministically, added GLES `glBindFramebuffer` bind-state cache, unity-gain/muted-bus/straight-stereo fast paths in `mew_natives.c`, 3× fewer render-thread thermal Binder IPCs, and automated daily upstream monitoring (`upstream-watch.yml`).
 
 ---
 
 ## Install and Play
 
-1. Install `MewDroid-DS-1.0.4.apk` from [Releases](../../releases) (or track updates via **Obtainium**):
+1. Install `MewDroid-DS-1.0.5.apk` from [Releases](../../releases) (or track updates via **Obtainium**):
    ```sh
-   adb install -r out/MewDroid-DS-1.0.4.apk
+   adb install -r out/MewDroid-DS-1.0.5.apk
    ```
    - **Obtainium & seamless updates (`v1.0.3+`):** Starting with `v1.0.3`, official Releases are signed with a persistent release key so every future update installs in-place **without losing your Steam login, saves, or 5.1 GB game files**. *(If you are coming from `v1.0.2` or earlier, back up/sync your saves once, uninstall the old debug-signed APK, and install cleanly — after that, updates are seamless.)*
    - *(The APK keeps `io.github.espi0207.mewdroidduo` as its default `applicationId`; set `MEW_APP_ID` at build time if you want a separate side-by-side install.)*

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>v1.0.4</code> · Clean-Room Lazy JIT ARM64 NEON · Steam Cloud, Depot y Logros en vivo · Menú en 7 idiomas · Licencia GPLv3+
+  <code>v1.0.5</code> · Clean-Room Lazy JIT ARM64 NEON · Steam Cloud, Depot y Logros en vivo · Menú en 7 idiomas · Licencia GPLv3+
 </p>
 
 <p align="center">
@@ -58,15 +58,16 @@
 - **`v1.0.1` (Completada — QoL + Steam Cloud arreglado):** Corrección integral de Steam Cloud (`%WinAppDataRoaming%`, `CompleteAppUploadBatchBlocking`, hooks `FlushFileBuffers`/`-journal`/rename y migración de saves offline), botón manual *Sincronizar Cloud ahora* con diálogo de conflictos, exportar/importar respaldos `.zip` y auto-pausa al cerrar la tapa.
 - **`v1.0.2` (Completada — Eficiencia energética y anti-borrado):** Condvars `CLOCK_MONOTONIC` por objeto, eliminación de *busy-waits*, 70% menos spin en `SDL_DelayPrecise`, S3TC selectivo, `mew_housecat_hook` optimizado, `REP STOS`/`MOVS` vectorizados, protección anti-borrado en primer inicio de Cloud y confirmación real en logros.
 - **`v1.0.3` (Completada — Sincronización upstream 0.6.1, Descargador 16 workers, 7 idiomas, Perfiles AMOLED y Firma persistente):** Integración completa de las mejoras de JIT ARM64 NEON / GPU / runtime de `mewdroid-duo` hasta `0.6.1`, descarte TBDR de depth/stencil en Adreno, caché GL ampliada, timers en 0 Hz al reposar el panel inferior, descargador de Steam con 16 workers y 4 CDNs, menú de inicio en 7 idiomas, perfiles AMOLED/Eco granulares, corrección de alineación de la patita de gato en el Launcher, licencia GPLv3+ y firma persistente para actualizaciones directas en Obtainium.
-- **`v1.0.4` (Actual — Auditoría profunda del sistema, paridad Butch Jobs 1.2.21765 y cero desperdicio):** Compatibilidad dinámica `mew_build` del panel/HUD para Butch Jobs `1.2.21765`, guarda anti-crash en JIT para builds Beta no listadas, carga determinista ordenada de mods, caché GLES de `glBindTexture`/`glBindBuffer`, reloj `SDL_GetPerformanceCounter` sin mutex, deduplicación FNV-1a sin asignaciones + backoff al pensar en combate, 25× menos despertares ociosos de Steam CM3, cero despertares/GC de la píldora oculta y liberación de ~6–8 MB de RAM de bitmaps de carga.
+- **`v1.0.4` (Completada — Auditoría profunda del sistema, paridad Butch Jobs 1.2.21765 y cero desperdicio):** Compatibilidad dinámica `mew_build` del panel/HUD para Butch Jobs `1.2.21765`, guarda anti-crash en JIT para builds Beta no listadas, carga determinista ordenada de mods, caché GLES de `glBindTexture`/`glBindBuffer`, reloj `SDL_GetPerformanceCounter` sin mutex, deduplicación FNV-1a sin asignaciones + backoff al pensar en combate, 25× menos despertares ociosos de Steam CM3, cero despertares/GC de la píldora oculta y liberación de ~6–8 MB de RAM de bitmaps de carga.
+- **`v1.0.5` (Actual — Corrección de regresión, caché FBO, rutas rápidas DSP de audio y vigilante diario upstream):** Resuelta la colisión de `glDeleteProgram`/`glLinkProgram` para garantizar caché persistente de shaders + invalidación `gl_state` determinista, añadida caché GLES de `glBindFramebuffer`, rutas rápidas de audio (`g==1`, bus silenciado y estéreo directo sin shuffles) en `mew_natives.c`, 3× menos IPCs térmicos síncronos en el hilo de render y vigilancia diaria automática contra `espi0207/mewdroid-duo`.
 
 ---
 
 ## Instalación y uso
 
-1. Instala `MewDroid-DS-1.0.4.apk` desde [Releases](../../releases) (o actualízalo con **Obtainium**):
+1. Instala `MewDroid-DS-1.0.5.apk` desde [Releases](../../releases) (o actualízalo con **Obtainium**):
    ```sh
-   adb install -r out/MewDroid-DS-1.0.4.apk
+   adb install -r out/MewDroid-DS-1.0.5.apk
    ```
    - **Obtainium y actualizaciones sin perder datos (`v1.0.3+`):** A partir de `v1.0.3`, las releases oficiales se firman siempre con la misma clave persistente de lanzamiento, por lo que todas las futuras actualizaciones se instalan encima **sin volver a descargar el juego ni volver a iniciar sesión en Steam**. *(Si vienes de `v1.0.2` o anterior, sincroniza/respalda tus partidas una vez, desinstala el APK viejo y realiza una instalación limpia; de ahí en adelante es automático.)*
    - *(El APK mantiene `io.github.espi0207.mewdroidduo` como `applicationId` por defecto; define `MEW_APP_ID` al compilar si prefieres una instalación paralela).*

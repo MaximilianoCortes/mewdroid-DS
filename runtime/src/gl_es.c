@@ -17,6 +17,8 @@
 #include "../../third_party/stb/bcdec.h"
 
 void *gl_host_proc(const char *name);
+void w64_glstate_forget(void);
+static int es_bind_cache_on(void);
 char *w64_glsl_to_essl(const char *src, int gl_type, int es_version);
 typedef struct { const char *name; w64_fn fn; } gl_thunk_t;
 extern const gl_thunk_t gl_thunks[];
@@ -122,6 +124,7 @@ static void es_glCreateProgram(CPU *c)
 static void es_glDeleteProgram(CPU *c)
 {
     if (!w64_gles) DESKTOP("glDeleteProgram");
+    w64_glstate_forget();
     HOST(p, "glDeleteProgram", void (*)(uint32_t));
     uint32_t id = AU(0);
     if (id < MAX_PR) g_pr_sh_n[id] = 0;
@@ -247,6 +250,7 @@ typedef struct {
 static void es_glLinkProgram(CPU *c)
 {
     if (!w64_gles) DESKTOP("glLinkProgram");
+    w64_glstate_forget();
     HOST(lp, "glLinkProgram", void (*)(uint32_t));
     uint32_t prog = AU(0);
     shcache_init_once();
@@ -607,6 +611,7 @@ static void es_glTexStorage2D(CPU *c)
 static int g_caps_done, g_cbuf_float, g_cbuf_half, g_float_lin;
 static int g_msaa_seen;
 static uint32_t g_draw_fb, g_read_fb;
+static int g_draw_fb_known, g_read_fb_known;
 
 static void init_es_caps(void)
 {
@@ -631,10 +636,41 @@ static void es_glBindFramebuffer(CPU *c)
     if (!w64_gles) DESKTOP("glBindFramebuffer");
     HOST(p, "glBindFramebuffer", void (*)(uint32_t, uint32_t));
     uint32_t tgt = AU(0), fb = AU(1);
-    if (tgt == 0x8D40 /* GL_FRAMEBUFFER */) { g_draw_fb = fb; g_read_fb = fb; }
-    else if (tgt == 0x8CA9 /* GL_DRAW_FRAMEBUFFER */) g_draw_fb = fb;
-    else if (tgt == 0x8CA8 /* GL_READ_FRAMEBUFFER */) g_read_fb = fb;
+    if (es_bind_cache_on()) {
+        if (tgt == 0x8D40 /* GL_FRAMEBUFFER */) {
+            if (g_draw_fb_known && g_read_fb_known && g_draw_fb == fb && g_read_fb == fb) RETV();
+            g_draw_fb = fb; g_read_fb = fb; g_draw_fb_known = 1; g_read_fb_known = 1;
+        } else if (tgt == 0x8CA9 /* GL_DRAW_FRAMEBUFFER */) {
+            if (g_draw_fb_known && g_draw_fb == fb) RETV();
+            g_draw_fb = fb; g_draw_fb_known = 1;
+        } else if (tgt == 0x8CA8 /* GL_READ_FRAMEBUFFER */) {
+            if (g_read_fb_known && g_read_fb == fb) RETV();
+            g_read_fb = fb; g_read_fb_known = 1;
+        }
+    } else {
+        if (tgt == 0x8D40) { g_draw_fb = fb; g_read_fb = fb; }
+        else if (tgt == 0x8CA9) g_draw_fb = fb;
+        else if (tgt == 0x8CA8) g_read_fb = fb;
+    }
     p(tgt, fb);
+    RETV();
+}
+
+static void es_glDeleteFramebuffers(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glDeleteFramebuffers");
+    int32_t n = (int32_t)A(0);
+    const uint32_t *fbs = (const uint32_t *)(uintptr_t)A(1);
+    if (n > 0 && fbs) {
+        for (int32_t i = 0; i < n; i++) {
+            uint32_t fb = fbs[i];
+            if (!fb) continue;
+            if (g_draw_fb == fb) { g_draw_fb = 0; g_draw_fb_known = 0; }
+            if (g_read_fb == fb) { g_read_fb = 0; g_read_fb_known = 0; }
+        }
+    }
+    HOST(p, "glDeleteFramebuffers", void (*)(int32_t, const uint32_t *));
+    if (p) p(n, fbs);
     RETV();
 }
 
@@ -981,6 +1017,8 @@ void w64_gl_es_forget(void)
 {
     g_active_tex_enum = 0;
     g_bound_array_buf = BIND_UNKNOWN;
+    g_draw_fb_known = 0;
+    g_read_fb_known = 0;
     for (uint32_t u = 0; u < TBO_TEX_UNITS; u++) {
         g_bound_tex2d[u] = BIND_UNKNOWN;
         g_bound_tex2d_arr[u] = BIND_UNKNOWN;
@@ -1355,6 +1393,9 @@ static void es_glTexBufferRange(CPU *c)
 
 static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glBindFramebuffer", es_glBindFramebuffer },
+    { "OPENGL32.dll", "glBindFramebufferEXT", es_glBindFramebuffer },
+    { "OPENGL32.dll", "glDeleteFramebuffers", es_glDeleteFramebuffers },
+    { "OPENGL32.dll", "glDeleteFramebuffersEXT", es_glDeleteFramebuffers },
     { "OPENGL32.dll", "glGetUniformLocation", es_glGetUniformLocation },
     { "OPENGL32.dll", "glRenderbufferStorage", es_glRenderbufferStorage },
     { "OPENGL32.dll", "glRenderbufferStorageMultisample", es_glRenderbufferStorageMultisample },

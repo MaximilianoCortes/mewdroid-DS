@@ -6,6 +6,20 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.5 — 2026-12-26
+Post-audit **regression fix + extra zero-compromise GPU/audio/render-thread optimizations + automated daily upstream watcher**:
+
+### Regression Fix
+- **Fixed `glDeleteProgram` / `glLinkProgram` export collision (`runtime/src/gl_state.c`, `runtime/src/gl_es.c`):** Removed duplicate `glDeleteProgram` and `glLinkProgram` registrations from `gl_state.c` (which raced with `gl_es.c` at equal constructor priority `101` and could silently shadow the persistent GPU shader binary cache or skip `S_PROG` invalidation) and now call `w64_glstate_forget()` directly inside `es_glDeleteProgram` and `es_glLinkProgram`.
+
+### Optimizations (Zero Visual or Feel Compromise)
+- **GLES Framebuffer Bind-State Cache (`runtime/src/gl_es.c`):** Deduplicated redundant `glBindFramebuffer` calls (`GL_FRAMEBUFFER`, `GL_DRAW_FRAMEBUFFER`, `GL_READ_FRAMEBUFFER`) with safe invalidation on frame swap (`w64_gl_es_forget`) and `glDeleteFramebuffers` / `glDeleteFramebuffersEXT`.
+- **Audio DSP Fast Paths (`runtime/src/mew_natives.c`):**
+  - `mew_snd_gain`: instant skip when `g == 1.0f` (unity gain = bit-exact no-op, zero buffer read/write).
+  - `mew_snd_mix`: instant skip on muted zero-gain buses (`ll==lr==rl==rr==0`) and a half-ALU, zero-shuffle vector fast path for standard un-cross-panned stereo (`lr == 0 && rl == 0`).
+- **3× Fewer Render-Thread Thermal Binder IPCs (`runtime/src/gl_bridge.c`):** Raised `AThermal_getThermalHeadroom` polling interval in `hint_frame()` from `10 s` to `30 s`, cutting periodic synchronous Binder stalls on the game thread by 67% with identical ADPF thermal protection.
+- **Automated Daily Upstream Watch (`.github/workflows/upstream-watch.yml`):** Daily 02:00 AM Chile (`05:00 UTC`) check against `espi0207/mewdroid-duo` tracked via `.github/upstream-sync-base`, opening/updating an `upstream-sync` issue whenever new upstream commits land.
+
 ## MewDroid DS 1.0.4 — 2026-12-26
 Deep system-wide audit — **Butch Jobs `1.2.21765` full panel/HUD parity, JIT crash guard, GLES bind-state deduplication, lock-free performance clock, and zero-waste background wakeups** *(first seamless in-place Obtainium update over `v1.0.3`)*:
 
