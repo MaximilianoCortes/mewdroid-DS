@@ -94,24 +94,28 @@ jobs:
 
       - name: Decode optional release keystore
         id: sign
-        if: ${{ secrets.MEW_KEYSTORE_BASE64 != '' }}
         env:
           MEW_KEYSTORE_BASE64: ${{ secrets.MEW_KEYSTORE_BASE64 }}
         run: |
-          echo "$MEW_KEYSTORE_BASE64" | base64 -d > /tmp/mew-release.keystore
-          echo "keystore=/tmp/mew-release.keystore" >> "$GITHUB_OUTPUT"
+          if [ -n "$MEW_KEYSTORE_BASE64" ]; then
+            echo "$MEW_KEYSTORE_BASE64" | base64 -d > /tmp/mew-release.keystore
+            echo "keystore=/tmp/mew-release.keystore" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Clean-Room Lazy JIT APK
         env:
-          ANDROID_SDK: ${{ env.ANDROID_HOME }}
-          CC_aarch64_linux_android: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang
-          AR_aarch64_linux_android: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
           JOBS: "4"
           MEW_KEYSTORE: ${{ steps.sign.outputs.keystore }}
           MEW_KEYSTORE_PASSWORD: ${{ secrets.MEW_KEYSTORE_PASSWORD }}
           MEW_KEY_ALIAS: ${{ secrets.MEW_KEY_ALIAS }}
           MEW_KEY_PASSWORD: ${{ secrets.MEW_KEY_PASSWORD }}
-        run: sh tools/build.sh --lazy
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_SDK="$SDK"
+          export CC_aarch64_linux_android="$SDK/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          export AR_aarch64_linux_android="$SDK/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          sh tools/build.sh --lazy
 
       - name: Generate SHA-256 checksums
         run: |
