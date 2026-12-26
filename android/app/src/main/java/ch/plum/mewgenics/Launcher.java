@@ -1613,10 +1613,11 @@ public class Launcher extends Activity {
             final String hdr = buildDiagnosticHeader();
             final File udir = userDir(this);
             final File clog = ch.plum.mewgenics.steam.SteamSessionStore.cloudLogFile(this);
+            final File cdir = getCacheDir();
             say(getString(R.string.status_log_exporting), false);
             new Thread(() -> {
                 try {
-                    String content = LogExporter.buildFullExport(hdr, udir, "runtime.log", clog);
+                    String content = LogExporter.buildFullExport(hdr, udir, "runtime.log", clog, cdir);
                     long n = LogExporter.writeToUri(getContentResolver(), uri, content);
                     ui.post(() -> say(getString(R.string.status_log_exported, Math.max(1L, (n + 1023L) / 1024L)), false));
                 } catch (Exception e) {

@@ -77,6 +77,60 @@ public final class MewSave {
         }
     }
 
+    /** Lightweight campaign summary extracted from a read-only copy of a .sav file. */
+    public static final class SlotProgress {
+        public final long day;
+        public final int cats;
+        public final boolean parsed;
+        SlotProgress(long day, int cats, boolean parsed) {
+            this.day = day;
+            this.cats = cats;
+            this.parsed = parsed;
+        }
+        public boolean isUnplayed(long fileBytes) {
+            if (fileBytes <= 4096L) return true;
+            if (parsed) return day <= 0L && (cats == 0 || fileBytes <= 32768L);
+            return fileBytes <= 32768L;
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, SlotProgress> PROGRESS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Reads campaign day and cat count safely via a temp copy in cacheDir, cached by path+size+mtime. */
+    public static SlotProgress peekProgress(File sav, File cacheDir) {
+        if (sav == null || !sav.isFile() || sav.length() < 16 || cacheDir == null) {
+            return new SlotProgress(-1L, -1, false);
+        }
+        String key = sav.getAbsolutePath() + "|" + sav.length() + "|" + sav.lastModified();
+        SlotProgress cached = PROGRESS_CACHE.get(key);
+        if (cached != null) return cached;
+        File work = new File(cacheDir, "peek_" + System.nanoTime() + ".db");
+        SlotProgress res;
+        try {
+            readableCopy(sav, work);
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(work.getPath(), null,
+                    SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS)) {
+                long day = -1L;
+                int cats = -1;
+                try (Cursor c = db.rawQuery("SELECT data FROM properties WHERE key = 'current_day' LIMIT 1", null)) {
+                    if (c.moveToFirst()) day = c.getLong(0);
+                } catch (Exception ignored) { }
+                try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM cats", null)) {
+                    if (c.moveToFirst()) cats = c.getInt(0);
+                } catch (Exception ignored) { }
+                res = new SlotProgress(day, cats, day >= 0L || cats >= 0);
+            }
+        } catch (Throwable ignored) {
+            res = new SlotProgress(-1L, -1, false);
+        } finally {
+            SQLiteDatabase.deleteDatabase(work);
+        }
+        if (PROGRESS_CACHE.size() > 32) PROGRESS_CACHE.clear();
+        PROGRESS_CACHE.put(key, res);
+        return res;
+    }
+
     static String read(File sav, File cacheDir) {
         File copy = new File(cacheDir, "partida.db");
         SQLiteDatabase db = null;

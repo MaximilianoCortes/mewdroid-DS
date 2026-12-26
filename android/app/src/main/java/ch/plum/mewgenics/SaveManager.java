@@ -87,9 +87,16 @@ final class SaveManager {
     static String slotSummary(Context ctx, File userDir, int slotIndex) {
         File f = slotFile(ctx, userDir, slotIndex);
         if (!f.isFile() || f.length() == 0) return ctx.getString(R.string.save_slot_empty, slotIndex + 1);
-        SimpleDateFormat fmt = new SimpleDateFormat("dd.MM. HH:mm", Locale.getDefault());
-        return ctx.getString(R.string.save_slot_info, slotIndex + 1,
-                Math.max(1.0, f.length() / 1024.0), fmt.format(new Date(f.lastModified())));
+        double kb = Math.max(1.0, f.length() / 1024.0);
+        String date = new SimpleDateFormat("dd.MM. HH:mm", Locale.getDefault()).format(new Date(f.lastModified()));
+        MewSave.SlotProgress p = MewSave.peekProgress(f, ctx.getCacheDir());
+        if (p.isUnplayed(f.length())) {
+            return ctx.getString(R.string.save_slot_nodata, slotIndex + 1, kb, date);
+        }
+        if (p.parsed && p.day >= 0 && p.cats >= 0) {
+            return ctx.getString(R.string.save_slot_progress, slotIndex + 1, kb, p.day, p.cats, date);
+        }
+        return ctx.getString(R.string.save_slot_info, slotIndex + 1, kb, date);
     }
 
     static String allSlotsSummary(Context ctx, File userDir) {

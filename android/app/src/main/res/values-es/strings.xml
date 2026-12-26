@@ -151,6 +151,8 @@
     <string name="imp_cannot_write">no se puede escribir: %1$s</string>
     <string name="save_slot_empty">Ranura %1$d: vacía</string>
     <string name="save_slot_info">Ranura %1$d: %2$.0f KB (%3$s)</string>
+    <string name="save_slot_progress">Ranura %1$d: %2$.0f KB · Día %3$d, %4$d gatos (%5$s)</string>
+    <string name="save_slot_nodata">Ranura %1$d: %2$.0f KB · Día 0 / sin datos (%3$s)</string>
     <string name="save_err_open">No se ha podido abrir el archivo.</string>
     <string name="save_err_not_sqlite">El archivo no es una partida de Mewgenics (se esperaba un .sav de SQLite).</string>
     <string name="save_err_no_tables">El archivo SQLite no tiene las tablas de Mewgenics (properties/cats).</string>

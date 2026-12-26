@@ -209,6 +209,8 @@ static void settings_defaults(const char *path)
             keys == pc ? "as on PC" : keys == smooth ? "with smooth edges" : "light", keys[0][1], keys[1][1], keys[2][1], keys[3][1]);
 }
 
+static int ends_with_sav(const char *p);
+
 static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint32_t flags)
 {
     size_t pl = strlen(path);
@@ -246,12 +248,23 @@ static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint
         fd = open(path, of | O_CLOEXEC, 0666);
         if (fd < 0 && (of & O_ACCMODE) == O_RDWR && errno == EACCES) fd = open(path, O_RDONLY | O_CLOEXEC);
     }
-    if (fd < 0) { w64_set_last_error(errno_to_win(errno)); return INVALID_HANDLE; }
+    if (fd < 0) {
+        int err = errno;
+        if (ends_with_sav(path)) w64_log("[save] open %s (disp=%u wr=%d) -> failed errno=%d (%s)", path, disp, wr, err, strerror(err));
+        w64_set_last_error(errno_to_win(err));
+        return INVALID_HANDLE;
+    }
     fobj_t *o = calloc(1, sizeof *o); o->fd = fd; snprintf(o->path, sizeof o->path, "%s", path);
     o->ra = w64_ra_new(fd);
     if (of & O_TRUNC) w64_ra_wrote();
     w64_set_last_error(exists && (disp == 2 || disp == 4) ? ERROR_ALREADY_EXISTS : 0);
-    if (w64_trace) w64_log("[file] open %s -> fd %d", path, fd);
+    if (ends_with_sav(path)) {
+        struct stat fst;
+        long long sz = fstat(fd, &fst) == 0 ? (long long)fst.st_size : -1ll;
+        w64_log("[save] open %s (disp=%u wr=%d) -> fd=%d size=%lld B", path, disp, wr, fd, sz);
+    } else if (w64_trace) {
+        w64_log("[file] open %s -> fd %d", path, fd);
+    }
     return w64_handle_new(H_FILE, o);
 }
 

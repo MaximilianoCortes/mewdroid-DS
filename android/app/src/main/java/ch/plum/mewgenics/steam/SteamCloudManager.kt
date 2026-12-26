@@ -195,11 +195,11 @@ object SteamCloudManager {
                 continue
             }
             if (!isValidSqlite(bytes)) continue
+            // Never treat an unplayed Day 0 / <= 32 KB skeleton save as dirty for background push
+            if (isUnplayedEmptySave(ctx, f, bytes.size.toLong())) continue
             val sha = sha1Hex(bytes)
             val prev = db.getCloudFileState(f.name)
             if (prev == null) {
-                // Never treat a fresh unplayed Day 0 / 0-cat stub as dirty for background push
-                if (isUnplayedEmptySave(ctx, f, bytes.size.toLong())) continue
                 return true
             }
             if (!sha.equals(prev.remoteSha1, ignoreCase = true) ||
@@ -255,8 +255,8 @@ object SteamCloudManager {
             try {
                 val blocked = isPushBlocked(ctx)
                 val legacyCount = listMigratableLegacySaves(ctx).size
-                val remoteList = listRemoteFiles(cloud).filter { isSaveFilename(it.baseName) }
-                val remoteByBase = selectBestRemoteByBase(remoteList)
+                val remoteList = listRemoteFiles(ctx, cloud).filter { isSyncableRemoteSave(it) }
+                val remoteByBase = selectBestRemoteByBase(remoteList, session.steamId64)
                 val canonicalPrefix = canonicalAutoCloudPrefix(session.steamId64)
                 val dir = savesDir(ctx)
                 val db = SteamSyncDb.get(ctx)
@@ -283,6 +283,7 @@ object SteamCloudManager {
                     val remotePath = remote?.fullPath?.takeIf { it.startsWith("%") } ?: "$canonicalPrefix$name"
                     val prev = db.getCloudFileState(name)
                     val localProg = if (localValid && localFile != null) inspectLocalSaveProgress(ctx, localFile) else null
+                    val localUnplayed = localValid && isUnplayedProgress(localProg, localSize)
 
                     if (localValid && remote != null && localSha.equals(remoteSha, ignoreCase = true)) {
                         // Already identical; keep tracking metadata up to date (unless remote was on a non-canonical path)
@@ -292,10 +293,13 @@ object SteamCloudManager {
                             )
                             upToDate++
                             continue
-                        } else {
+                        } else if (!localUnplayed) {
                             // Re-upload under canonical %WinAppDataRoaming% key so PC Steam picks it up!
                             val details = localProg?.formatSummary().orEmpty()
                             toPush += CloudFileEntry(name, "$canonicalPrefix$name", localSize, localMod, localSha, details, remote.rawSize.toLong(), remote.timestamp, remoteSha)
+                            continue
+                        } else {
+                            upToDate++
                             continue
                         }
                     }
@@ -315,22 +319,29 @@ object SteamCloudManager {
                     when {
                         remote != null && !localValid -> toPull += entry
                         localValid && remote == null -> {
-                            // Do not suggest pushing a completely unplayed empty stub unless it was already synced
-                            if (prev != null || !isUnplayedProgress(localProg, localSize)) {
+                            // Never suggest pushing an unplayed Day-0 / <= 32 KB skeleton save
+                            if (!localUnplayed) {
                                 toPush += entry
                             }
                         }
                         localValid && remote != null -> {
                             val localChanged = prev == null || !localSha.equals(prev.localSha1, ignoreCase = true)
                             val remoteChanged = prev == null || !remoteSha.equals(prev.remoteSha1, ignoreCase = true)
-                            val localLooksFreshStub = prev == null && (
+                            val localLooksFreshStub = (prev == null && (
                                 (localSize <= 32768L && remote.rawSize > localSize * 2) ||
-                                    (isUnplayedProgress(localProg, localSize) && remote.rawSize >= localSize)
-                                )
+                                    (localUnplayed && remote.rawSize >= localSize)
+                                )) || (localUnplayed && remote.rawSize > 32768 && remote.rawSize > localSize)
                             when {
                                 localLooksFreshStub -> toPull += entry
                                 remoteChanged && !localChanged -> toPull += entry
-                                !remoteChanged && localChanged -> toPush += entry
+                                !remoteChanged && localChanged -> {
+                                    if (!localUnplayed) {
+                                        toPush += entry
+                                    } else {
+                                        logCloud(ctx, "inspectSyncPlan: skipping push of unplayed Day-0 save '$name' ($localSize B)")
+                                        upToDate++
+                                    }
+                                }
                                 else -> conflicts += entry
                             }
                         }
@@ -514,8 +525,8 @@ object SteamCloudManager {
                 ?: return@withLock CloudSyncResult(false, summary = "Steam Cloud service unavailable")
 
             try {
-                val remoteFiles = listRemoteFiles(cloud)
-                val savFiles = selectBestRemoteByBase(remoteFiles.filter { isSaveFilename(it.baseName) }).values.toList()
+                val remoteFiles = listRemoteFiles(ctx, cloud)
+                val savFiles = selectBestRemoteByBase(remoteFiles.filter { isSyncableRemoteSave(it) }, session.steamId64).values.toList()
                 logCloud(ctx, "pullSaves: found ${remoteFiles.size} remote file(s), ${savFiles.size} unique save(s)")
                 if (savFiles.isEmpty()) {
                     SteamSessionStore.markInitialCloudPullDone(ctx, session.steamId64)
@@ -552,10 +563,11 @@ object SteamCloudManager {
                     val localChanged = localSha.isNotEmpty() && (prev == null || !localSha.equals(prev.localSha1, ignoreCase = true))
                     val remoteChanged = prev == null || !remoteSha.equals(prev.remoteSha1, ignoreCase = true)
                     val localProg = if (localSha.isNotEmpty()) inspectLocalSaveProgress(ctx, localFile) else null
-                    val localLooksFreshStub = prev == null && (
+                    val localUnplayed = localSha.isNotEmpty() && isUnplayedProgress(localProg, localSize)
+                    val localLooksFreshStub = (prev == null && (
                         (localSize <= 32768L && rf.rawSize > localSize * 2) ||
-                            (isUnplayedProgress(localProg, localSize) && rf.rawSize >= localSize)
-                        )
+                            (localUnplayed && rf.rawSize >= localSize)
+                        )) || (localUnplayed && rf.rawSize > 32768 && rf.rawSize > localSize)
 
                     val shouldDownload = when {
                         !localFile.isFile || localSize == 0L || localSha.isEmpty() -> true
@@ -685,8 +697,8 @@ object SteamCloudManager {
 
                 val db = SteamSyncDb.get(ctx)
                 // NEVER swallow listRemoteFiles errors: assuming Cloud is empty on an RPC error could wipe PC saves!
-                val remoteList = listRemoteFiles(cloud).filter { isSaveFilename(it.baseName) }
-                val remoteByBase = selectBestRemoteByBase(remoteList)
+                val remoteList = listRemoteFiles(ctx, cloud).filter { isSyncableRemoteSave(it) }
+                val remoteByBase = selectBestRemoteByBase(remoteList, session.steamId64)
                 val canonicalPrefix = canonicalAutoCloudPrefix(session.steamId64)
                 val existingCanonicalPrefix = remoteList
                     .firstOrNull { it.fullPath.startsWith(AUTOCLOUD_ROOT, ignoreCase = true) }
@@ -731,9 +743,20 @@ object SteamCloudManager {
                         continue
                     }
 
-                    // Never auto-push a fresh unplayed Day 0 / 0-cat skeleton save during background sync
-                    if (!isForced && !isManualExplicit && prev == null && isUnplayedEmptySave(ctx, f, bytes.size.toLong())) {
-                        logCloud(ctx, "Skipping background upload of unplayed empty save '${f.name}' (${bytes.size} B)")
+                    // Never auto-push an unplayed Day 0 / <= 32 KB skeleton save during background sync,
+                    // even if a Day 0 save was previously pulled from Cloud.
+                    if (!isForced && !isManualExplicit && isUnplayedEmptySave(ctx, f, bytes.size.toLong())) {
+                        logCloud(ctx, "Skipping background upload of unplayed Day-0 save '${f.name}' (${bytes.size} B)")
+                        continue
+                    }
+
+                    // Never silently overwrite a larger real remote save with a <= 32 KB stub without explicit user override
+                    if (!isForced && remoteMatch != null && remoteMatch.rawSize > 32768 && bytes.size <= 32768) {
+                        skippedConflicts++
+                        logCloud(
+                            ctx,
+                            "SHRINK BLOCK on '${f.name}': local=${bytes.size} B vs remote=${remoteMatch.rawSize} B (user resolution required)"
+                        )
                         continue
                     }
 
@@ -954,6 +977,7 @@ object SteamCloudManager {
                 db.putCloudFileState(
                     CloudFileState(entry.baseName, entry.remotePath, sha, sha, entry.remoteTimestampSec, System.currentTimeMillis())
                 )
+                logCloud(ctx, "Downloaded '${entry.remotePath}' (${bytes.size} B, ts=${entry.remoteTimestampSec}, sha=${sha.take(10)})")
                 downloaded++
             }
             CloudSyncResult(ok = failed == 0, downloaded = downloaded, failedDownloads = failed)
@@ -978,7 +1002,10 @@ object SteamCloudManager {
      * (which returns ALL Auto-Cloud and RemoteStorage files with their exact path prefixes),
      * falling back to `Cloud.EnumerateUserFiles` if the changelist RPC fails.
      */
-    private fun listRemoteFiles(cloud: `in`.dragonbra.javasteam.rpc.service.Cloud): List<RemoteCloudFile> {
+    private fun listRemoteFiles(
+        ctx: Context,
+        cloud: `in`.dragonbra.javasteam.rpc.service.Cloud
+    ): List<RemoteCloudFile> {
         val out = mutableListOf<RemoteCloudFile>()
         var changelistOk = false
         var lastError: String? = null
@@ -988,7 +1015,10 @@ object SteamCloudManager {
                 .setSyncedChangeNumber(0L)
                 .build()
             val resp = cloud.getAppFileChangelist(req).toFuture().get(20, TimeUnit.SECONDS)
-            Log.i(TAG, "GetAppFileChangelist result=${resp.result} change=${resp.body.currentChangeNumber} files=${resp.body.filesCount} prefixes=${resp.body.pathPrefixesList}")
+            logCloud(
+                ctx,
+                "GetAppFileChangelist: res=${resp.result} change=${resp.body.currentChangeNumber} files=${resp.body.filesCount} prefixes=${resp.body.pathPrefixesList}"
+            )
             if (resp.result == EResult.OK) {
                 changelistOk = true
                 if (resp.body.filesCount > 0) {
@@ -1000,7 +1030,10 @@ object SteamCloudManager {
                         val fullPath = normalizeCloudPath(joinCloudPath(prefix, f.fileName))
                         val baseName = File(fullPath).name
                         val shaHex = if (!f.shaFile.isEmpty) bytesToHex(f.shaFile.toByteArray()) else ""
-                        Log.i(TAG, "  changelist file='$fullPath' size=${f.rawFileSize} ts=${f.timeStamp} persist=$persist sha=${shaHex.take(10)}")
+                        logCloud(
+                            ctx,
+                            "  remote '$fullPath' size=${f.rawFileSize} B ts=${f.timeStamp} persist=$persist sha=${shaHex.take(10)}"
+                        )
                         if (persist != 0) continue // skip forgotten (1) / deleted (2)
                         out += RemoteCloudFile(
                             fullPath = fullPath,
@@ -1017,7 +1050,7 @@ object SteamCloudManager {
             }
         } catch (e: Exception) {
             lastError = "GetAppFileChangelist failed: ${e.message}"
-            Log.w(TAG, "$lastError, trying EnumerateUserFiles")
+            logCloud(ctx, "$lastError, trying EnumerateUserFiles")
         }
 
         // Fallback: Cloud.EnumerateUserFiles
@@ -1031,7 +1064,10 @@ object SteamCloudManager {
                 .setStartIndex(start)
                 .build()
             val resp = cloud.enumerateUserFiles(req).toFuture().get(20, TimeUnit.SECONDS)
-            Log.i(TAG, "EnumerateUserFiles(start=$start) result=${resp.result} count=${resp.body.filesCount} total=${resp.body.totalFiles}")
+            logCloud(
+                ctx,
+                "EnumerateUserFiles(start=$start): res=${resp.result} count=${resp.body.filesCount} total=${resp.body.totalFiles}"
+            )
             if (resp.result != EResult.OK) {
                 if (!changelistOk && !enumOk) {
                     throw IllegalStateException("Steam Cloud listing failed (${lastError ?: "none"}; EnumerateUserFiles=${resp.result})")
@@ -1044,10 +1080,12 @@ object SteamCloudManager {
             for (rf in list) {
                 val norm = normalizeCloudPath(rf.filename)
                 val baseName = File(norm).name
+                val sha = rf.fileSha.lowercase(Locale.ROOT)
+                logCloud(ctx, "  enum '$norm' size=${rf.fileSize} B ts=${rf.timestamp} sha=${sha.take(10)}")
                 out += RemoteCloudFile(
                     fullPath = norm,
                     baseName = baseName,
-                    shaHex = rf.fileSha.lowercase(Locale.ROOT),
+                    shaHex = sha,
                     timestamp = rf.timestamp,
                     rawSize = rf.fileSize
                 )
@@ -1064,20 +1102,32 @@ object SteamCloudManager {
     /**
      * When duplicate remote entries exist for the same save filename (e.g. a legacy `"saves/steamcampaign01.sav"`
      * from v1.0.0 alongside the real `"%WinAppDataRoaming%Glaiel Games/Mewgenics/<id>/saves/steamcampaign01.sav"`),
-     * always prefer the canonical `%WinAppDataRoaming%` entry that PC Steam uses.
+     * always prefer the active SteamID's canonical `%WinAppDataRoaming%` entry that PC Steam uses.
      */
-    private fun selectBestRemoteByBase(files: List<RemoteCloudFile>): Map<String, RemoteCloudFile> {
+    private fun selectBestRemoteByBase(
+        files: List<RemoteCloudFile>,
+        steamId64: Long
+    ): Map<String, RemoteCloudFile> {
+        val canonicalPrefix = canonicalAutoCloudPrefix(steamId64)
+        fun rank(rf: RemoteCloudFile): Int = when {
+            rf.fullPath.equals("$canonicalPrefix${rf.baseName}", ignoreCase = true) -> 3
+            rf.fullPath.startsWith(AUTOCLOUD_ROOT, ignoreCase = true) &&
+                rf.fullPath.endsWith("/saves/${rf.baseName}", ignoreCase = true) -> 2
+            rf.fullPath.startsWith(AUTOCLOUD_ROOT, ignoreCase = true) -> 1
+            else -> 0
+        }
         val map = LinkedHashMap<String, RemoteCloudFile>()
         for (rf in files) {
             val existing = map[rf.baseName]
             if (existing == null) {
                 map[rf.baseName] = rf
             } else {
-                val existingCanonical = existing.fullPath.startsWith(AUTOCLOUD_ROOT, ignoreCase = true)
-                val nextCanonical = rf.fullPath.startsWith(AUTOCLOUD_ROOT, ignoreCase = true)
-                if (!existingCanonical && nextCanonical) {
-                    map[rf.baseName] = rf
-                } else if (existingCanonical == nextCanonical && rf.timestamp > existing.timestamp) {
+                val rPrev = rank(existing)
+                val rNext = rank(rf)
+                if (rNext > rPrev ||
+                    (rNext == rPrev && (rf.timestamp > existing.timestamp ||
+                        (rf.timestamp == existing.timestamp && rf.rawSize > existing.rawSize)))
+                ) {
                     map[rf.baseName] = rf
                 }
             }
@@ -1343,7 +1393,7 @@ object SteamCloudManager {
     private fun isUnplayedProgress(prog: LocalSaveProgress?, sizeBytes: Long): Boolean {
         if (sizeBytes <= 4096L) return true
         if (prog != null && prog.parsed) {
-            return prog.cats == 0 && prog.day <= 0L
+            return prog.day <= 0L && (prog.cats == 0 || sizeBytes <= 32768L)
         }
         return sizeBytes <= 32768L
     }
@@ -1411,8 +1461,14 @@ object SteamCloudManager {
     private fun hasAnyLocalSaves(dir: File): Boolean =
         dir.listFiles()?.any { it.isFile && isSyncableSaveFile(it) } == true
 
+    private fun isSyncableSaveName(name: String): Boolean =
+        isSaveFilename(name) && !name.equals("test00.sav", ignoreCase = true)
+
+    private fun isSyncableRemoteSave(rf: RemoteCloudFile): Boolean =
+        isSyncableSaveName(rf.baseName) && !rf.fullPath.contains("/backups/", ignoreCase = true)
+
     private fun isSyncableSaveFile(f: File): Boolean =
-        isSaveFilename(f.name) && f.length() > 0L && !f.name.equals("test00.sav", ignoreCase = true)
+        isSyncableSaveName(f.name) && f.length() > 0L
 
     private fun isSaveFilename(name: String): Boolean =
         name.lowercase(Locale.ROOT).endsWith(".sav")

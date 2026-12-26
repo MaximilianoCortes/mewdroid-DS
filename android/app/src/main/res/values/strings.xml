@@ -159,6 +159,8 @@
 
     <string name="save_slot_empty">Slot %1$d: empty</string>
     <string name="save_slot_info">Slot %1$d: %2$.0f KB (%3$s)</string>
+    <string name="save_slot_progress">Slot %1$d: %2$.0f KB · Day %3$d, %4$d cats (%5$s)</string>
+    <string name="save_slot_nodata">Slot %1$d: %2$.0f KB · Day 0 / empty (%3$s)</string>
     <string name="save_err_open">Could not open file.</string>
     <string name="save_err_not_sqlite">Invalid file: not a Mewgenics save (SQLite .sav expected).</string>
     <string name="save_err_no_tables">SQLite file does not contain Mewgenics tables (properties/cats).</string>

@@ -159,6 +159,8 @@
 
     <string name="save_slot_empty">Emplacement %1$d : vide</string>
     <string name="save_slot_info">Emplacement %1$d : %2$.0f Ko (%3$s)</string>
+    <string name="save_slot_progress">Emplacement %1$d : %2$.0f Ko · Jour %3$d, %4$d chats (%5$s)</string>
+    <string name="save_slot_nodata">Emplacement %1$d : %2$.0f Ko · Jour 0 / vide (%3$s)</string>
     <string name="save_err_open">Impossible d’ouvrir le fichier.</string>
     <string name="save_err_not_sqlite">Fichier invalide : ce n’est pas une sauvegarde Mewgenics (.sav SQLite attendu).</string>
     <string name="save_err_no_tables">Le fichier SQLite ne contient pas les tables Mewgenics (properties/cats).</string>

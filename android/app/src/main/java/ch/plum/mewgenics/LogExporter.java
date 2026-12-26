@@ -52,10 +52,14 @@ final class LogExporter {
     }
 
     static String buildFullExport(String header, File userDir, String primaryLogName) {
-        return buildFullExport(header, userDir, primaryLogName, null);
+        return buildFullExport(header, userDir, primaryLogName, null, null);
     }
 
     static String buildFullExport(String header, File userDir, String primaryLogName, File cloudLog) {
+        return buildFullExport(header, userDir, primaryLogName, cloudLog, null);
+    }
+
+    static String buildFullExport(String header, File userDir, String primaryLogName, File cloudLog, File cacheDir) {
         StringBuilder sb = new StringBuilder(64 * 1024);
         sb.append(header);
         if (!header.endsWith("\n")) sb.append('\n');
@@ -83,6 +87,9 @@ final class LogExporter {
             sb.append(collapseTeardownSpam(readTailBytes(aux, 128 * 1024)));
         }
 
+        sb.append("\n=== Local Saves Inventory ===\n");
+        appendSavesInventory(sb, userDir, cacheDir);
+
         if (cloudLog != null && cloudLog.isFile() && cloudLog.length() > 0) {
             sb.append("\n=== Steam Cloud Sync Log ===\n");
             sb.append(readTailBytes(cloudLog, 64 * 1024));
@@ -94,6 +101,59 @@ final class LogExporter {
             sb.append(lc);
         }
         return sb.toString();
+    }
+
+    private static void appendSavesInventory(StringBuilder sb, File userDir, File cacheDir) {
+        if (userDir == null) {
+            sb.append("(no userDir)\n");
+            return;
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        File mewBase = new File(userDir, "pref/Glaiel Games/Mewgenics");
+        boolean foundAny = false;
+        if (mewBase.isDirectory()) {
+            File[] ids = mewBase.listFiles();
+            if (ids != null) {
+                Arrays.sort(ids, (a, b) -> a.getName().compareTo(b.getName()));
+                for (File idDir : ids) {
+                    if (!idDir.isDirectory()) continue;
+                    File savesDir = new File(idDir, "saves");
+                    File[] files = savesDir.isDirectory() ? savesDir.listFiles() : null;
+                    if (files == null || files.length == 0) continue;
+                    Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
+                    for (File f : files) {
+                        if (!f.isFile()) continue;
+                        foundAny = true;
+                        sb.append(idDir.getName()).append("/saves/").append(f.getName())
+                          .append("  size=").append(f.length()).append(" B")
+                          .append("  mtime=").append(fmt.format(new Date(f.lastModified())));
+                        if (cacheDir != null && f.getName().toLowerCase(Locale.ROOT).endsWith(".sav") && f.length() >= 16) {
+                            MewSave.SlotProgress p = MewSave.peekProgress(f, cacheDir);
+                            if (p.parsed) {
+                                sb.append("  day=").append(p.day).append(" cats=").append(p.cats);
+                                if (p.isUnplayed(f.length())) sb.append(" [unplayed/empty]");
+                            } else {
+                                sb.append("  [unparsed]");
+                            }
+                        }
+                        sb.append('\n');
+                    }
+                }
+            }
+        }
+        if (!foundAny) sb.append("(no local save files found)\n");
+
+        File bakDir = new File(userDir, "cloud_backups");
+        File[] zips = bakDir.isDirectory() ? bakDir.listFiles() : null;
+        if (zips != null && zips.length > 0) {
+            Arrays.sort(zips, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            sb.append("Cloud backups:\n");
+            for (File z : zips) {
+                if (!z.isFile()) continue;
+                sb.append("  ").append(z.getName()).append("  size=").append(z.length())
+                  .append(" B  mtime=").append(fmt.format(new Date(z.lastModified()))).append('\n');
+            }
+        }
     }
 
     static long writeToUri(ContentResolver cr, Uri dst, String content) throws IOException {
