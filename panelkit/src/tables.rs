@@ -1,3 +1,5 @@
+// MewDroid Duo, Copyright (C) 2026 espi0207 <https://github.com/espi0207/mewdroid-duo>
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The panel's texts in one language: abilities, items, passives, enemies, classes, statuses, furniture and events.
 
 use crate::events::Words;
@@ -27,7 +29,8 @@ pub const LANGUAGES: [(&str, &str); 7] = [("es", "sp"), ("en", "en"), ("fr", "fr
 
 /// What the game's data says, whatever the language.
 pub struct Data {
-    csv: String,
+    /// combined.csv and, in the Butch Jobs beta, butchquests_dlc.csv
+    csv: Vec<String>,
     abilities: BTreeMap<String, Gon>,
     items: BTreeMap<String, Gon>,
     passives: BTreeMap<String, Gon>,
@@ -124,7 +127,7 @@ impl Data {
         for n in own_items.keys() { item(n, &own_items, &mut items_r, 0); }
         let items_all = [Gon::O(items_r.iter().map(|(k, v)| (k.clone(), v.clone())).collect())];
         Ok(Data {
-            csv: g.text("data/text/combined.csv")?,
+            csv: g.dir("data/text/", ".csv").iter().map(|f| g.text(f)).collect::<Result<_, _>>()?,
             abilities,
             stat_mods: stats::stat_mods(&classes, &passives, &items_all, &mutations),
             items: items_r,
@@ -148,13 +151,18 @@ impl Data {
         self.mods.iter().flat_map(|m| m.classes.iter().flat_map(Gon::pairs).filter(|p| p.1.is_obj()).map(|p| (p.0.clone(), m.dir.join("panel")))).collect()
     }
 
+    /// The game's texts in one language, by key.
+    fn texts(&self, col: &str) -> HashMap<String, String> {
+        let mut loc = HashMap::new();
+        for c in &self.csv { translations(c, col, &mut loc) }
+        loc
+    }
+
     /// datos-<lang>.js. `col`: the language's column in combined.csv; `portraits`: those that exist.
     pub fn js(&self, lang: &str, col: &str, portraits: &HashSet<String>, want: &mut Wanted) -> String {
-        let mut loc: HashMap<String, String> = HashMap::new();
-        translations(&self.csv, col, &mut loc);
+        let loc = self.texts(col);
         let t = |g: Option<&Gon>| g.and_then(Gon::str).and_then(|k| loc.get(k)).cloned().unwrap_or_default();
-        let mut english: HashMap<String, String> = HashMap::new();     // the limit of uses is read from the English text
-        translations(&self.csv, "en", &mut english);
+        let english = self.texts("en");     // the limit of uses is read from the English text
         let en = |g: Option<&Gon>| g.and_then(Gon::str).and_then(|k| english.get(k)).cloned().unwrap_or_default();
 
         // ability -> [name, text, icon, mana, emblem, elements, class, limit]
@@ -383,4 +391,21 @@ fn read_mods(dir: Option<&Path>) -> Vec<Mod> {
         info: std::fs::read(dir.join("panel/clases.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null),
         dir,
     }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// MEW_GPAK=resources.gpak: every item with a name in the game's data has its text (the Butch Jobs beta keeps those of
+    /// its new items in a file of their own).
+    #[test]
+    fn items_have_their_names() {
+        let Ok(path) = std::env::var("MEW_GPAK") else { return };
+        let d = Data::read(&Gpak::open(Path::new(&path)).unwrap(), HashMap::new(), HashMap::new(), None).unwrap();
+        let loc = d.texts("en");
+        let missing: Vec<&String> = d.items.iter().filter(|(_, g)| g.get("name").and_then(Gon::str).is_some_and(|k| !k.is_empty() && !loc.contains_key(k))).map(|(n, _)| n).collect();
+        eprintln!("{} items, {} without a name: {missing:?}", d.items.len(), missing.len());
+        assert!(missing.is_empty());
+    }
 }

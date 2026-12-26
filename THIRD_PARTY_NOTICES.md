@@ -8,9 +8,10 @@
 | SDL dynapi function list (generated thunks) | `runtime/src/sdl_thunks.c` | zlib (© Sam Lantinga) |
 | OpenGL API registry `gl.xml` (generated thunks) | `runtime/src/gl_thunks.c` | Apache-2.0 (© The Khronos Group Inc.) |
 | pcrecomp runtime headers (`cpu64.h`, `eh64.c/.h`), adapted | `runtime/include/` | MIT (© sp00nz) |
+| [libtess2](https://github.com/memononen/libtess2) fc52516, with one sum written in another order | `runtime/libtess2/` | SGI Free Software License B 2.0 (© Silicon Graphics, Inc.; refactored by Mikko Mononen), text in the folder |
 | Gradle wrapper | `android/gradlew`, `android/gradle/wrapper/` | Apache-2.0 (© Gradle Inc.) |
 
-## Fetched at build time (`tools/fetch_deps.sh`) and linked into the APK
+## Fetched at build time (`tools/fetch_deps.sh` / Gradle) and linked into the APK
 
 | Component | Version | License |
 |---|---|---|
@@ -19,8 +20,10 @@
 | [glslang](https://github.com/KhronosGroup/glslang) | 14.3.0 | BSD-3-Clause and others, see its `LICENSE.txt` |
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | vulkan-sdk-1.4.304.0 | Apache-2.0 |
 | [miniz](https://github.com/richgel999/miniz) | 3.0.2 | MIT |
+| [libdeflate](https://github.com/ebiggers/libdeflate) (zlib decompression) | 1.25 | MIT |
 | [stb_dxt](https://github.com/nothings/stb) | 6b5799b | MIT or public domain |
 | [bcdec](https://github.com/iOrange/bcdec) | 80859ed | MIT or Unlicense |
+| [JavaSteam](https://github.com/Longi94/JavaSteam) (Steam CM3, Cloud, Depot & Achievements) | Gradle | MIT |
 | [iced-x86](https://github.com/icedland/iced) (`jit/`, Lazy JIT mode) | 1.22.0 | MIT |
 | [Cranelift](https://github.com/bytecodealliance/wasmtime) (`cranelift-codegen`, `cranelift-frontend`, `jit/`, Lazy JIT mode) | 0.138.0 | Apache-2.0 WITH LLVM-exception |
 | [tiny-skia](https://github.com/linebender/tiny-skia) (`panelkit/`) | 0.11 | BSD-3-Clause |

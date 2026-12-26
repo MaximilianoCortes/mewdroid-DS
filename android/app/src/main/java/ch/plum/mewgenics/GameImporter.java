@@ -102,14 +102,15 @@ final class GameImporter {
         return new StatFs(dir.getAbsolutePath()).getAvailableBytes();
     }
 
-    private static final class Doc { String id, name; long size; }
+    private static final class Doc { String id, name; long size, modified; }
 
     /** Files directly in the picked folder, or in a sub folder named like the game. */
     private List<Doc> list(Uri tree, String docId, int depth, List<Doc> out) {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
         try (Cursor c = cr.query(children, new String[] {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE }, null, null, null)) {
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED }, null, null, null)) {
             if (c == null) return out;
             while (c.moveToNext()) {
                 String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
@@ -117,6 +118,7 @@ final class GameImporter {
                     if (depth < 2) list(tree, id, depth + 1, out);
                 } else if (wanted(name)) {
                     Doc d = new Doc(); d.id = id; d.name = name; d.size = c.isNull(3) ? 0 : c.getLong(3);
+                    d.modified = c.isNull(4) ? 0 : c.getLong(4);
                     out.add(d);
                 }
             }
@@ -135,68 +137,69 @@ final class GameImporter {
             if (exe == null || gpak == null)
                 return new Result(false, ctx.getString(R.string.imp_missing_files));
             total = exe.size + gpak.size;
-            long need = 0;
-            for (Doc d : new Doc[] { exe, gpak }) {
-                File f = new File(dest, canonical(d.name));
-                if (!(f.isFile() && f.length() == d.size)) need += d.size;
-            }
+            File exeOut = new File(dest, "Mewgenics.exe"), gpakOut = new File(dest, "resources.gpak");
+            File exePart = part(exeOut), gpakPart = part(gpakOut);
+            exePart.delete();
+            gpakPart.delete();
+            boolean keepGpak = same(gpakOut, gpak);
+            long need = exe.size + (keepGpak ? 0 : gpak.size);
             if (need > freeBytes(dest) - (300L << 20))
                 return new Result(false, ctx.getString(R.string.imp_no_space, need / 1e9, freeBytes(dest) / 1e9));
             t0 = System.nanoTime(); done = 0;
-            for (Doc d : new Doc[] { exe, gpak }) {          // exe first: a wrong build stops early
-                if (cancelled) return new Result(false, ctx.getString(R.string.imp_cancelled));
-                File out = new File(dest, canonical(d.name));
-                if (out.isFile() && out.length() == d.size) { done += d.size; tick(d.name); }
-                else try (InputStream in = cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, d.id))) {
-                    copy(in, out, d.name);
+            try {
+                copy(tree, exe, exePart);                        // exe first: a wrong build stops early
+                if (BuildConfig.LAZY_JIT) {
+                    if (!isPe32Plus(exePart)) return new Result(false, ctx.getString(R.string.imp_bad_pe));
+                } else {
+                    String h = sha256(exePart);
+                    if (!h.equals(EXE_SHA256)) return new Result(false, ctx.getString(R.string.imp_wrong_build,
+                            h.substring(0, 12), EXE_SHA256.substring(0, 12)));
                 }
-                if (d == exe) {
-                    if (BuildConfig.LAZY_JIT) {
-                        if (!isPe32Plus(out)) {
-                            out.delete();
-                            return new Result(false, ctx.getString(R.string.imp_bad_pe));
-                        }
-                    } else {
-                        String h = sha256(out);
-                        if (!h.equals(EXE_SHA256)) {
-                            out.delete();
-                            return new Result(false, ctx.getString(R.string.imp_wrong_build,
-                                    h.substring(0, 12), EXE_SHA256.substring(0, 12)));
-                        }
-                    }
-                }
-            }
+                if (keepGpak) { done += gpak.size; tick(gpak.name); }
+                else { copy(tree, gpak, gpakPart); replace(gpakPart, gpakOut); }
+                replace(exePart, exeOut);
+            } finally { exePart.delete(); gpakPart.delete(); }
             return new Result(true, ctx.getString(R.string.imp_done, total / 1e9));
         } catch (Exception e) {
             return new Result(false, ctx.getString(R.string.imp_failed, e.getMessage()));
         }
     }
 
-    /** The build the second screen knows (1.1.21239), told by two fields of its PE header: no need to hash 22 MB each time. */
+    /** Builds the second screen knows directly (1.1.21239 and Butch Jobs 1.2.21765). */
     static boolean knownBuild(File dir) {
         try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(new File(dir, "Mewgenics.exe"), "r")) {
             byte[] h = new byte[4096];
             f.readFully(h);
             java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             int pe = b.getInt(0x3c);
-            return pe > 0 && pe < 3900 && b.getInt(pe + 24 + 16) == 0xd3e8ac && b.getInt(pe + 24 + 56) == 22495232;
+            if (pe <= 0 || pe >= 3900) return false;
+            int ep = b.getInt(pe + 24 + 16), soi = b.getInt(pe + 24 + 56);
+            return (ep == 0xd3e8ac && soi == 22495232) || (ep == 0xd694f4 && soi == 22749184);
         } catch (IOException e) { return false; }
     }
 
-    private static String canonical(String name) {
-        return name.equalsIgnoreCase("Mewgenics.exe") ? "Mewgenics.exe" : "resources.gpak";
+    private static File part(File f) { return new File(f.getPath() + ".part"); }
+
+    private static boolean same(File f, Doc d) {
+        return f.isFile() && f.length() == d.size && d.modified > 0 && Math.abs(f.lastModified() - d.modified) <= 2000;
     }
 
-    private void copy(InputStream in, File out, String rel) throws IOException {
-        out.getParentFile().mkdirs();
-        File part = new File(out.getPath() + ".part");
-        try (OutputStream o = new FileOutputStream(part)) {
+    private void copy(Uri tree, Doc d, File part) throws IOException {
+        dest.mkdirs();
+        try (InputStream in = cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, d.id));
+             OutputStream o = new FileOutputStream(part)) {
+            if (in == null) throw new IOException(d.name);
             int k;
             while ((k = in.read(buf)) > 0) {
                 if (cancelled) throw new IOException(ctx.getString(R.string.imp_cancelled));
-                o.write(buf, 0, k); done += k; tick(rel);
+                o.write(buf, 0, k); done += k; tick(d.name);
             }
         }
+        if (d.size > 0 && part.length() != d.size) throw new IOException(ctx.getString(R.string.imp_cannot_write, part));
+        if (d.modified > 0) part.setLastModified(d.modified);
+    }
+
+    private void replace(File part, File out) throws IOException {
         if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException(ctx.getString(R.string.imp_cannot_write, out)); }
     }
 

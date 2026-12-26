@@ -125,6 +125,38 @@ static void rewrite_for_mali(std::string &src, int gl_type)
     src = std::regex_replace(src, re_log, "log2(max(max(dot(ddx, ddx), dot(ddy, ddy)), 1e-10))");
 }
 
+static bool swap_text(std::string &src, const std::string &from, const std::string &to)
+{
+    bool any = false;
+    for (size_t i = 0; (i = src.find(from, i)) != std::string::npos; i += to.size(), any = true) src.replace(i, from.size(), to);
+    return any;
+}
+
+/* The specks of dust are worked out for the whole screen, twelve sums and four reads a pixel, even when the game's options have
+ * them off and what comes out is multiplied by zero. */
+static void no_work_for_nothing(std::string &src)
+{
+    static const std::string dust = "vec3 dust = textureBicubic(dust, v.texcoord.xy * vec2(16.0/9.0, 1.0) * .25 + dust_offset).rgb;";
+    swap_text(src, dust, "vec3 dust_ = vec3(0.0); if (dust_toggle != 0.0 || hair_toggle != 0.0) dust_ = textureBicubic(dust, v.texcoord.xy * vec2(16.0/9.0, 1.0) * .25 + dust_offset).rgb; vec3 dust = dust_;");
+}
+
+/* Optional "Light effects" (W64_EFFECTS=light): skips fullscreen dust/grain/rays and simplifies lightmap & water reflection taps. */
+static void light_effects(std::string &src, int gl_type)
+{
+    if (gl_type == 0x8B31 && src.find("float noise = texture(noise, screencoord * vec2(16, 9) * .1 + timer * vec2(.5, -1) * .05).r;") != std::string::npos)
+        swap_text(src, "screencoord *= vec2(1, (16.0/9.0)) * .05;", "screencoord *= vec2(1, (16.0/9.0)) * .05; gl_Position = vec4(2.0, 2.0, 2.0, 1.0);");
+    swap_text(src, "textureBicubic(lightmap, v.texcoord.xy)", "texture(lightmap, v.texcoord.xy)");
+    if (src.find("uniform float hair_toggle;") != std::string::npos) {
+        swap_text(src, "if(noise_toggle > 0){", "if(false){");
+        swap_text(src, "dust = dust.rrr*dust_toggle+mix(vec3(0.0), dust.ggg, show_hair * hair_toggle);", "dust = vec3(0.0);");
+        swap_text(src, "vec3 dust = textureBicubic(dust, v.texcoord.xy * vec2(16.0/9.0, 1.0) * .25 + dust_offset).rgb;", "vec3 dust = vec3(0.0);");
+    }
+    if (swap_text(src, "vec4 reflection_color = texture(reflections, rcoord) * (1.0/4.0);", "vec4 reflection_color = texture(reflections, rcoord);"))
+        for (const char *d : { "0, 1", "1, 0", "0, -1", "-1, 0", "1, 1", "-1, -1", "-1, 1", "1, -1" })
+            for (const char *k : { "8.0", "16.0" })
+                swap_text(src, std::string("reflection_color += texture(reflections, rcoord + vec2(") + d + ")/rsize) * (1.0/" + k + ");", "");
+}
+
 static EShLanguage stage_of(const std::string &src, int gl_type)
 {
     if (gl_type == 0x8B31) return EShLangVertex;     /* GL_VERTEX_SHADER */
@@ -148,6 +180,9 @@ extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_versio
     } else {
         src = "#version 330 core\n" + src;
     }
+    static const bool light = [] { const char *e = getenv("W64_EFFECTS"); return e && !strcmp(e, "light"); }();
+    if (light) light_effects(src, gl_type);
+    no_work_for_nothing(src);
     rewrite_for_mali(src, gl_type);
     EShLanguage st = stage_of(src, gl_type);
     glslang::TShader sh(st);

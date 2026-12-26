@@ -49,40 +49,7 @@ static int ieq_prefix(const char *s, const char *p)
 }
 
 /* resolve each component case-insensitively when the exact path does not exist */
-static void ci_resolve(char *p)
-{
-    struct stat st;
-    if (!*p || lstat(p, &st) == 0) return;
-    char out[2048];
-    size_t on = 0;
-    const char *s = p;
-    if (*s == '/') { out[on++] = '/'; s++; }
-    out[on] = 0;
-    while (*s) {
-        const char *e = strchr(s, '/');
-        size_t n = e ? (size_t)(e - s) : strlen(s);
-        char comp[512];
-        if (n >= sizeof comp) return;
-        memcpy(comp, s, n); comp[n] = 0;
-        char trial[2048];
-        snprintf(trial, sizeof trial, "%s%s", out, comp);
-        if (lstat(trial, &st) != 0) {
-            DIR *d = opendir(on ? out : ".");
-            int found = 0;
-            if (d) {
-                struct dirent *de;
-                while ((de = readdir(d)))
-                    if (!strcasecmp(de->d_name, comp)) { snprintf(comp, sizeof comp, "%s", de->d_name); found = 1; break; }
-                closedir(d);
-            }
-            if (!found) return;     /* leave the original; caller gets ENOENT */
-        }
-        on += (size_t)snprintf(out + on, sizeof out - on, "%s%s", comp, e ? "/" : "");
-        if (!e) break;
-        s = e + 1;
-    }
-    snprintf(p, 1024, "%s", out);
-}
+extern void w64_ci_resolve(char *p);     /* path_ci.c */
 
 void w64_host_path(const char *win, char *out, size_t cap)
 {
@@ -108,7 +75,7 @@ void w64_host_path(const char *win, char *out, size_t cap)
         *w++ = *r++;
     }
     *w = 0;
-    ci_resolve(tmp);
+    w64_ci_resolve(tmp);
     snprintf(out, cap, "%s", tmp);
 }
 
@@ -140,15 +107,17 @@ static uint32_t errno_to_win(int e)
 }
 
 /* ------------------------------------------------------------------ file objects */
-typedef struct { int fd; int is_dir; int std; uint8_t wrote; char path[1024]; } fobj_t;
+#include "w64_own.h"
+#include "w64_readahead.h"
+typedef struct { int fd; int is_dir; int std; uint8_t wrote; w64_ra *ra; char path[1024]; } fobj_t;
 #define STD_IN  0x00000000F0000010ull
 #define STD_OUT 0x00000000F0000014ull
 #define STD_ERR 0x00000000F0000018ull
 
 static fobj_t g_std[3] = {
-    { .fd = 0, .is_dir = 0, .std = 1, .wrote = 0, .path = "stdin" },
-    { .fd = 1, .is_dir = 0, .std = 1, .wrote = 0, .path = "stdout" },
-    { .fd = 2, .is_dir = 0, .std = 1, .wrote = 0, .path = "stderr" },
+    { .fd = 0, .is_dir = 0, .std = 1, .wrote = 0, .ra = NULL, .path = "stdin" },
+    { .fd = 1, .is_dir = 0, .std = 1, .wrote = 0, .ra = NULL, .path = "stdout" },
+    { .fd = 2, .is_dir = 0, .std = 1, .wrote = 0, .ra = NULL, .path = "stderr" },
 };
 
 static fobj_t *fobj(uint64_t h)
@@ -157,6 +126,12 @@ static fobj_t *fobj(uint64_t h)
     if (h == STD_OUT) return &g_std[1];
     if (h == STD_ERR) return &g_std[2];
     return w64_handle_get(h, H_FILE);
+}
+
+static off_t fobj_seek(fobj_t *o, off_t d, uint32_t from)
+{
+    int w = from == 0 ? SEEK_SET : from == 1 ? SEEK_CUR : SEEK_END;
+    return o->ra ? w64_ra_seek(o->ra, d, w) : lseek(o->fd, d, w);
 }
 
 static uint64_t ft_from_ts(struct timespec ts) { return 116444736000000000ull + (uint64_t)ts.tv_sec * 10000000ull + (uint64_t)ts.tv_nsec / 100; }
@@ -183,11 +158,20 @@ static int lowmem(void)
 }
 static void settings_defaults(const char *path)
 {
-    /* values forced on every start; none of them is in the game's settings menu */
-    static const char *keys[][2] = {
+    /* values forced on every start; none of them is in the game's settings menu. W64_PICTURES:
+     * "small" (default), "smooth" (adds 4x antialias), "pc" (full texture_scale_big=1, curve_resolution=5, 200 MB audio cache). */
+    static const char *const small[][2] = {
         { "texture_scale_big", "0.5" }, { "curve_resolution", "2.5" }, { "soundeffect_cache_size_mb", "64" },
         { "antialias", "0" }, { NULL, NULL }
+    }, *const smooth[][2] = {
+        { "texture_scale_big", "0.5" }, { "curve_resolution", "2.5" }, { "soundeffect_cache_size_mb", "64" },
+        { "antialias", "4" }, { NULL, NULL }
+    }, *const pc[][2] = {
+        { "texture_scale_big", "1" }, { "curve_resolution", "5" }, { "soundeffect_cache_size_mb", "200" },
+        { "antialias", "4" }, { NULL, NULL }
     };
+    const char *kind = getenv("W64_PICTURES");
+    const char *const (*keys)[2] = kind && !strcmp(kind, "pc") ? pc : kind && !strcmp(kind, "smooth") ? smooth : small;
     static char buf[65536], out[66000];
     FILE *f = fopen(path, "rb");
     size_t n = 0, o = 0;
@@ -221,7 +205,8 @@ static void settings_defaults(const char *path)
     if (!f) return;
     fwrite(out, 1, o, f);
     fclose(f);
-    w64_log("[lowmem] %s: texture_scale_big 0.5, curve_resolution 2.5, soundeffect_cache 64 MB, antialias 0", path);
+    w64_log("[lowmem] %s: pictures %s: texture_scale_big %s, curve_resolution %s, soundeffect_cache %s MB, antialias %s", path,
+            keys == pc ? "as on PC" : keys == smooth ? "with smooth edges" : "light", keys[0][1], keys[1][1], keys[2][1], keys[3][1]);
 }
 
 static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint32_t flags)
@@ -254,9 +239,17 @@ static uint64_t open_file(const char *path, uint32_t access, uint32_t disp, uint
     }
     if (of & O_CREAT) mkdirs_for(path);
     int fd = open(path, of | O_CLOEXEC, 0666);
-    if (fd < 0 && (of & O_ACCMODE) == O_RDWR && errno == EACCES) fd = open(path, (of & ~O_ACCMODE) | O_RDONLY | O_CLOEXEC, 0666);
+    if (fd < 0 && wr && exists && (errno == EACCES || errno == EPERM)) {
+        /* A save copied in from outside may be readable and not writable. Replace it with a writable copy owned by the app. */
+        int e = w64_own(path);
+        w64_log("[file] %s cannot be written: %s", path, e ? strerror(e) : "replaced by a copy that can");
+        fd = open(path, of | O_CLOEXEC, 0666);
+        if (fd < 0 && (of & O_ACCMODE) == O_RDWR && errno == EACCES) fd = open(path, O_RDONLY | O_CLOEXEC);
+    }
     if (fd < 0) { w64_set_last_error(errno_to_win(errno)); return INVALID_HANDLE; }
     fobj_t *o = calloc(1, sizeof *o); o->fd = fd; snprintf(o->path, sizeof o->path, "%s", path);
+    o->ra = w64_ra_new(fd);
+    if (of & O_TRUNC) w64_ra_wrote();
     w64_set_last_error(exists && (disp == 2 || disp == 4) ? ERROR_ALREADY_EXISTS : 0);
     if (w64_trace) w64_log("[file] open %s -> fd %d", path, fd);
     return w64_handle_new(H_FILE, o);
@@ -293,7 +286,7 @@ static void ReadFile_(CPU *c)
         n = pread(o->fd, AP(1), AU(2), off);
         if (n >= 0) { wr64(ov, 0); wr64(ov + 8, (uint64_t)n); }
     } else {
-        n = read(o->fd, AP(1), AU(2));
+        n = o->ra ? w64_ra_read(o->ra, AP(1), AU(2)) : read(o->fd, AP(1), AU(2));
     }
     if (n < 0) { w64_set_last_error(errno_to_win(errno)); if (A(3)) wr32(A(3), 0); RET(0); }
     if (A(3)) wr32(A(3), (uint32_t)n);
@@ -316,7 +309,10 @@ static void WriteFile_(CPU *c)
         n = write(o->fd, AP(1), AU(2));
     }
     if (n < 0) { w64_set_last_error(errno_to_win(errno)); RET(0); }
-    if (!o->std && n > 0) o->wrote = 1;
+    if (!o->std) {
+        w64_ra_wrote();
+        if (n > 0) o->wrote = 1;
+    }
     if (A(3)) wr32(A(3), (uint32_t)n);
     RET(1);
 }
@@ -326,7 +322,7 @@ static void SetFilePointer_(CPU *c)
     if (!o) RET(0xFFFFFFFFu);
     int64_t d = AI(1);
     if (A(2)) d = (int64_t)(((uint64_t)rd32(A(2)) << 32) | AU(1));
-    off_t r = lseek(o->fd, d, AU(3) == 0 ? SEEK_SET : AU(3) == 1 ? SEEK_CUR : SEEK_END);
+    off_t r = fobj_seek(o, d, AU(3));
     if (r < 0) { w64_set_last_error(131); RET(0xFFFFFFFFu); }
     if (A(2)) wr32(A(2), (uint32_t)((uint64_t)r >> 32));
     w64_set_last_error(0);
@@ -336,7 +332,7 @@ static void SetFilePointerEx_(CPU *c)
 {
     fobj_t *o = fobj(A(0));
     if (!o) RET(0);
-    off_t r = lseek(o->fd, (off_t)(int64_t)A(1), AU(3) == 0 ? SEEK_SET : AU(3) == 1 ? SEEK_CUR : SEEK_END);
+    off_t r = fobj_seek(o, (off_t)(int64_t)A(1), AU(3));
     if (r < 0) { w64_set_last_error(131); RET(0); }
     if (A(2)) wr64(A(2), (uint64_t)r);
     RET(1);
@@ -367,8 +363,10 @@ static void SetEndOfFile_(CPU *c)
 {
     fobj_t *o = fobj(A(0));
     if (!o) RET(0);
-    off_t p = lseek(o->fd, 0, SEEK_CUR);
-    RET(ftruncate(o->fd, p) == 0);
+    off_t p = fobj_seek(o, 0, 1);
+    int ok = ftruncate(o->fd, p) == 0;
+    w64_ra_wrote();
+    RET(ok);
 }
 static int ends_with_sav(const char *p)
 {
@@ -672,6 +670,7 @@ static void CloseHandle_(CPU *c)
         char saved_path[1024];
         int notify = (!o->std && !o->is_dir && o->wrote && ends_with_sav(o->path));
         if (notify) snprintf(saved_path, sizeof saved_path, "%s", o->path);
+        w64_ra_free(o->ra);
         close(o->fd);
         free(o);
         w64_handle_close(h);

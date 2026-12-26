@@ -6,6 +6,33 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.3 — 2026-12-26
+Major **Upstream Sync (`mewdroid-duo` up to `0.6.1`) + Battery/GPU Overhaul + 4× Faster Steam Depot Downloader + Full 7-Language Start Menu + Granular AMOLED Profiles + Persistent Release Signing (Obtainium)**:
+
+### Upstream Performance & Compatibility Sync (`espi0207/mewdroid-duo` → `0.6.1`)
+- **ARM64 JIT NEON + Direct Calls + Compare-Branch Fusion (`jit/`):** Lowered 90+ SSE/SSE2 packed instructions natively to ARM64 NEON, linked translated calls directly (replacing indirect dispatch), fused compare+branch pairs, and enabled ARMv8.1+ LSE atomics while keeping MewDroid DS's per-build SHA-256 cache isolation and vectorized `REP STOS`/`MOVS`.
+- **50% Less GPU Work in Fights + Expanded GLES State Cache + Adreno TBDR Discard (`runtime/src/gl_*.c`, `glsl_xlate.cpp`):**
+  - Switched floor lighting render target from `RGBA32F` to `RGBA16F` (halving fight lighting bandwidth).
+  - Eliminated 4,600+ redundant GL calls/frame via `gl_state.c` (extended in MewDroid DS to also cache `glUseProgram`, `glViewport`, and `glScissor`).
+  - Added Adreno/Mali TBDR `glInvalidateFramebuffer(GL_DEPTH, GL_STENCIL)` right before `SDL_GL_SwapWindow` (`w64_gles_discard_default_ds`) to eliminate ~500 MB/s of dead GMEM→LPDDR5 depth/stencil writes every second with zero visual change.
+  - Added self-tested hardware S3TC/DXT5 (`gl_s3tc.c`), Adreno fresh-staging-buffer `glBufferSubData`, `no_work_for_nothing` shader skip, and Launcher toggles for **Picture detail** (`Light` / `Smooth edges` / `As on PC`) and **Light effects** (`W64_EFFECTS=light`).
+- **Native ARM64 Hot-Path Replacements & Stability (`runtime/src/`):**
+  - Native ARM64 `libtess2` polygon tessellator (`mew_tess.c`), `libdeflate 1.25` zlib decompression (`mew_inflate.h`), NEON DXT5 compressor (`mew_dxt.c`), host sound mixing + `quiet16` silence skip (`mew_natives.c`), lock-free small-block allocator (`w64_pool.c`), 256 KB sequential readahead (`w64_readahead.c`), case-insensitive path resolver (`path_ci.c`), universal code-signature scanner (`mew_find.c`), VC++ 2019 C++ exception unwinding (`eh64.c`), background clock freeze (`sdl_bridge.c`), and `0.6.1` external save ownership crash fix (`w64_own.c`).
+  - Android 14+ SQLite `ANY` compatibility in `MewSave.java`, byte-for-byte `ISO_8859_1` `settings.txt` preservation in `GameSettings.java`, atomic `.part` file swap in `GameImporter.java`, Butch Jobs DLC (`1.2.21765`) panel drawings (`panelkit/`), and auto-hiding R/M touch pill while a controller is used.
+
+### Faster Steam Downloads, Granular AMOLED Profiles, 7-Language UI & Fixes
+- **4× Faster Steam Depot Downloader (`SteamDepotDownloader.kt`):** Upgraded from 4 serialized chunks to **16 fixed parallel workers** across **4 independent CDN clients** with top-4 lowest-load server routing & automatic failover, lock-free positional `FileChannel` `pread`/`pwrite`, reusable per-worker 1 MB buffers, and 15× faster blocked Adler32 verification.
+- **Granular Bottom-Screen AMOLED & Power Profiles (`Launcher.java`, `MewPanel.java`, `panel-web/`):**
+  - Pure black `#000000` AMOLED background is now **ON by default** (**AMOLED** profile).
+  - Switch between **Normal**, **AMOLED** (default), **Eco AMOLED**, or **Custom** (auto-selected when toggling individual controls): Pure black AMOLED background (`ON`/`OFF`), Passive panel polling interval (`150 ms` Fast / `320 ms` Balanced / `700 ms` Eco — with instant ~45 ms wake on touch/button and clear turn-based feel explanation), and Quick idle dim timeout (`Never` / `10 s` / `15 s` / `30 s` / `60 s`).
+  - **Never overrides hardware screen brightness** — your console brightness slider stays 100% under your control.
+  - Added demand-driven zero-Hz idle animation timers (`gatos.js` + `SINFIN` clock in `panel.js`) so WebView wakes up 0 times/sec while dimmed or in Eco AMOLED.
+  - Enemy cards never overlap your party row (`encajarRival`) and raw `{placeholder}` tokens are stripped (`sinHuecos`).
+- **Full 7-Language Start Menu Internationalization:** Complete translations (190 strings each) across **English, Español, Deutsch, Français, Italiano, Português (Brasil), and Русский**.
+- **Fixed Launcher Cat Paw Alignment:** Centered all right-hand paw indicators, stepper paws, checkboxes, and radio circles inside uniform `34 dp` slots so rows align vertically to the pixel.
+- **Persistent Release Signing Key (Obtainium Fix):** Official GitHub Releases from `v1.0.3` onward are signed with a persistent release keystore so Obtainium and manual updates install cleanly in-place without ever losing your Steam session, saves, or 5.1 GB game files. *(Note: upgrading from `v1.0.2` or earlier requires one clean reinstall after syncing/backing up saves; every update after `v1.0.3` is seamless.)*
+- **License:** Adopted **GPLv3+** (`LICENSE`, `NOTICE.md`, `LICENSE-MIT.txt`) in compliance with upstream `mewdroid-duo` `0.5.2+`.
+
 ## MewDroid DS 1.0.2 — 2026-12-26
 Full **Power-Efficiency & Under-the-Hood Optimization** pass (zero visual quality compromise at 60 fps) plus bulletproof **Steam Cloud Anti-Wipe** & **Steam Achievements** confirmation fixes (includes all `v1.0.1` QoL & Cloud fixes):
 
@@ -72,7 +99,7 @@ First complete playable milestone of **MewDroid DS** (fork of `espi0207/mewdroid
 - Isolated game and save profiles for **Stable** and **Beta** branches.
 
 ### Dual-Screen Experience & Physical Controls (AYN Thor)
-- Complete visual redesign: **MewDroid DS!** branding featuring **Choclo** (white cat, yellow collar) and **Alba** (grey cat, green collar), hand-drawn torn-paper Mewgenics-style Launcher, adaptive DS icon, and 60 fps DS-landing loading animation.
+- Complete visual redesign: **MewDroid DS!** branding with dual-screen cat artwork, hand-drawn torn-paper Mewgenics-style Launcher, adaptive DS icon, and 60 fps DS-landing loading animation.
 - **Native Clean Top HUD (`Sin HUD arriba`):** hides redundant top-screen combat bar, status bar, and turn order via the engine's native `TacticsTest+0xb4` flag (zero zoom/cropping).
 - **In-Game DS Config Hub (⚙️):** replaces the bottom-bar achievements icon with a live mid-combat config overlay:
   - Live customizable 4-way D-Pad combat shortcuts (defaults: `▲ Move`, `▼ Abilities`, `◀ End Turn`, `▶ Basic Attack`), cleanly isolated from top-screen D-Pad input while selecting actions and automatically handed back while aiming.

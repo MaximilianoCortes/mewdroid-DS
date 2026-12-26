@@ -1,14 +1,17 @@
 //! Translated code on disk (`<userdir>/jit_cache/mewjit-v<N>-<arch>-<sha16>.bin`), for one game build.
 //!
 //! Format: a 32-byte header (magic, version, helper count, image size, flags) and records, one per function, with the
-//! machine code and its `(offset, helper id)` slots still empty. `patch_relocs` fills them with the addresses of the
-//! running process, so the file survives ASLR. A record cut short at the end is ignored.
+//! machine code, its `(offset, helper id)` slots still empty and its `(offset, function)` direct calls. `patch_relocs`
+//! fills the slots with the addresses of the running process and `link.rs` the calls, so the file survives ASLR. A
+//! record cut short at the end is ignored.
 //! `pretranslate.rs` writes a complete file in one go; what is found later, while playing, is appended.
 
 use crate::arena::{CodeTable, WxArena};
 use crate::cpu::SeNtFn64;
+use crate::link::Plan;
 use crate::lower::{patch_relocs, CompiledCode};
 use crate::memory::HELPER_COUNT;
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
@@ -17,8 +20,9 @@ use std::sync::Mutex;
 
 const CACHE_MAGIC: &[u8; 8] = b"MEWJIT01";
 // android/app/build.gradle.kts reads this line: the app translates the game again when it changes.
-pub const CACHE_VERSION: u32 = 5;
+pub const CACHE_VERSION: u32 = 8;
 const HEADER_LEN: usize = 32;
+const RECORD_LEN: usize = 28;
 const RECORD_MAGIC: u32 = 0x5245_4331; // "REC1"
 pub const FLAG_EH: u32 = 4;
 const FLAG_COMPLETE: u32 = 1;
@@ -48,9 +52,14 @@ fn push_record(buf: &mut Vec<u8>, va: u64, flags: u32, code: &CompiledCode) {
     buf.extend_from_slice(&flags.to_le_bytes());
     buf.extend_from_slice(&(code.bytes.len() as u32).to_le_bytes());
     buf.extend_from_slice(&(code.relocs.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&(code.calls.len() as u32).to_le_bytes());
     for &(off, id) in &code.relocs {
         buf.extend_from_slice(&off.to_le_bytes());
         buf.extend_from_slice(&(id as u32).to_le_bytes());
+    }
+    for &(off, va) in &code.calls {
+        buf.extend_from_slice(&off.to_le_bytes());
+        buf.extend_from_slice(&va.to_le_bytes());
     }
     buf.extend_from_slice(&code.bytes);
 }
@@ -59,6 +68,7 @@ struct Record {
     va: u64,
     flags: u32,
     relocs: Vec<(u32, u16)>,
+    calls: Vec<(u32, u64)>,
     code: core::ops::Range<usize>,
 }
 
@@ -67,18 +77,27 @@ fn parse(d: &[u8]) -> (Vec<Record>, usize) {
     let u32at = |o: usize| u32::from_le_bytes(d[o..o + 4].try_into().unwrap());
     let mut out = Vec::new();
     let mut o = HEADER_LEN;
-    while o + 24 <= d.len() && u32at(o) == RECORD_MAGIC {
+    while o + RECORD_LEN <= d.len() && u32at(o) == RECORD_MAGIC {
         let va = u64::from_le_bytes(d[o + 4..o + 12].try_into().unwrap());
         let (flags, len, n) = (u32at(o + 12), u32at(o + 16) as usize, u32at(o + 20) as usize);
-        let code = o + 24 + n * 8;
-        if len == 0 || len > 16 << 20 || n > 1 << 20 || code + len > d.len() {
+        let nc = u32at(o + 24) as usize;
+        let calls = o + RECORD_LEN + n * 8;
+        let code = calls + nc * 12;
+        if len == 0 || len > 16 << 20 || n > 1 << 20 || nc > 1 << 20 || code + len > d.len() {
             break;
         }
-        let relocs: Vec<(u32, u16)> = (0..n).map(|i| (u32at(o + 24 + i * 8), u32at(o + 28 + i * 8) as u16)).collect();
+        let relocs: Vec<(u32, u16)> = (0..n).map(|i| (u32at(o + RECORD_LEN + i * 8), u32at(o + RECORD_LEN + 4 + i * 8) as u16)).collect();
         if relocs.iter().any(|r| r.0 as usize + 8 > len || r.1 as usize >= HELPER_COUNT) {
             break;
         }
-        out.push(Record { va, flags, relocs, code: code..code + len });
+        let calls: Vec<(u32, u64)> = (0..nc)
+            .map(|i| calls + i * 12)
+            .map(|o| (u32at(o), u64::from_le_bytes(d[o + 4..o + 12].try_into().unwrap())))
+            .collect();
+        if calls.iter().any(|c| c.0 as usize + 4 > len) {
+            break;
+        }
+        out.push(Record { va, flags, relocs, calls, code: code..code + len });
         o = code + len;
     }
     (out, o)
@@ -92,6 +111,8 @@ impl DiskCache {
         arena: &WxArena,
         nt_table: &CodeTable,
         skip_vas: &[u64],
+        no_direct: &[u64],
+        code: (u64, u64),
     ) -> (Option<Self>, usize) {
         if cache_dir.is_empty() {
             return (None, 0);
@@ -112,7 +133,7 @@ impl DiskCache {
                     if d[..24] == header(pe_size, 0)[..24] {
                         let (recs, end) = parse(d);
                         valid = end;
-                        loaded = Self::install(d, &recs, arena, nt_table, skip_vas);
+                        loaded = Self::install(d, &recs, arena, nt_table, skip_vas, no_direct, code);
                     }
                     unsafe { libc::munmap(p, len) };
                 }
@@ -131,7 +152,15 @@ impl DiskCache {
     }
 
     /// Copy all the code into one executable block and publish it.
-    fn install(d: &[u8], recs: &[Record], arena: &WxArena, nt_table: &CodeTable, skip_vas: &[u64]) -> usize {
+    fn install(
+        d: &[u8],
+        recs: &[Record],
+        arena: &WxArena,
+        nt_table: &CodeTable,
+        skip_vas: &[u64],
+        no_direct: &[u64],
+        code: (u64, u64),
+    ) -> usize {
         let mut at = Vec::with_capacity(recs.len());
         let mut size = 0usize;
         for r in recs {
@@ -141,12 +170,31 @@ impl DiskCache {
         if size == 0 {
             return 0;
         }
-        let base = arena.emit_bulk(size, |out| {
+        // Called straight only if what the call table holds for it will always be this code.
+        let direct: HashMap<u64, usize> = recs
+            .iter()
+            .zip(&at)
+            .filter(|(r, _)| r.flags & FLAG_EH == 0 && !skip_vas.contains(&r.va) && !no_direct.contains(&r.va))
+            .map(|(r, &o)| (r.va, o))
+            .collect();
+        if recs.iter().any(|r| r.calls.iter().any(|c| c.1 < code.0 || c.1 >= code.1 || (c.1 - code.0) % 16 != 0)) {
+            return 0;
+        }
+        let plan = Plan::new(direct, recs.iter().flat_map(|r| r.calls.iter().map(|c| c.1)), size);
+        if !plan.reaches() {
+            crate::jit_log(&format!("[jit] the cache is too big to link ({} MB): not used", plan.size >> 20));
+            return 0;
+        }
+        let base = arena.emit_bulk(plan.size, |out| {
             for (r, &o) in recs.iter().zip(&at) {
                 let dst = &mut out[o..o + r.code.len()];
                 dst.copy_from_slice(&d[r.code.clone()]);
                 let _ = patch_relocs(dst, &r.relocs);      // offsets and ids were checked in parse()
+                for &(off, va) in &r.calls {
+                    plan.patch(out, o + off as usize, va);
+                }
             }
+            plan.write_stubs(out, code.0);
         });
         let Ok(base) = base else { return 0 };
         for (r, &o) in recs.iter().zip(&at) {
@@ -164,7 +212,7 @@ impl DiskCache {
     pub fn append(&self, va: u64, flags: u32, unpatched: &CompiledCode) {
         let Ok(mut guard) = self.writer.lock() else { return };
         let Some(ref mut f) = *guard else { return };
-        let mut buf = Vec::with_capacity(24 + unpatched.relocs.len() * 8 + unpatched.bytes.len());
+        let mut buf = Vec::with_capacity(RECORD_LEN + unpatched.relocs.len() * 8 + unpatched.bytes.len());
         push_record(&mut buf, va, flags, unpatched);
         if f.write_all(&buf).is_err() {
             *guard = None;
@@ -197,7 +245,7 @@ impl FullWriter {
         self.file.write_all(&self.buf)
     }
 
-    /// Mark it complete, put it in place and prune only superseded cache-format versions of this same build.
+    /// Mark it complete, put it in place and drop the files of other versions.
     pub fn finish(mut self) -> std::io::Result<()> {
         self.file.flush()?;
         let mut f = self.file.into_inner().map_err(|e| e.into_error())?;

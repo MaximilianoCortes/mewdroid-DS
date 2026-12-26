@@ -60,12 +60,11 @@ final class GameSettings {
     static boolean put(File userDir, String steamId, String key, String value) {
         File f = file(userDir, steamId);
         try {
-            String txt = f.isFile() ? read(f) : "";
+            String txt = Files.notExists(f.toPath()) ? "" : read(f);
             String eol = txt.contains("\r\n") ? "\r\n" : "\n";
             StringBuilder out = new StringBuilder();
             boolean found = false;
-            for (String l : txt.split("\r?\n")) {
-                if (l.isEmpty()) continue;
+            for (String l : txt.isEmpty() ? new String[0] : txt.split("\r?\n")) {
                 if (l.startsWith(key + " ")) { l = key + " " + value; found = true; }
                 out.append(l).append(eol);
             }
@@ -73,7 +72,7 @@ final class GameSettings {
             File dir = f.getParentFile();
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
             File tmp = new File(dir, "settings.txt.tmp");
-            Files.write(tmp.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
+            Files.write(tmp.toPath(), out.toString().getBytes(StandardCharsets.ISO_8859_1));
             Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
             return true;
         } catch (IOException e) {
@@ -156,7 +155,7 @@ final class GameSettings {
             File dir = f.getParentFile();
             if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;
             File tmp = new File(dir, "settings.txt.tmp");
-            Files.write(tmp.toPath(), out.toString().getBytes(StandardCharsets.UTF_8));
+            Files.write(tmp.toPath(), out.toString().getBytes(StandardCharsets.ISO_8859_1));
             Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
             Log.i("Mewgenics", "end turn key F5 added to " + f.getAbsolutePath());
         } catch (IOException e) {
@@ -172,7 +171,8 @@ final class GameSettings {
         return code;
     }
 
+    /** One char per byte so whatever the game wrote comes back unchanged. */
     private static String read(File f) throws IOException {
-        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.ISO_8859_1);
     }
 }

@@ -340,8 +340,15 @@ static void hint_frame(uint64_t now_ns)
         int64_t init_ns = (1000000000ll / cap) * 95 / 100;
         int32_t tid = (int32_t)syscall(SYS_gettid);
         void *m = mgr();
+        int64_t (*rate)(void *) = (int64_t (*)(void *))dlsym(lib, "APerformanceHint_getPreferredUpdateRateNanos");
+        long long pref = m && rate ? (long long)rate(m) : 0;
         g_hint.s = m ? make(m, &tid, 1, init_ns) : NULL;
-        if (!g_hint.s) { w64_log("[hint] the system gave no performance hint session"); return; }
+        if (!g_hint.s) {
+            w64_log("[hint] no performance hint session: %s (manager %s, preferred rate %lld ns, thread %d, target %lld ns)",
+                    !m ? "Android gave no hint manager" : pref < 0 ? "this phone's system does not support them" : "Android refused it",
+                    m ? "ok" : "none", pref, (int)tid, (long long)init_ns);
+            return;
+        }
         if (tm_acq && g_hint.thermal_headroom) g_hint.tm = tm_acq();
         g_hint.cur_target_ns = init_ns;
         g_hint.cpu_last = ts_ns(CLOCK_THREAD_CPUTIME_ID);
@@ -434,6 +441,8 @@ static void SDL_GL_SwapWindow_(CPU *c)
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     if ((g_frames % 60) == 1) { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
     hint_frame(now);
+    { void w64_glstate_forget(void); w64_glstate_forget(); }
+    { void w64_gles_discard_default_ds(void); w64_gles_discard_default_ds(); }
     if (!g_fstat) RET(SDL_GL_SwapWindow(w));
     fstat_frame(now);
     uint64_t s0 = w64_now_ns();
@@ -482,6 +491,7 @@ __attribute__((constructor)) static void gl_bridge_init(void)
 extern void w64_gl_es_on_context(void) __attribute__((weak));
 void w64_gl_on_context(void)
 {
+    { void w64_glstate_forget(void); w64_glstate_forget(); }
     if (w64_gl_es_on_context) w64_gl_es_on_context();
     static int once;
     if (once++) return;

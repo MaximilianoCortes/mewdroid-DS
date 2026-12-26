@@ -56,10 +56,17 @@ typedef struct {
     uint64_t rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi;
     uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
     uint64_t rip;
+    /* From here to jit_c, laid out like SeCpu (jit/src/cpu.rs), the registers of the translator that runs on the device: a
+     * thread's CPU is also its SeCpu, and calls between the game and the host copy nothing. The jit_ fields are only its. */
+    uint64_t jit_flags[2];
+    XMM      xmm[16];
+    uint64_t jit_a[11];
+    uint32_t jit_b;
+    uint32_t mxcsr;
+    void    *jit_self;          /* the CPU this one is; a copy of it says so by not being it */
+    void    *jit_c;
     /* Flags as discrete 0/1 bytes, as in the 32-bit runtime. */
     uint64_t cf, zf, sf, of, pf, af;
-    XMM      xmm[16];
-    uint32_t mxcsr;
     /* Host side only: this thread's often-used variables (runtime/src/core.c), so that each call out of the game does not
      * look up thread-local storage. NULL in a CPU that w64_thread_attach did not set up. */
     struct w64_hot *hot;

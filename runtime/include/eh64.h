@@ -34,19 +34,19 @@
 #define ES3_EH64_H
 
 #include <stdint.h>
-#include <setjmp.h>
+#include "eh64_jmp.h"
 
 /* cpu64.h includes this header after the CPU typedef. */
 
 typedef struct es3_ehframe {
     struct es3_ehframe *prev;
-    jmp_buf         *jb;
+    es3_jmp_buf     *jb;
     uint64_t         func;      /* guest VA of the function this frame runs */
     uint64_t         resume;    /* guest VA to continue at, set on a catch */
     int              cs_depth;  /* shadow call stack depth at entry */
 } es3_ehframe_t;
 
-void es3_eh_push(es3_ehframe_t *f, uint64_t func, jmp_buf *jb);
+void es3_eh_push(es3_ehframe_t *f, uint64_t func, es3_jmp_buf *jb);
 void es3_eh_pop(es3_ehframe_t *f);
 /* Address of the calling thread's innermost frame pointer. */
 es3_ehframe_t **es3_eh_top(void);
@@ -62,10 +62,10 @@ int es3_eh_throw(CPU *c, uint64_t ret_pc, uint64_t obj, uint64_t throw_info);
 
 /* The lifter emits these. _ind and _ljump belong to the generated body. */
 #define ES3_EH_ENTER(va)                                                      \
-    jmp_buf _ehjb;                                                            \
+    es3_jmp_buf _ehjb;                                                        \
     es3_ehframe_t _ehf;                                                       \
     es3_eh_push(&_ehf, (va), &_ehjb);                                         \
-    if (setjmp(_ehjb)) { _ind = _ehf.resume; goto _ljump; }
+    if (es3_setjmp(_ehjb)) { _ind = _ehf.resume; goto _ljump; }
 
 #define ES3_EH_LEAVE() es3_eh_pop(&_ehf)
 

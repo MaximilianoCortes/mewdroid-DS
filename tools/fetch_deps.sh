@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetch the third-party sources the build uses into third_party/ (not committed), all pinned.
 #   pcrecomp (MIT, the x86-64 -> C lifter) at a fixed commit + tools/patches/pcrecomp-mewgenics.patch
-#   SDL 3.2.12, glslang 14.3.0, SPIRV-Cross vulkan-sdk-1.4.304.0, miniz 3.0.2, stb_dxt, bcdec,
+#   SDL 3.2.12, glslang 14.3.0, SPIRV-Cross vulkan-sdk-1.4.304.0, miniz 3.0.2, libdeflate 1.25, stb_dxt, bcdec,
 #   Khronos gl.xml (only needed to regenerate runtime/src/gl_thunks.c)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,6 +24,8 @@ fi
 [ -d glslang-14.3.0 ] || { get https://github.com/KhronosGroup/glslang/archive/refs/tags/14.3.0.tar.gz dl/glslang14.tar.gz; tar xzf dl/glslang14.tar.gz; }
 [ -d SPIRV-Cross-vulkan-sdk-1.4.304.0 ] || { get https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.304.0.tar.gz dl/spirv-cross.tar.gz; tar xzf dl/spirv-cross.tar.gz; }
 [ -f miniz/miniz.c ] || { get https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip dl/miniz.zip; (cd miniz && unzip -o -q ../dl/miniz.zip); }
+[ -d libdeflate-1.25 ] || { get https://github.com/ebiggers/libdeflate/archive/refs/tags/v1.25.tar.gz dl/libdeflate-1.25.tar.gz
+  echo "d11473c1ad4c57d874695e8026865e38b47116bbcb872bfc622ec8f37a86017d  dl/libdeflate-1.25.tar.gz" | sha256sum -c --quiet; tar xzf dl/libdeflate-1.25.tar.gz; }
 get https://raw.githubusercontent.com/nothings/stb/$STB_COMMIT/stb_dxt.h stb/stb_dxt.h
 get https://raw.githubusercontent.com/iOrange/bcdec/$BCDEC_COMMIT/bcdec.h stb/bcdec.h
 get https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/$GLXML_COMMIT/xml/gl.xml dl/gl.xml

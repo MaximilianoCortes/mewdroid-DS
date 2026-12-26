@@ -131,7 +131,7 @@ const RATOS = {
 };
 const azar = n => Math.floor(Math.random() * n);
 
-const vistos = new IntersectionObserver(es => es.forEach(e => { const a = ACTORES.get(e.target); if (a) { a.visible = e.isIntersecting; if (a.visible) a.sucio = true; } }), { rootMargin: "60px" });
+const vistos = new IntersectionObserver(es => es.forEach(e => { const a = ACTORES.get(e.target); if (a) { a.visible = e.isIntersecting; if (a.visible) { a.sucio = true; seguirLatido(); } } }), { rootMargin: "60px" });
 
 function vestirGatos(raiz) { raiz.querySelectorAll("canvas.gato").forEach(c => ponGato(c, c.dataset.k)); }
 // pone (o cambia) el gato de un canvas; si ya es ese mismo, lo deja como está para no cortarle la animación
@@ -140,11 +140,11 @@ function ponGato(c, k) {
   if (!g || !g.dib) { c.hidden = true; return; }
   c.hidden = false; c.dataset.k = k;
   const e = +c.dataset.esc || 1, v = vestido(g, e), ya = ACTORES.get(c);
-  if (ya && ya.v === v) return;
+  if (ya && ya.v === v) { seguirLatido(); return; }
   const a = { c, x: c.getContext("2d"), v, e, k: 1, dx: 0, pose: c.dataset.pose || "standingIdle", cola: [], f: azar(60), visible: true, sucio: true,
     guino: 0, busto: c.dataset.busto !== undefined, izq: c.dataset.izq !== undefined, fijo: c.dataset.fijo !== undefined, rato: 60 + azar(260) };
   ACTORES.set(c, a); vistos.observe(c);
-  v.carga.then(() => { if (ACTORES.get(c) !== a || !c.isConnected) return; if (!a.busto) encuadrar(a); pintarActor(a); c.classList.add("ya"); });
+  v.carga.then(() => { if (ACTORES.get(c) !== a || !c.isConnected) return; if (!a.busto) encuadrar(a); pintarActor(a); c.classList.add("ya"); seguirLatido(); });
 }
 // centra al gato en su canvas y lo encoge un poco si no cabe (hay colas enormes). Se mide pintándolo pequeño una vez
 const MEDIDO = new Map(), PROBETA = document.createElement("canvas"); PROBETA.width = 160; PROBETA.height = 110;
@@ -165,7 +165,7 @@ function encuadrar(a) {
   a.k = Math.min(1, w / (x1 - x0), h / -y0); a.dx = -(x0 + x1) / 2;
 }
 // una acción suelta (tocarlo, cogerlo…): lista de animaciones separadas por comas
-function actuar(c, acciones) { const a = ACTORES.get(c); if (a) { a.cola = acciones.split(","); a.f = 0; a.guino = 0; } }
+function actuar(c, acciones) { const a = ACTORES.get(c); if (a) { a.cola = acciones.split(","); a.f = 0; a.guino = 0; if (!relojLatido) relojLatido = setInterval(latido, 100); } }
 
 function pintarActor(a) {
   const { c, x, v, e } = a;
@@ -184,26 +184,37 @@ function pintarActor(a) {
 }
 
 let animar = true;   // ajuste «Gatos animados»
+let relojLatido = 0;
+function latidoParado() {
+  return QUIETO.matches || !animar || document.hidden || panel.classList.contains("atenuado") || panel.classList.contains("leyendo-encima");
+}
+function pararLatido() { if (relojLatido) { clearInterval(relojLatido); relojLatido = 0; } }
+function seguirLatido() {
+  if (!relojLatido && ACTORES.size && !latidoParado()) relojLatido = setInterval(latido, 100);
+}
 function latido() {
-  const parado = QUIETO.matches || !animar || document.hidden || panel.classList.contains("atenuado") || panel.classList.contains("leyendo-encima");
+  const parado = latidoParado();
+  let activos = 0;
   for (const [c, a] of ACTORES) {
     if (!c.isConnected) { ACTORES.delete(c); vistos.unobserve(c); continue; }
     if (!a.visible || !a.v.listo) continue;
     if (parado && !a.cola.length) { if (a.sucio) { a.guino = 0; pintarActor(a); } continue; }
+    activos++;
     if (a.busto) {   // la cara solo parpadea
-      if (a.guino > 0) { if (--a.guino === 0) pintarActor(a); } else if (azar(55) === 0) { a.guino = 2; pintarActor(a); } else if (a.sucio) pintarActor(a);
+      if (a.guino > 0) { if (--a.guino === 0) pintarActor(a); } else if (azar(36) === 0) { a.guino = 2; pintarActor(a); } else if (a.sucio) pintarActor(a);
       continue;
     }
     if (a.fijo && !a.cola.length) { if (a.sucio) pintarActor(a); continue; }
     a.f++;
     const ani = a.cola[0] || a.pose, n = (ANI[ani] || ANI.neutral).length;
     if (a.f >= n) { a.f = 0; if (a.cola.length) a.cola.shift(); }
-    if (a.guino > 0) a.guino--; else if (azar(50) === 0) a.guino = 2;
-    if (!a.cola.length && --a.rato <= 0) { const r = RATOS[a.pose]; a.rato = 260 + azar(420); if (r) { a.cola = r[azar(r.length)].split(","); a.f = 0; } }
+    if (a.guino > 0) a.guino--; else if (azar(34) === 0) a.guino = 2;
+    if (!a.cola.length && --a.rato <= 0) { const r = RATOS[a.pose]; a.rato = 180 + azar(280); if (r) { a.cola = r[azar(r.length)].split(","); a.f = 0; } }
     pintarActor(a);
   }
+  if (!ACTORES.size || (parado && !activos)) pararLatido();
 }
-setInterval(latido, 1000 / 15);
+document.addEventListener("visibilitychange", () => document.hidden ? pararLatido() : seguirLatido());
 
 // ----- interfaz del juego en vectorial -----
 // <span class="pz"> con una pieza de PIEZA; sus grises se tiñen con --g0…--g15 (ver teñir)

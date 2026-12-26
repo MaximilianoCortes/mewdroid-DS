@@ -50,7 +50,10 @@ public class MewActivity extends SDLActivity {
     private boolean combatZoomEnabled = false;
     private boolean rightStickAimEnabled = false;
     private boolean lidAutoPauseEnabled = true;
-    private boolean ecoAmoledEnabled = false;
+    private String panelProfile = Launcher.PROFILE_AMOLED;
+    private boolean panelAmoledBg = true;
+    private int panelPollMs = 320;
+    private int panelDimSecs = 60;
     private boolean lidClosedPaused = false;
     private boolean cleanHudApplied = false;
     private boolean combatZoomed = false;
@@ -128,7 +131,12 @@ public class MewActivity extends SDLActivity {
         if (MewPanel.displayFor(this) != null) {
             GameSettings.endTurnKey(Launcher.userDir(this), ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this));
         }
-        boolean perf = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).getBoolean(Launcher.PREF_PERF, false);
+        SharedPreferences bootPrefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        try { android.system.Os.setenv("W64_PICTURES", new String[] { "light", "smooth", "pc" }[Launcher.pictures(this)], true); }
+        catch (Exception e) { Log.w("mew", "setenv W64_PICTURES", e); }
+        try { android.system.Os.setenv("W64_EFFECTS", bootPrefs.getBoolean(Launcher.PREF_EFFECTS, false) ? "light" : "full", true); }
+        catch (Exception e) { Log.w("mew", "setenv W64_EFFECTS", e); }
+        boolean perf = bootPrefs.getBoolean(Launcher.PREF_PERF, false);
         perfEnv(perf);   // before SDL starts the game thread, which reads them once
         super.onCreate(b);
         ch.plum.mewgenics.steam.SteamNativeBridge.attachToNative(this);
@@ -156,9 +164,10 @@ public class MewActivity extends SDLActivity {
         lidAutoPauseEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_LID_AUTOPAUSE)
                 ? getIntent().getBooleanExtra(Launcher.PREF_LID_AUTOPAUSE, true)
                 : prefs.getBoolean(Launcher.PREF_LID_AUTOPAUSE, true);
-        ecoAmoledEnabled = getIntent() != null && getIntent().hasExtra(Launcher.PREF_ECO_AMOLED)
-                ? getIntent().getBooleanExtra(Launcher.PREF_ECO_AMOLED, false)
-                : prefs.getBoolean(Launcher.PREF_ECO_AMOLED, false);
+        panelProfile = Launcher.getPanelProfile(prefs);
+        panelAmoledBg = Launcher.getPanelAmoledBg(prefs);
+        panelPollMs = Launcher.getPanelPollMs(prefs);
+        panelDimSecs = Launcher.getPanelDimSecs(prefs);
         rightStickAimEnabled = prefs.getBoolean(Launcher.PREF_RIGHT_STICK_AIM, false);
         org.libsdl.app.SDLControllerManager.swapSticksForAim = rightStickAimEnabled;
         initLidMonitoring();
@@ -610,9 +619,31 @@ public class MewActivity extends SDLActivity {
         refreshHatSuppression();
     }
 
+    private static boolean pushed(MotionEvent e, int axis) { return Math.abs(e.getAxisValue(axis)) > 0.5f; }
+
+    private void showPill(boolean on) {
+        if (pill == null || on == (pill.getVisibility() == View.VISIBLE)) return;
+        if (!on && (safeGetMouseMode() != 0 || safeGetMiddleHold())) return;
+        pill.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            showPill(true);
+            if (panel != null && panel.isShowing()) panel.wakeSoon();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     /** Route gamepad D-Pad HAT axes to bottom panel ONLY when bottom menu owns D-Pad;
      *  while aiming on top screen, enemy turn, pause, or menus, D-Pad passes natively to Mewgenics! */
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.isFromSource(android.view.InputDevice.SOURCE_CLASS_JOYSTICK)
+                && (pushed(event, MotionEvent.AXIS_X) || pushed(event, MotionEvent.AXIS_Y)
+                || pushed(event, MotionEvent.AXIS_Z) || pushed(event, MotionEvent.AXIS_RZ)
+                || pushed(event, MotionEvent.AXIS_HAT_X) || pushed(event, MotionEvent.AXIS_HAT_Y))) {
+            showPill(false);
+        }
         if (panelDpadActive() && event.isFromSource(android.view.InputDevice.SOURCE_CLASS_JOYSTICK)
                 && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
             int hx = Math.round(event.getAxisValue(MotionEvent.AXIS_HAT_X));
@@ -642,6 +673,12 @@ public class MewActivity extends SDLActivity {
      *    D-Pad immediately returns to Mewgenics so all native D-Pad board shortcuts & tile navigation work!
      */
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                && (android.view.KeyEvent.isGamepadButton(event.getKeyCode())
+                || event.isFromSource(android.view.InputDevice.SOURCE_DPAD))) {
+            showPill(false);
+            if (panel != null && panel.isShowing()) panel.wakeSoon();
+        }
         if (thorControlsEnabled && panel != null && panel.isShowing() && panelInCombat) {
             int kc = event.getKeyCode();
             if (kc == android.view.KeyEvent.KEYCODE_BUTTON_L1 || kc == android.view.KeyEvent.KEYCODE_BUTTON_R1) {
@@ -751,15 +788,55 @@ public class MewActivity extends SDLActivity {
 
     boolean panelIsRightStickAim() { return rightStickAimEnabled; }
 
-    boolean panelToggleEcoAmoled() {
-        ecoAmoledEnabled = !ecoAmoledEnabled;
-        getSharedPreferences(Launcher.PREFS, MODE_PRIVATE).edit()
-                .putBoolean(Launcher.PREF_ECO_AMOLED, ecoAmoledEnabled).apply();
-        if (panel != null) panel.setEcoAmoled(ecoAmoledEnabled);
-        return ecoAmoledEnabled;
+    String panelProfileState() { return panelProfile; }
+    boolean panelAmoledBgState() { return panelAmoledBg; }
+    int panelPollMsState() { return panelPollMs; }
+    int panelDimSecsState() { return panelDimSecs; }
+
+    String panelPowerJson() {
+        try {
+            org.json.JSONObject j = new org.json.JSONObject();
+            j.put("profile", panelProfile);
+            j.put("amoledBg", panelAmoledBg);
+            j.put("pollMs", panelPollMs);
+            j.put("dimSecs", panelDimSecs);
+            return j.toString();
+        } catch (Exception e) {
+            return "{\"profile\":\"amoled\",\"amoledBg\":true,\"pollMs\":320,\"dimSecs\":60}";
+        }
     }
 
-    boolean panelIsEcoAmoled() { return ecoAmoledEnabled; }
+    String panelCycleProfile() {
+        String next = Launcher.PROFILE_NORMAL.equals(panelProfile) ? Launcher.PROFILE_AMOLED
+                : Launcher.PROFILE_AMOLED.equals(panelProfile) ? Launcher.PROFILE_ECO_AMOLED
+                : Launcher.PROFILE_NORMAL;
+        SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        Launcher.applyPanelProfile(prefs, next);
+        reloadPanelPower(prefs);
+        return panelPowerJson();
+    }
+
+    void panelSetAmoledBg(boolean on) {
+        SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        Launcher.savePanelCustom(prefs, on, panelPollMs, panelDimSecs);
+        reloadPanelPower(prefs);
+    }
+
+    void panelSetDimSecs(int secs) {
+        SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        Launcher.savePanelCustom(prefs, panelAmoledBg, panelPollMs, secs);
+        reloadPanelPower(prefs);
+    }
+
+    private void reloadPanelPower(SharedPreferences prefs) {
+        panelProfile = Launcher.getPanelProfile(prefs);
+        panelAmoledBg = Launcher.getPanelAmoledBg(prefs);
+        panelPollMs = Launcher.getPanelPollMs(prefs);
+        panelDimSecs = Launcher.getPanelDimSecs(prefs);
+        if (panel != null) panel.setPanelPower(panelProfile, panelAmoledBg, panelPollMs, panelDimSecs);
+    }
+
+    boolean panelIsEcoAmoled() { return Launcher.PROFILE_ECO_AMOLED.equals(panelProfile); }
 
     boolean panelToggleLidAutoPause() {
         lidAutoPauseEnabled = !lidAutoPauseEnabled;

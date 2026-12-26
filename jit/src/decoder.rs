@@ -145,6 +145,15 @@ impl MappedPe {
         self.pdata_index(va).map(|i| self.roots[i])
     }
 
+    /// Whether another function starts at `va`, and not a fragment of one: nothing but the calling convention joins it to
+    /// the code that jumps there. Functions without unwind data are leaves, aligned like the rest.
+    pub(crate) fn starts_function(&self, va: u64) -> bool {
+        match self.pdata_index(va) {
+            Some(i) => self.pdata[i].0 == va && self.roots[i] == va,
+            None => self.contains_code(va) && va % 16 == 0,
+        }
+    }
+
     /// Return the `[lo, hi)` span containing `va`: its `.pdata` entry plus the adjacent fragments of the same function.
     pub fn pdata_range_for(&self, va: u64) -> Option<(u64, u64)> {
         let i = self.pdata_index(va)?;
@@ -226,6 +235,8 @@ pub struct DecodedFunction {
     pub block_starts: BTreeSet<u64>,
     /// `jmp reg` PC -> sorted targets of its switch table.
     pub switches: HashMap<u64, Vec<u64>>,
+    /// Jump targets where another function starts: a tail call.
+    pub tails: HashSet<u64>,
     /// Image code range, for the direct-call table.
     pub code_lo: u64,
     pub code_hi: u64,
@@ -365,6 +376,14 @@ pub fn decode_function(pe: &MappedPe, entry: u64, stop_pc: u64) -> Result<Decode
         return Err(format!("failed to decode entry instruction at 0x{entry:x}"));
     }
 
+    let tails = instructions
+        .values()
+        .filter(|i| matches!(i.flow_control(), FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch))
+        .filter(|i| i.op0_kind() == OpKind::NearBranch64)
+        .map(|i| i.near_branch_target())
+        .filter(|&t| (t < bound_lo || t >= bound_hi) && pe.starts_function(t))
+        .collect();
+
     Ok(DecodedFunction {
         entry,
         bound_lo,
@@ -372,6 +391,7 @@ pub fn decode_function(pe: &MappedPe, entry: u64, stop_pc: u64) -> Result<Decode
         instructions,
         block_starts,
         switches,
+        tails,
         code_lo: pe.code_lo,
         code_hi: pe.code_hi,
     })

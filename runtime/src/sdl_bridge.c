@@ -14,6 +14,7 @@
 #include <SDL3/SDL.h>
 #include <sys/stat.h>
 #include <math.h>
+#include <pthread.h>
 #include <unistd.h>
 #include <time.h>
 #include <errno.h>
@@ -209,6 +210,31 @@ void w64_apply_render_size(SDL_Window *w)
 
 SDL_Window *w64_sdl_ventana;
 SDL_GLContext w64_sdl_contexto;
+/* The game clock stands still while the app is in the background. SDL blocks the game thread there, so the game sees the
+ * whole pause as one frame and pays back the averaged spike with 0-delta steps (frozen picture on resume). */
+uint64_t w64_qpc(void);
+static pthread_mutex_t g_clock_mx = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t g_clock_bg, g_clock_off;
+static uint64_t game_clock(void)
+{
+    pthread_mutex_lock(&g_clock_mx);
+    uint64_t t = (g_clock_bg ? g_clock_bg : w64_qpc()) - g_clock_off;
+    pthread_mutex_unlock(&g_clock_mx);
+    return t;
+}
+static bool SDLCALL clock_watch(void *ud, SDL_Event *e)
+{
+    (void)ud;
+    if (e->type != SDL_EVENT_WILL_ENTER_BACKGROUND && e->type != SDL_EVENT_DID_ENTER_FOREGROUND) return true;
+    pthread_mutex_lock(&g_clock_mx);
+    uint64_t now = w64_qpc(), away = 0;
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) { if (!g_clock_bg) g_clock_bg = now; }
+    else if (g_clock_bg) { away = now - g_clock_bg; g_clock_off += away; g_clock_bg = 0; }
+    pthread_mutex_unlock(&g_clock_mx);
+    if (away) w64_log("[sdl] game clock skipped %.1f s in the background", (double)away / 1e7);
+    return true;
+}
+static void SDL_GetPerformanceCounter_(CPU *c) { RET(game_clock()); }
 
 static void SDL_CreateWindow_(CPU *c)
 {
@@ -224,6 +250,8 @@ static void SDL_CreateWindow_(CPU *c)
     if (w && !w64_sdl_ventana) w64_sdl_ventana = w;
     w64_log("[sdl] CreateWindow %dx%d flags %#llx -> %p", AI(1), AI(2), (unsigned long long)fl, (void *)w);
     w64_apply_render_size(w);
+    static bool watching;
+    if (!watching) watching = SDL_AddEventWatch(clock_watch, NULL);
     RET((uintptr_t)w);
 }
 /* SDL_GetWindowSizeInPixels: el juego la llama miles de veces por fotograma y SDL busca cada vez en qué pantalla está
@@ -642,7 +670,6 @@ static void SDL_PollEvent_(CPU *c)
 /* Windows-shaped performance counter (10 MHz, small values): host counters in
  * nanoseconds since boot overflow `counter * 1000000 / freq` style code. */
 uint64_t w64_qpc(void);
-static void SDL_GetPerformanceCounter_(CPU *c) { RET(w64_qpc()); }
 static void SDL_GetPerformanceFrequency_(CPU *c) { RET(10000000ull); }
 
 /* The frame limiter's wait. SDL's own sleeps in 1 ms steps and then spins for its worst observed

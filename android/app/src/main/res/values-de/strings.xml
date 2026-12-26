@@ -1,11 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MewDroid DS</string>
-    <string name="tagline">Ein inoffizieller Mewgenics-Port für Android, auf Wunsch mit zweitem Bildschirm.</string>
+    <string name="tagline">Inoffizieller Mewgenics-Port für Dual-Screen DS / AYN Thor.</string>
+
+    <string name="row_branch">Spiel-Branch</string>
+    <string name="branch_default">Stabil</string>
+    <string name="branch_beta">Beta</string>
+    <string name="row_branch_default_help">Stabiles Profil (files/game &amp; files/user).</string>
+    <string name="row_branch_beta_help">Isoliertes Beta-Profil (files/game_beta &amp; files/user_beta). Cloud-Auto-Push gesperrt.</string>
+    <string name="panel_beta_degraded">Beta-/Custom-Build: Zweiter Bildschirm läuft im sicheren Modus.</string>
+
+    <string name="row_steam">Steam-Konto &amp; Cloud</string>
+    <string name="steam_dialog_title">Steam-Konto &amp; Cloud</string>
+    <string name="steam_signed_out">Nicht angemeldet (Offline-Modus)</string>
+    <string name="steam_beta_cloud_locked">Beta-Push gesperrt</string>
+    <string name="steam_beta_cloud_warning">Hinweis: Beta-/Custom-Build aktiv. Automatischer Steam-Cloud-Upload ist zum Schutz deiner Haupt-Spielstände gesperrt.</string>
+    <string name="steam_login_qr">Mit Steam-QR-Code anmelden</string>
+    <string name="steam_login_credentials">Mit Benutzername &amp; Passwort anmelden</string>
+    <string name="steam_qr_connecting">Verbinde mit Steam…</string>
+    <string name="steam_qr_scan_prompt">Scanne diesen QR-Code mit der Steam-Mobile-App.</string>
+    <string name="steam_username_hint">Steam-Benutzername</string>
+    <string name="steam_password_hint">Passwort</string>
+    <string name="steam_btn_sign_in">Anmelden</string>
+    <string name="steam_btn_sign_out">Abmelden</string>
+    <string name="steam_btn_sync_now">Cloud jetzt synchronisieren</string>
+    <string name="steam_btn_enable_cloud">Auto-Cloud aktivieren</string>
+    <string name="steam_btn_disable_cloud">Auto-Cloud deaktivieren</string>
+    <string name="steam_signing_in">Anmeldung bei Steam…</string>
+    <string name="steam_auto_cloud_state">Auto-Cloud-Sync: %1$s</string>
+    <string name="steam_cloud_pulling">Prüfe Steam-Cloud-Spielstände…</string>
+    <string name="steam_cloud_syncing">Synchronisiere mit Steam Cloud…</string>
+    <string name="steam_guard_2fa_title">Steam-Guard-Authentifikator</string>
+    <string name="steam_guard_2fa_prompt">Gib den 5-stelligen Code aus deiner Steam-Guard-App ein.</string>
+    <string name="steam_guard_retry">Falscher Code. Bitte neuen Steam-Guard-Code eingeben.</string>
+    <string name="steam_guard_email_title">Steam-Guard-E-Mail-Code</string>
+    <string name="steam_guard_email_prompt">Gib den Bestätigungscode ein, der an %1$s gesendet wurde.</string>
+    <string name="steam_guard_approve_mobile">Bitte bestätige die Anmeldung in der Steam-Mobile-App…</string>
+    <string name="btn_download_steam">Von Steam laden / aktualisieren</string>
+    <string name="steam_depot_title">Steam-Depot-Downloader</string>
+    <string name="steam_depot_need_login">Melde dich zuerst bei deinem Steam-Konto an, um Mewgenics direkt herunterzuladen oder zu aktualisieren.</string>
+    <string name="steam_depot_fetching_branches">Rufe verfügbare Steam-Branches ab…</string>
+    <string name="steam_depot_no_branches">Keine Steam-Branches für dieses Konto verfügbar.</string>
+    <string name="steam_depot_pick_branch">Steam-Branch zum Laden / Aktualisieren wählen</string>
+    <string name="steam_depot_beta_pwd_hint">Beta-Zugangscode</string>
+    <string name="steam_depot_beta_pwd_prompt">Dieser Steam-Beta-Branch erfordert ein Zugangspasswort.</string>
 
     <string name="row_language">Sprache</string>
     <string name="row_fps">Bilder pro Sekunde</string>
-    <string name="row_fps_help">30 wird empfohlen: gleichmäßig, kühler und schont den Akku.</string>
+    <string name="row_fps_help">60 Hz bei aktivem Zweitbildschirm (ruckelfreier Sync); 120 Hz im Einzelbildschirm-Modus.</string>
     <string name="fps_value">%1$d Bilder pro Sekunde</string>
     <string name="row_panel">Zweiter Bildschirm</string>
     <string name="row_panel_help">Karten, Zugreihenfolge und deine Katzen auf dem anderen Display.</string>
@@ -13,13 +55,13 @@
     <string name="row_direct">Spiel direkt öffnen</string>
     <string name="row_direct_help">Das Symbol überspringt dieses Menü. Zurück: Symbol lange drücken und Optionen wählen.</string>
     <string name="row_more">Weitere Optionen</string>
-    <string name="row_more_help">Bildgröße, Touch-Tasten, Spielstände und Spieldateien.</string>
+    <string name="row_more_help">Bildgröße, AMOLED-Akkuprofile, Steuerung, Spielstände und Dateien.</string>
     <string name="back_from">%1$s. Zurück</string>
     <string name="shortcut_options">Optionen</string>
     <string name="shortcut_options_long">MewDroid DS-Optionen</string>
     <string name="hdr_game_data">Spieldateien</string>
     <string name="hdr_about">Über</string>
-    <string name="about">MewDroid DS %1$s (%2$s). Fork von MewDroid Duo (espi0207), basierend auf mewgenics-android von zwaetschge, MIT-Lizenz. Schrift: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics ist © Glaiel Games / Edmund McMillen und Tyler Glaiel. Dieses Projekt steht in keiner Verbindung zu ihnen und enthält keine Spieldateien: Du brauchst deine eigene Kopie.</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Basierend auf MewDroid Duo von espi0207 (https://github.com/espi0207/mewdroid-duo) und mewgenics-android von zwaetschge. Lizenz: GPLv3+ (siehe LICENSE und NOTICE.md). Schrift: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics ist © Glaiel Games / Edmund McMillen und Tyler Glaiel. Dieses Projekt steht in keiner Verbindung zu ihnen und enthält keine Spieldateien: Du brauchst deine eigene Kopie.</string>
 
     <string name="hdr_render_res">Bildgröße</string>
     <string name="res_low">Sehr niedrig</string>
@@ -30,7 +72,42 @@
     <string name="res_std_help">Bis 1920 px Breite. Scharf und schnell.</string>
     <string name="res_full">Voller Bildschirm</string>
     <string name="res_full_help">Alle Pixel des Displays. Braucht am meisten GPU-Leistung.</string>
+
+    <string name="hdr_pictures">Bilddetails</string>
+    <string name="pic_light">Leicht</string>
+    <string name="pic_light_help">Wie bisher: am wenigsten Speicher und Wärme.</string>
+    <string name="pic_smooth">Weiche Kanten</string>
+    <string name="pic_smooth_help">Keine Treppchen bei Katzen, Schrift und Rahmen. Fordert die GPU etwas mehr.</string>
+    <string name="pic_pc">Wie am PC</string>
+    <string name="pic_pc_help">Weiche Kanten, Zeichnungen in voller Größe und rundere Kurven. Braucht mindestens 12 GB RAM.</string>
+    <string name="effects_label">Leichte Effekte</string>
+    <string name="effects_help">Ohne Lichtstrahlen, Filmkorn und Staub, mit einfacherem Bodenlicht und einfacheren Wasserspiegelungen. Spart Akku und Hitze ohne Einfluss aufs Gameplay.</string>
+
+    <string name="hdr_panel_power">Unterer Bildschirm: AMOLED &amp; Akku</string>
+    <string name="panel_profile_label">Energieprofil</string>
+    <string name="panel_profile_help">Wechsle zwischen Normal, AMOLED (Standard mit reinem Schwarz) und Eco AMOLED, oder passe jede Option unten einzeln an. Deine Display-Helligkeit bleibt unberührt.</string>
+    <string name="panel_profile_normal">Normal</string>
+    <string name="panel_profile_amoled">AMOLED</string>
+    <string name="panel_profile_eco">Eco AMOLED</string>
+    <string name="panel_profile_custom">Benutzerdef.</string>
+    <string name="panel_amoled_bg_label">Reiner schwarzer AMOLED-Hintergrund (#000000)</string>
+    <string name="panel_amoled_bg_help">Standardmäßig aktiv. Schaltet OLED-Pixel im Hintergrund ab für perfekten Kontrast und weniger Stromverbrauch.</string>
+    <string name="panel_poll_label">Panel-Abfrageintervall</string>
+    <string name="panel_poll_help">Wie oft sich der untere Bildschirm passiv aktualisiert. Da Mewgenics rundenbasiert ist und jeder Tipp oder Tastendruck das Panel sofort weckt (~45 ms), fühlt sich Ausgewogen (320 ms) genauso direkt an wie Schnell (150 ms) bei halber Hintergrundlast; Eco (700 ms) spart noch mehr Akku.</string>
+    <string name="panel_poll_fast">Schnell (150 ms)</string>
+    <string name="panel_poll_balanced">Ausgewogen (320 ms)</string>
+    <string name="panel_poll_eco">Eco (700 ms)</string>
+    <string name="panel_dim_label">Schnelles Abdunkeln bei Ruhe</string>
+    <string name="panel_dim_help">Dunkelt den unteren Bildschirm nach diesen Sekunden ohne Berührung ab und pausiert Animationen (Nie = aus). Ändert nicht deine Systemhelligkeit.</string>
+    <string name="panel_dim_off">Nie</string>
+
     <string name="touch_pill_label">Maustasten auf dem Bildschirm</string>
+    <string name="thor_controls_label">Controller-Shortcuts fürs Panel (L1/R1/L2/R2)</string>
+    <string name="thor_controls_help">Bei aktivem Zweitbildschirm: L1/R1 wechseln Kampfkarten, L2/R2 wechseln Panel-Ansichten (Kampf, Trackpad, Steam-HUD).</string>
+    <string name="clean_top_hud_label">Experimental: Doppeltes HUD oben ausblenden</string>
+    <string name="clean_top_hud_help">Standardmäßig aus. Blendet im Kampf die doppelte Aktionsleiste auf dem oberen Bildschirm aus.</string>
+    <string name="combat_zoom_label">Experimental: Auto-Zoom im Kampf</string>
+    <string name="combat_zoom_help">Standardmäßig aus. Zoomt bei Kampfbeginn mit aktivem Zweitbildschirm automatisch näher ans Spielfeld.</string>
 
     <string name="btn_play">Spielen</string>
     <string name="btn_import_data">Spieldaten importieren</string>
@@ -40,12 +117,12 @@
     <string name="btn_cancel">Abbrechen</string>
 
     <string name="hdr_saves">Spielstände</string>
-    <string name="hdr_touch">Touch-Steuerung</string>
-
+    <string name="saves_locked_note">Hinweis: Ordner „%1$s“ ist schreibgeschützt. Importiere deinen Spielstand erneut über „PC-Spielstand importieren“, damit das Spiel speichern kann.</string>
+    <string name="hdr_touch">Touch- &amp; Dual-Screen-Steuerung</string>
 
     <string name="touch_help">• R tippen → nächster Tipp ist ein Rechtsklick (Untersuchen / Umdrehen). R gedrückt halten → Dauer-Rechtsklick.\n• M tippen → Mittelklick (Taktikansicht ein/aus). Auch per 2-Finger-Tipp (Rechtsklick) oder 3-Finger-Tipp (Mittelklick) nutzbar.\n• Die Leiste lässt sich am Griff verschieben oder mit › einklappen.</string>
     <string name="panel_push">Kopiere zuerst die Zeichnungen vom PC: tools/panel_push.sh.</string>
-    <string name="panel_missing">Der zweite Bildschirm funktioniert nur mit Version 1.1.21239 des Spiels.</string>
+    <string name="panel_missing">Der zweite Bildschirm funktioniert nur mit unterstützten Spielversionen.</string>
     <string name="help_footer">Spieldaten: Mewgenics.exe und resources.gpak (~5,1 GB) aus deiner eigenen Steam-Installation (Import-Ordner: %1$s oder Plum Hub OBB: %2$s).\n\nPC-Saves findest du unter %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
     <string name="status_data_found">Spieldaten gefunden (resources.gpak %1$.2f GB, %2$s).</string>
@@ -102,4 +179,34 @@
     <string name="status_log_exporting">Log wird exportiert …</string>
     <string name="status_log_exported">Log für GitHub exportiert (%1$d KB).</string>
     <string name="status_log_export_failed">Log konnte nicht exportiert werden: %1$s</string>
+
+    <string name="steam_cloud_up_to_date">Steam Cloud aktuell (%1$d Spielstand/-stände).</string>
+    <string name="steam_legacy_saves_found">Hinweis: %1$d Offline-Spielstand/-stände vor der Anmeldung gefunden. Tippe auf „Cloud jetzt synchronisieren“, um sie zu migrieren.</string>
+    <string name="steam_legacy_migrate_title">Offline-Spielstände migrieren?</string>
+    <string name="steam_legacy_migrate_msg">%1$d lokale(r) Spielstand/-stände vor der Steam-Anmeldung gefunden. In deinen Steam-Kontoordner kopieren, um sie mit dem PC zu synchronisieren?</string>
+    <string name="steam_legacy_migrate_yes">Migrieren &amp; synchronisieren</string>
+    <string name="steam_legacy_migrate_skip">Überspringen</string>
+    <string name="steam_conflict_title">Steam-Cloud-Konflikt</string>
+    <string name="steam_conflict_intro">%1$d Spielstand-Datei(en) unterscheiden sich zwischen diesem Gerät und der Steam Cloud:</string>
+    <string name="steam_conflict_local">Gerät: %1$d KB · %2$s</string>
+    <string name="steam_conflict_remote">Steam Cloud: %1$d KB · %2$s</string>
+    <string name="steam_conflict_backup_note">Vor jedem Überschreiben wird automatisch ein lokales .zip-Backup gesichert.</string>
+    <string name="steam_conflict_use_local">Geräte-Spielstand hochladen</string>
+    <string name="steam_conflict_use_cloud">Cloud-Spielstand herunterladen</string>
+
+    <string name="lid_autopause_label">Auto-Pause beim Zuklappen</string>
+    <string name="lid_autopause_help">Standardmäßig aktiv. Pausiert das Spiel, schaltet das untere Display ab und lädt Steam Cloud hoch, wenn die Konsole zugeklappt wird.</string>
+    <string name="eco_amoled_label">Unteres Display Eco AMOLED</string>
+    <string name="eco_amoled_help">Reines #000000-Schwarz, langsameres Polling und schnelles Abdunkeln nach 15 s Inaktivität.</string>
+
+    <string name="btn_export_zip">.zip-Backup exportieren</string>
+    <string name="btn_import_zip">.zip-Backup wiederherstellen</string>
+    <string name="dlg_zip_import_title">Spielstand-Backup wiederherstellen (.zip)</string>
+    <string name="dlg_zip_pick_file">.zip-Datei aus dem Speicher wählen…</string>
+    <string name="status_exporting_zip">Exportiere .zip-Backup der Spielstände…</string>
+    <string name="status_restoring_zip">Prüfe und stelle .zip-Backup wieder her…</string>
+    <string name="save_zip_none_local">Keine lokalen Spielstände zum Exportieren gefunden.</string>
+    <string name="save_zip_export_ok">%1$d Spielstand/-stände als .zip-Backup exportiert!</string>
+    <string name="save_zip_empty">Keine gültigen Mewgenics-.sav-Dateien in diesem .zip-Archiv gefunden.</string>
+    <string name="save_zip_import_ok">%1$d Spielstand/-stände aus .zip-Backup wiederhergestellt!</string>
 </resources>

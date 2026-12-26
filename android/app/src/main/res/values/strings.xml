@@ -60,7 +60,7 @@
     <string name="shortcut_options_long">MewDroid DS options</string>
     <string name="hdr_game_data">Game files</string>
     <string name="hdr_about">About</string>
-    <string name="about">MewDroid DS %1$s (%2$s). Fork of MewDroid Duo by espi0207, based on mewgenics-android by zwaetschge, MIT license. Typeface: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This project is not affiliated with them and includes no game files: you need your own copy.</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Based on MewDroid Duo by espi0207 (https://github.com/espi0207/mewdroid-duo) and mewgenics-android by zwaetschge. Licensed under GPLv3+ (see LICENSE and NOTICE.md). Typeface: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics is © Glaiel Games / Edmund McMillen and Tyler Glaiel. This project is not affiliated with them and includes no game files: you need your own copy.</string>
 
     <string name="hdr_render_res">Picture size</string>
     <string name="res_low">Lowest</string>
@@ -71,6 +71,35 @@
     <string name="res_std_help">Up to 1920 px wide. Sharp and quick.</string>
     <string name="res_full">Full screen</string>
     <string name="res_full_help">Every pixel of the display. Needs the most GPU power.</string>
+
+    <string name="hdr_pictures">Picture detail</string>
+    <string name="pic_light">Light</string>
+    <string name="pic_light_help">The usual one: lowest memory use and heat.</string>
+    <string name="pic_smooth">Smooth edges</string>
+    <string name="pic_smooth_help">No jagged lines on cats, letters and frames. Uses more GPU.</string>
+    <string name="pic_pc">As on PC</string>
+    <string name="pic_pc_help">Smooth edges, full-size drawings and rounder curves. Needs 12 GB of RAM or more.</string>
+    <string name="effects_label">Light effects</string>
+    <string name="effects_help">Disables light rays, film grain and dust, with simpler floor lighting and water reflections. Great for cooler temps and longer battery life without changing gameplay.</string>
+
+    <string name="hdr_panel_power">Bottom screen AMOLED &amp; power</string>
+    <string name="panel_profile_label">Power profile</string>
+    <string name="panel_profile_help">Quickly switch between Normal, AMOLED (default pure black) and Eco AMOLED, or tweak each option below for a Custom profile. Your hardware brightness stays untouched.</string>
+    <string name="panel_profile_normal">Normal</string>
+    <string name="panel_profile_amoled">AMOLED</string>
+    <string name="panel_profile_eco">Eco AMOLED</string>
+    <string name="panel_profile_custom">Custom</string>
+    <string name="panel_amoled_bg_label">Pure black AMOLED background (#000000)</string>
+    <string name="panel_amoled_bg_help">ON by default. Turns off OLED pixels on the bottom screen background for deep contrast and lower power draw.</string>
+    <string name="panel_poll_label">Panel polling interval</string>
+    <string name="panel_poll_help">How often the bottom screen refreshes passively. Because Mewgenics is turn-based and touches/buttons wake the panel immediately (~45 ms), Balanced (320 ms) feels identical to Fast (150 ms) while halving background wakeups; Eco (700 ms) saves even more battery with a tiny pause only during enemy animations.</string>
+    <string name="panel_poll_fast">Fast (150 ms)</string>
+    <string name="panel_poll_balanced">Balanced (320 ms)</string>
+    <string name="panel_poll_eco">Eco (700 ms)</string>
+    <string name="panel_dim_label">Quick idle dim</string>
+    <string name="panel_dim_help">Dims the bottom screen and pauses idle animations after this many seconds without touching it (0 = never). Does not alter your console brightness slider.</string>
+    <string name="panel_dim_off">Never</string>
+
     <string name="touch_pill_label">Mouse buttons on screen</string>
     <string name="thor_controls_label">Controller panel shortcuts (L1/R1/L2/R2)</string>
     <string name="thor_controls_help">When the second screen is active: L1/R1 cycle combat cards, L2/R2 switch bottom panel views (Combat, Trackpad, Steam HUD).</string>
@@ -87,12 +116,13 @@
     <string name="btn_cancel">Cancel</string>
 
     <string name="hdr_saves">Saves</string>
-    <string name="hdr_touch">Touch controls</string>
+    <string name="saves_locked_note">Warning: folder “%1$s” is read-only. Re-import your save using “Import PC save” so the game can write to it.</string>
+    <string name="hdr_touch">Touch &amp; dual-screen controls</string>
 
 
     <string name="touch_help">• Tap R → next tap is a right-click (inspect / flip). Long-press R → locked right-click.\n• Tap M → middle-click (tactical view on/off). You can also use a 2-finger tap (right-click) or 3-finger tap (middle-click).\n• Drag the handle to move the bar, or tap › to collapse it.</string>
     <string name="panel_push">Copy its drawings from your PC first: tools/panel_push.sh.</string>
-    <string name="panel_missing">The second screen only works with version 1.1.21239 of the game.</string>
+    <string name="panel_missing">The second screen only works with supported versions of the game.</string>
     <string name="help_footer">Game data: Mewgenics.exe and resources.gpak (~5.1 GB) from your own Steam installation (import folder: %1$s or Plum Hub OBB: %2$s).\n\nPC saves live in %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
 
     <string name="status_data_found">Game data found (resources.gpak %1$.2f GB, %2$s).</string>
@@ -167,7 +197,7 @@
     <string name="lid_autopause_label">Lid-close auto-pause &amp; power save</string>
     <string name="lid_autopause_help">ON by default. Pauses the game, powers down the bottom screen, and flushes Steam Cloud when the lid closes or screen turns off.</string>
     <string name="eco_amoled_label">Bottom screen AMOLED Eco Dim</string>
-    <string name="eco_amoled_help">Pure #000000 dark mode with lower hardware brightness, slower polling, and fast 15 s idle dim on the bottom display.</string>
+    <string name="eco_amoled_help">Pure #000000 dark mode with slower polling and fast 15 s idle dim on the bottom display.</string>
 
     <string name="btn_export_zip">Export .zip backup</string>
     <string name="btn_import_zip">Restore .zip backup</string>

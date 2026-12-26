@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include "w64.h"
 #include "mew_scan.h"
+#include "mew_build.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -297,8 +298,6 @@ int w64_has_override(uint64_t va)
     return 0;
 }
 
-extern void hle_libs_register(void);
-
 static void ht_build(void)
 {
     g_ht = calloc(HT_SIZE, sizeof *g_ht);
@@ -311,8 +310,10 @@ static void ht_build(void)
     }
 #endif
     int off = getenv("W64_NO_OVERRIDES") != NULL;
+    extern void hle_libs_init(void);
     g_novr = 0;
-    if (!off) hle_libs_register();
+    if (!mew_fast) off = 1;
+    if (!off) hle_libs_init();
     g_ovr_active = !off && g_novr > 0;
     for (int k = 0; k < g_novr && !off; k++) {
         uint32_t h = ht_hash(g_ovr[k].va);
@@ -353,6 +354,9 @@ void w64_slotstat_report(uint64_t frames)
     for (int k = 0; k < 16 && topn[k]; k++)
         o += (size_t)snprintf(buf + o, sizeof buf - o, " %s=%.1f", g_slots[top[k]].name ? g_slots[top[k]].name : "?", (double)topn[k] / (double)frames);
     w64_log("[glstat] calls/frame:%s", buf);
+    { extern uint64_t w64_glstate_asked, w64_glstate_skipped; static uint64_t a, s;
+      if (w64_glstate_asked != a) w64_log("[glstat] state calls %.1f a frame, %.1f left out", (double)(w64_glstate_asked - a) / (double)frames, (double)(w64_glstate_skipped - s) / (double)frames);
+      a = w64_glstate_asked; s = w64_glstate_skipped; }
     memset(g_slot_calls, 0, W64_SENT_SLOTS * sizeof *g_slot_calls);
 }
 
@@ -469,6 +473,12 @@ static void run_tls_callbacks(CPU *c, uint32_t reason)
 }
 
 /* Guest stack + TEB + implicit TLS block for the calling host thread. */
+#ifdef W64_LAZY_JIT
+extern const size_t w64_jit_cpu_bytes;
+#define CPU_BYTES w64_jit_cpu_bytes     /* room for the whole SeCpu, of which CPU is the front (cpu64.h) */
+#else
+#define CPU_BYTES sizeof(CPU)
+#endif
 void w64_thread_attach(CPU *c)
 {
     size_t stack_sz = 16u << 20;
@@ -497,6 +507,7 @@ void w64_thread_attach(CPU *c)
     memset(c, 0, sizeof *c);
     c->rsp = hi - 0x100;
     c->mxcsr = 0x1F80;
+    c->jit_self = c;
     t_cpu = c;
     pthread_mutex_lock(&g_slot_mu);
     t_reg = NULL;
@@ -505,6 +516,7 @@ void w64_thread_attach(CPU *c)
     if (t_reg) { t_reg->c = c; t_reg->teb = teb; t_reg->slot = -1; t_reg->tid = tid; }
     t_hot.reg_slot = t_reg ? &t_reg->slot : NULL;
     t_hot.eh_top = es3_eh_top();
+    t_hot.tid = tid;
     c->hot = &t_hot;
     g_live_threads++;
     pthread_mutex_unlock(&g_slot_mu);
@@ -513,7 +525,7 @@ void w64_thread_attach(CPU *c)
 CPU *w64_cpu(void)
 {
     if (!t_cpu) {
-        CPU *c = calloc(1, sizeof(CPU));
+        CPU *c = calloc(1, CPU_BYTES);
         w64_thread_attach(c);
         run_tls_callbacks(c, 2 /* DLL_THREAD_ATTACH */);
     }
@@ -636,6 +648,17 @@ int w64_load(const char *exe_path)
     w64_image_base = base;
     w64_image_size = soi;
     w64_entry = base + entry;
+    mew_fast = mew_build = mew_identify(base, soi, entry, u32at(f + pe + 8));
+    if (!mew_build && nsec > 0) {
+        static MewBuild found;
+        const uint8_t *s0 = opt + optsz;                                    /* .text */
+        uint32_t vsz = u32at(s0 + 8), va = u32at(s0 + 12), rsz = u32at(s0 + 16);
+        int n = mew_find_natives((const uint8_t *)img + va, rsz < vsz || !vsz ? rsz : vsz, base + va, &found);
+        int guards = found.hooks[MEW_MAKE_SOUND] && found.hooks[MEW_PLAY_SOUND];
+        if (n || found.hooks[MEW_MAKE_SOUND] || found.hooks[MEW_PLAY_SOUND]) mew_fast = &found;
+        w64_log("[load] unknown build (ts %#x): %d of %d fast functions found by code signature, null guards %s",
+                u32at(f + pe + 8), n, MEW_NATIVES, guards ? "found" : "not found");
+    }
     es3_eh_image_base = base;
     g_image_delta = 0;
 
@@ -919,7 +942,7 @@ int w64_run_entry(void)
 {
     if (getenv("W64_PROF")) { pthread_t th; pthread_create(&th, NULL, profiler, NULL); }
     if (getenv("W64_WATCH")) { pthread_t th; pthread_create(&th, NULL, watchdog, (void *)(intptr_t)atoi(getenv("W64_WATCH"))); }
-    CPU *c = calloc(1, sizeof(CPU));
+    CPU *c = calloc(1, CPU_BYTES);
     w64_thread_attach(c);
     run_tls_callbacks(c, 1 /* DLL_PROCESS_ATTACH */);
     w64_log("[run] entry %#llx", (unsigned long long)w64_entry);

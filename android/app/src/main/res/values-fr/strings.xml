@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MewDroid DS</string>
+    <string name="tagline">Port non officiel de Mewgenics pour double écran DS / AYN Thor.</string>
+
+    <string name="row_branch">Branche du jeu</string>
+    <string name="branch_default">Stable</string>
+    <string name="branch_beta">Bêta</string>
+    <string name="row_branch_default_help">Profil stable (files/game &amp; files/user).</string>
+    <string name="row_branch_beta_help">Profil Bêta isolé (files/game_beta &amp; files/user_beta). Envoi auto Cloud bloqué.</string>
+    <string name="panel_beta_degraded">Version Bêta/personnalisée : l’écran inférieur fonctionne en mode sécurisé.</string>
+
+    <string name="row_steam">Compte Steam &amp; Cloud</string>
+    <string name="steam_dialog_title">Compte Steam &amp; Cloud</string>
+    <string name="steam_signed_out">Déconnecté (mode hors ligne)</string>
+    <string name="steam_beta_cloud_locked">Envoi Bêta bloqué</string>
+    <string name="steam_beta_cloud_warning">Attention : version Bêta active. L’envoi automatique vers Steam Cloud est bloqué pour protéger vos sauvegardes principales.</string>
+    <string name="steam_login_qr">Se connecter par code QR Steam</string>
+    <string name="steam_login_credentials">Se connecter avec identifiant et mot de passe</string>
+    <string name="steam_qr_connecting">Connexion à Steam…</string>
+    <string name="steam_qr_scan_prompt">Scannez ce code QR avec l’application mobile Steam pour vous connecter.</string>
+    <string name="steam_username_hint">Identifiant Steam</string>
+    <string name="steam_password_hint">Mot de passe</string>
+    <string name="steam_btn_sign_in">Connexion</string>
+    <string name="steam_btn_sign_out">Déconnexion</string>
+    <string name="steam_btn_sync_now">Synchroniser le Cloud</string>
+    <string name="steam_btn_enable_cloud">Activer Auto-Cloud</string>
+    <string name="steam_btn_disable_cloud">Désactiver Auto-Cloud</string>
+    <string name="steam_signing_in">Connexion à Steam…</string>
+    <string name="steam_auto_cloud_state">Synchro Auto-Cloud : %1$s</string>
+    <string name="steam_cloud_pulling">Vérification des sauvegardes Steam Cloud…</string>
+    <string name="steam_cloud_syncing">Synchronisation avec Steam Cloud…</string>
+    <string name="steam_guard_2fa_title">Authentificateur Steam Guard</string>
+    <string name="steam_guard_2fa_prompt">Saisissez le code Steam Guard à 5 caractères de votre application.</string>
+    <string name="steam_guard_retry">Code incorrect. Saisissez le nouveau code Steam Guard.</string>
+    <string name="steam_guard_email_title">Code Steam Guard par e-mail</string>
+    <string name="steam_guard_email_prompt">Saisissez le code de vérification envoyé à %1$s.</string>
+    <string name="steam_guard_approve_mobile">Veuillez approuver cette connexion dans l’app mobile Steam…</string>
+    <string name="btn_download_steam">Télécharger / Mettre à jour via Steam</string>
+    <string name="steam_depot_title">Téléchargeur Steam Depot</string>
+    <string name="steam_depot_need_login">Connectez-vous d’abord à votre compte Steam pour télécharger ou mettre à jour Mewgenics.</string>
+    <string name="steam_depot_fetching_branches">Récupération des branches Steam disponibles…</string>
+    <string name="steam_depot_no_branches">Aucune branche Steam disponible pour ce compte.</string>
+    <string name="steam_depot_pick_branch">Choisissez la branche Steam à télécharger / mettre à jour</string>
+    <string name="steam_depot_beta_pwd_hint">Code d’accès bêta</string>
+    <string name="steam_depot_beta_pwd_prompt">Cette branche bêta Steam nécessite un mot de passe d’accès.</string>
+
+    <string name="row_language">Langue</string>
+    <string name="row_fps">Images par seconde</string>
+    <string name="row_fps_help">60 Hz lorsque le second écran est actif (synchronisation fluide) ; 120 Hz débloqué en écran unique.</string>
+    <string name="fps_value">%1$d images par seconde</string>
+    <string name="row_panel">Second écran</string>
+    <string name="row_panel_help">Cartes, ordre des tours et vos chats sur l’autre écran.</string>
+    <string name="row_panel_none">Aucun second écran connecté sur cet appareil.</string>
+    <string name="row_direct">Ouvrir le jeu directement</string>
+    <string name="row_direct_help">L’icône saute ce menu. Pour revenir, appuyez longuement sur l’icône puis choisissez Options.</string>
+    <string name="row_more">Plus d’options</string>
+    <string name="row_more_help">Taille d’image, profils AMOLED, commandes, sauvegardes et fichiers.</string>
+    <string name="back_from">%1$s. Retour</string>
+    <string name="shortcut_options">Options</string>
+    <string name="shortcut_options_long">Options de MewDroid DS</string>
+    <string name="hdr_game_data">Fichiers du jeu</string>
+    <string name="hdr_about">À propos</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Basé sur MewDroid Duo d’espi0207 (https://github.com/espi0207/mewdroid-duo) et mewgenics-android de zwaetschge. Sous licence GPLv3+ (voir LICENSE et NOTICE.md). Police : Bricolage Grotesque, SIL Open Font License.\n\nMewgenics est © Glaiel Games / Edmund McMillen et Tyler Glaiel. Ce projet n’y est pas affilié et n’inclut aucun fichier du jeu : vous devez posséder votre propre copie.</string>
+
+    <string name="hdr_render_res">Taille d’image</string>
+    <string name="res_low">Très basse</string>
+    <string name="res_low_help">Jusqu’à 960 px de large. Idéal pour les GPU modestes.</string>
+    <string name="res_perf">Basse</string>
+    <string name="res_perf_help">Jusqu’à 1280 px de large. Plus fluide sous la pluie et les grands combats.</string>
+    <string name="res_std">Standard</string>
+    <string name="res_std_help">Jusqu’à 1920 px de large. Net et rapide.</string>
+    <string name="res_full">Plein écran</string>
+    <string name="res_full_help">Tous les pixels de l’écran. Demande le plus de puissance GPU.</string>
+
+    <string name="hdr_pictures">Détail du dessin</string>
+    <string name="pic_light">Léger</string>
+    <string name="pic_light_help">Le mode habituel : le moins de mémoire et de chauffe.</string>
+    <string name="pic_smooth">Contours lisses</string>
+    <string name="pic_smooth_help">Sans crénelage sur les chats, textes et cadres. Sollicite davantage le GPU.</string>
+    <string name="pic_pc">Comme sur PC</string>
+    <string name="pic_pc_help">Contours lisses, dessins pleine taille et courbes plus rondes. Nécessite 12 Go de RAM ou plus.</string>
+    <string name="effects_label">Effets légers</string>
+    <string name="effects_help">Désactive les rayons lumineux, le grain et la poussière, avec éclairage au sol et reflets d’eau simplifiés. Réduit la chaleur et la batterie sans changer le gameplay.</string>
+
+    <string name="hdr_panel_power">Écran inférieur AMOLED &amp; batterie</string>
+    <string name="panel_profile_label">Profil d’énergie</string>
+    <string name="panel_profile_help">Basculez entre Normal, AMOLED (noir pur par défaut) et Eco AMOLED, ou réglez chaque option séparément. Votre luminosité matérielle n’est jamais modifiée.</string>
+    <string name="panel_profile_normal">Normal</string>
+    <string name="panel_profile_amoled">AMOLED</string>
+    <string name="panel_profile_eco">Eco AMOLED</string>
+    <string name="panel_profile_custom">Personnalisé</string>
+    <string name="panel_amoled_bg_label">Fond noir pur AMOLED (#000000)</string>
+    <string name="panel_amoled_bg_help">Activé par défaut. Éteint les pixels OLED du fond inférieur pour un contraste parfait et moins de consommation.</string>
+    <string name="panel_poll_label">Intervalle de sondage du panneau</string>
+    <string name="panel_poll_help">Fréquence passive de mise à jour. Comme Mewgenics est au tour par tour et chaque toucher/bouton réveille le panneau immédiatement (~45 ms), Équilibré (320 ms) reste aussi réactif que Rapide (150 ms) avec moitié moins de réveils ; Éco (700 ms) économise encore plus de batterie.</string>
+    <string name="panel_poll_fast">Rapide (150 ms)</string>
+    <string name="panel_poll_balanced">Équilibré (320 ms)</string>
+    <string name="panel_poll_eco">Éco (700 ms)</string>
+    <string name="panel_dim_label">Atténuation rapide au repos</string>
+    <string name="panel_dim_help">Atténue l’écran inférieur et met en pause les animations après ce délai sans contact (Jamais = désactivé). Ne touche pas à votre curseur de luminosité.</string>
+    <string name="panel_dim_off">Jamais</string>
+
+    <string name="touch_pill_label">Boutons de souris à l’écran</string>
+    <string name="thor_controls_label">Raccourcis manette du panneau (L1/R1/L2/R2)</string>
+    <string name="thor_controls_help">Avec second écran actif : L1/R1 parcourent les cartes, L2/R2 changent de vue (Combat, Trackpad, Steam HUD).</string>
+    <string name="clean_top_hud_label">Expérimental : Masquer l’ATH dupliqué en haut</string>
+    <string name="clean_top_hud_help">Désactivé par défaut. Masque la barre d’actions redondante sur l’écran supérieur en combat.</string>
+    <string name="combat_zoom_label">Expérimental : Zoom auto en combat</string>
+    <string name="combat_zoom_help">Désactivé par défaut. Rapproche automatiquement la caméra du champ de bataille en début de combat.</string>
+
+    <string name="btn_play">Jouer</string>
+    <string name="btn_import_data">Importer les fichiers du jeu</string>
+    <string name="btn_clear_jit">Vider le code traduit</string>
+    <string name="btn_import_save">Importer une sauvegarde PC</string>
+    <string name="btn_export_save">Exporter une sauvegarde</string>
+    <string name="btn_cancel">Annuler</string>
+
+    <string name="hdr_saves">Sauvegardes</string>
+    <string name="saves_locked_note">Attention : le dossier « %1$s » est en lecture seule. Réimportez votre sauvegarde via « Importer une sauvegarde PC » pour que le jeu puisse écrire.</string>
+    <string name="hdr_touch">Commandes tactiles &amp; double écran</string>
+
+    <string name="touch_help">• Touchez R → le prochain toucher est un clic droit (examiner / tourner). Appui long sur R → clic droit verrouillé.\n• Touchez M → clic central (vue tactique). Fonctionne aussi à 2 doigts (droit) ou 3 doigts (central).\n• Glissez la poignée pour déplacer la barre ou touchez › pour la replier.</string>
+    <string name="panel_push">Copiez d’abord les dessins depuis votre PC : tools/panel_push.sh.</string>
+    <string name="panel_missing">Le second écran ne fonctionne qu’avec les versions prises en charge du jeu.</string>
+    <string name="help_footer">Fichiers du jeu : Mewgenics.exe et resources.gpak (~5,1 Go) de votre installation Steam (dossier d’import : %1$s ou OBB Plum Hub : %2$s).\n\nLes sauvegardes PC se trouvent dans %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
+
+    <string name="status_data_found">Fichiers du jeu trouvés (resources.gpak %1$.2f Go, %2$s).</string>
+    <string name="source_imported">importés</string>
+    <string name="source_plum_hub">depuis Plum Hub</string>
+    <string name="status_jit_cache_ready">Code du jeu traduit (%1$.0f Mo).</string>
+    <string name="status_jit_first_run">Le code du jeu sera traduit avant le prochain lancement.</string>
+    <string name="status_jit_cleared">Code traduit effacé (%1$d fichiers). Il sera recréé au prochain lancement.</string>
+    <string name="status_no_data">Aucun fichier du jeu. Importez votre dossier Steam.</string>
+    <string name="status_ready_suffix"> Prêt à jouer.</string>
+    <string name="status_preparing">Préparation du jeu pour cet appareil, une seule fois… %1$d %%</string>
+    <string name="status_prepare_failed">Impossible de préparer le jeu. Vérifiez l’espace libre et réessayez.</string>
+    <string name="status_ready">Prêt. Vous pouvez jouer.</string>
+    <string name="status_loading">Chargement du jeu</string>
+    <string name="status_copying">Copie de %1$s… %2$.2f / %3$.2f Go%4$s</string>
+    <string name="status_speed"> (%1$.0f Mo/s)</string>
+
+    <string name="crash_hint_fatal">Dernier lancement arrêté : %1$s (journal : user/runtime.log)</string>
+    <string name="crash_hint_unexpected">Le dernier lancement s’est fermé de façon inattendue (mémoire insuffisante ou plantage – journal : user/runtime.log).</string>
+
+    <string name="dlg_export_title">Quel emplacement voulez-vous exporter ?</string>
+    <string name="dlg_import_title">Importer « %1$s » dans…</string>
+    <string name="status_slot_empty">L’emplacement %1$d est vide.</string>
+    <string name="status_importing_slot">Importation de la sauvegarde dans l’emplacement %1$d…</string>
+
+    <string name="imp_missing_files">Mewgenics.exe et/ou resources.gpak introuvables dans ce dossier. Choisissez le dossier Mewgenics de Steam.</string>
+    <string name="imp_no_space">Espace libre insuffisant : %1$.1f Go requis, %2$.1f Go disponibles.</string>
+    <string name="imp_cancelled">Importation annulée.</string>
+    <string name="imp_bad_pe">Mewgenics.exe n’est pas un exécutable Windows 64 bits valide (PE32+).</string>
+    <string name="imp_wrong_build">Ce Mewgenics.exe vient d’une autre version (SHA-256 %1$s…). Cette version AOT correspond à %2$s….</string>
+    <string name="imp_done">Importation terminée : %1$.2f Go.</string>
+    <string name="imp_failed">Échec de l’importation : %1$s</string>
+    <string name="imp_cannot_write">impossible d’écrire : %1$s</string>
+
+    <string name="save_slot_empty">Emplacement %1$d : vide</string>
+    <string name="save_slot_info">Emplacement %1$d : %2$.0f Ko (%3$s)</string>
+    <string name="save_err_open">Impossible d’ouvrir le fichier.</string>
+    <string name="save_err_not_sqlite">Fichier invalide : ce n’est pas une sauvegarde Mewgenics (.sav SQLite attendu).</string>
+    <string name="save_err_no_tables">Le fichier SQLite ne contient pas les tables Mewgenics (properties/cats).</string>
+    <string name="save_err_db">Base de sauvegarde invalide : %1$s</string>
+    <string name="save_err_overwrite">Impossible de remplacer l’emplacement cible.</string>
+    <string name="save_import_ok">Sauvegarde PC importée dans l’emplacement %1$d (%2$s) !</string>
+    <string name="save_import_failed">Échec de l’importation : %1$s</string>
+    <string name="save_err_write">Impossible d’écrire le fichier de destination.</string>
+    <string name="save_export_ok">Emplacement %1$d (%2$s) exporté !</string>
+    <string name="save_export_failed">Échec de l’exportation : %1$s</string>
+
+    <string name="hdr_diagnostics">Diagnostics</string>
+    <string name="btn_copy_log">Copier le journal</string>
+    <string name="perf_label">Rapport de performances</string>
+    <string name="perf_help">Ajoute des mesures CPU, GPU, température et mémoire au journal. Activez-le, jouez une minute ou deux puis exportez le journal. Le jeu tourne un peu moins vite lorsqu’il est actif.</string>
+    <string name="btn_export_log">Exporter le journal</string>
+    <string name="status_log_copied">En-tête de diagnostic et 100 dernières lignes copiés dans le presse-papiers.</string>
+    <string name="status_log_exporting">Exportation du journal…</string>
+    <string name="status_log_exported">Journal exporté pour GitHub (%1$d Ko).</string>
+    <string name="status_log_export_failed">Impossible d’exporter le journal : %1$s</string>
+
+    <string name="steam_cloud_up_to_date">Steam Cloud à jour (%1$d sauvegarde(s)).</string>
+    <string name="steam_legacy_saves_found">Note : %1$d sauvegarde(s) hors ligne trouvée(s) avant connexion. Touchez « Synchroniser le Cloud » pour les migrer.</string>
+    <string name="steam_legacy_migrate_title">Migrer les sauvegardes hors ligne ?</string>
+    <string name="steam_legacy_migrate_msg">%1$d sauvegarde(s) locale(s) trouvée(s) avant la connexion Steam. Les copier dans votre dossier Steam pour les synchroniser avec le PC ?</string>
+    <string name="steam_legacy_migrate_yes">Migrer &amp; synchroniser</string>
+    <string name="steam_legacy_migrate_skip">Ignorer</string>
+    <string name="steam_conflict_title">Conflit Steam Cloud</string>
+    <string name="steam_conflict_intro">%1$d fichier(s) de sauvegarde diffèrent entre cet appareil et Steam Cloud :</string>
+    <string name="steam_conflict_local">Appareil : %1$d Ko · %2$s</string>
+    <string name="steam_conflict_remote">Steam Cloud : %1$d Ko · %2$s</string>
+    <string name="steam_conflict_backup_note">Une sauvegarde .zip locale est toujours créée automatiquement avant tout remplacement.</string>
+    <string name="steam_conflict_use_local">Envoyer la sauvegarde locale</string>
+    <string name="steam_conflict_use_cloud">Télécharger du Cloud</string>
+
+    <string name="lid_autopause_label">Pause auto à la fermeture du clapet</string>
+    <string name="lid_autopause_help">Activé par défaut. Met le jeu en pause, éteint l’écran inférieur et synchronise Steam Cloud à la fermeture ou extinction de l’écran.</string>
+    <string name="eco_amoled_label">Mode Eco AMOLED (écran inférieur)</string>
+    <string name="eco_amoled_help">Noir pur #000000, sondage réduit et atténuation rapide après 15 s d’inactivité.</string>
+
+    <string name="btn_export_zip">Exporter sauvegarde .zip</string>
+    <string name="btn_import_zip">Restaurer sauvegarde .zip</string>
+    <string name="dlg_zip_import_title">Restaurer une sauvegarde (.zip)</string>
+    <string name="dlg_zip_pick_file">Choisir un fichier .zip dans le stockage…</string>
+    <string name="status_exporting_zip">Exportation de la sauvegarde .zip…</string>
+    <string name="status_restoring_zip">Validation et restauration du .zip…</string>
+    <string name="save_zip_none_local">Aucune sauvegarde locale à exporter.</string>
+    <string name="save_zip_export_ok">%1$d sauvegarde(s) exportée(s) en .zip !</string>
+    <string name="save_zip_empty">Aucun fichier .sav Mewgenics valide trouvé dans cette archive .zip.</string>
+    <string name="save_zip_import_ok">%1$d sauvegarde(s) restaurée(s) depuis le .zip !</string>
+</resources>

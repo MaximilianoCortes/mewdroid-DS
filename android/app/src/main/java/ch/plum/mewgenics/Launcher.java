@@ -52,6 +52,8 @@ public class Launcher extends Activity {
 
     static final String PREFS = "mewgenics";
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
+    static final String PREF_PICTURES = "pictures";          // 0 = light, 1 = smooth, 2 = pc
+    static final String PREF_EFFECTS = "light_effects";      // simpler floor light / no rays/dust/grain
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
     static final String PREF_TOUCH_PILL = "touch_pill_v2";   // floating R / M helper pill (OFF by default)
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
@@ -62,7 +64,15 @@ public class Launcher extends Activity {
     static final String PREF_COMBAT_ZOOM = "combat_auto_zoom";// experimental (OFF by default): native engine zoom-in on combat start
     static final String PREF_RIGHT_STICK_AIM = "right_stick_aim";// swap Right Stick -> aim cursor on top screen (toggleable live in-game)
     static final String PREF_LID_AUTOPAUSE = "lid_autopause";// auto-pause & power-save when clamshell lid closes (ON by default)
-    static final String PREF_ECO_AMOLED = "eco_amoled";      // AMOLED Eco Dim mode for bottom display (lower brightness + faster idle dim)
+    static final String PREF_ECO_AMOLED = "eco_amoled";      // legacy toggle (migrated to PREF_PANEL_PROFILE)
+    static final String PREF_PANEL_PROFILE = "panel_profile";// normal | amoled (default) | eco_amoled | custom
+    static final String PREF_AMOLED_BG = "panel_amoled_bg";  // pure black #000000 bottom panel (ON by default)
+    static final String PREF_PANEL_POLL_MS = "panel_poll_ms";// 150 (fast) | 320 (balanced, default) | 700 (low power)
+    static final String PREF_PANEL_DIM_SECS = "panel_dim_secs";// 0 (off) | 10 | 15 | 30 | 60
+    static final String PROFILE_NORMAL = "normal";
+    static final String PROFILE_AMOLED = "amoled";
+    static final String PROFILE_ECO_AMOLED = "eco_amoled";
+    static final String PROFILE_CUSTOM = "custom";
     /** Long-press shortcut "Options" (publishOptionsShortcut): always shows the menu. */
     static final String ACTION_OPTIONS = "ch.plum.mewgenics.OPCIONES";
     static final String PREF_PILL_X = "pill_x";
@@ -99,6 +109,64 @@ public class Launcher extends Activity {
     static int getRenderMode(SharedPreferences prefs) {
         if (prefs.contains(PREF_RENDER_MODE)) return prefs.getInt(PREF_RENDER_MODE, 1);
         return prefs.getBoolean(PREF_FULL_RES, false) ? 2 : 1;
+    }
+
+    static boolean canPc(Context c) { return ramMb(c) >= 11500; }
+
+    static int pictures(Context c) {
+        int v = c.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_PICTURES, 0);
+        if (v < 0 || v > 2 || (v == 2 && !canPc(c))) return 0;
+        return v;
+    }
+
+    static String getPanelProfile(SharedPreferences prefs) {
+        if (prefs.contains(PREF_PANEL_PROFILE)) return prefs.getString(PREF_PANEL_PROFILE, PROFILE_AMOLED);
+        return prefs.getBoolean(PREF_ECO_AMOLED, false) ? PROFILE_ECO_AMOLED : PROFILE_AMOLED;
+    }
+
+    static boolean getPanelAmoledBg(SharedPreferences prefs) {
+        if (prefs.contains(PREF_AMOLED_BG)) return prefs.getBoolean(PREF_AMOLED_BG, true);
+        return !PROFILE_NORMAL.equals(getPanelProfile(prefs));
+    }
+
+    static int getPanelPollMs(SharedPreferences prefs) {
+        if (prefs.contains(PREF_PANEL_POLL_MS)) return prefs.getInt(PREF_PANEL_POLL_MS, 320);
+        String p = getPanelProfile(prefs);
+        if (PROFILE_NORMAL.equals(p)) return 150;
+        if (PROFILE_ECO_AMOLED.equals(p)) return 700;
+        return 320;
+    }
+
+    static int getPanelDimSecs(SharedPreferences prefs) {
+        if (prefs.contains(PREF_PANEL_DIM_SECS)) return prefs.getInt(PREF_PANEL_DIM_SECS, 60);
+        return PROFILE_ECO_AMOLED.equals(getPanelProfile(prefs)) ? 15 : 60;
+    }
+
+    static void applyPanelProfile(SharedPreferences prefs, String profile) {
+        boolean amoled = !PROFILE_NORMAL.equals(profile);
+        int poll = PROFILE_NORMAL.equals(profile) ? 150 : (PROFILE_ECO_AMOLED.equals(profile) ? 700 : 320);
+        int dim = PROFILE_ECO_AMOLED.equals(profile) ? 15 : 60;
+        prefs.edit()
+                .putString(PREF_PANEL_PROFILE, profile)
+                .putBoolean(PREF_AMOLED_BG, amoled)
+                .putInt(PREF_PANEL_POLL_MS, poll)
+                .putInt(PREF_PANEL_DIM_SECS, dim)
+                .putBoolean(PREF_ECO_AMOLED, PROFILE_ECO_AMOLED.equals(profile))
+                .apply();
+    }
+
+    static void savePanelCustom(SharedPreferences prefs, boolean amoled, int poll, int dim) {
+        String prof = PROFILE_CUSTOM;
+        if (!amoled && poll == 150 && dim == 60) prof = PROFILE_NORMAL;
+        else if (amoled && poll == 320 && dim == 60) prof = PROFILE_AMOLED;
+        else if (amoled && poll == 700 && dim == 15) prof = PROFILE_ECO_AMOLED;
+        prefs.edit()
+                .putString(PREF_PANEL_PROFILE, prof)
+                .putBoolean(PREF_AMOLED_BG, amoled)
+                .putInt(PREF_PANEL_POLL_MS, poll)
+                .putInt(PREF_PANEL_DIM_SECS, dim)
+                .putBoolean(PREF_ECO_AMOLED, PROFILE_ECO_AMOLED.equals(prof))
+                .apply();
     }
 
     private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
@@ -401,20 +469,24 @@ public class Launcher extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setGravity(Gravity.CENTER_VERTICAL);
 
+        android.widget.FrameLayout leftBox = new android.widget.FrameLayout(this);
         ImageView leftPaw = new ImageView(this);
         leftPaw.setImageResource(R.drawable.ic_mew_paw_dark);
+        leftPaw.setScaleType(ImageView.ScaleType.FIT_CENTER);
         leftPaw.setRotation(180f);
-        leftPaw.setPadding(dp(4), dp(4), dp(6), dp(4));
-        leftPaw.setOnClickListener(v -> onPrev.run());
-        l.addView(leftPaw, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        leftBox.addView(leftPaw, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        leftBox.setOnClickListener(v -> onPrev.run());
+        l.addView(leftBox, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
         l.addView(valueView);
 
+        android.widget.FrameLayout rightBox = new android.widget.FrameLayout(this);
         ImageView rightPaw = new ImageView(this);
         rightPaw.setImageResource(R.drawable.ic_mew_paw_dark);
-        rightPaw.setPadding(dp(6), dp(4), dp(4), dp(4));
-        rightPaw.setOnClickListener(v -> onNext.run());
-        l.addView(rightPaw, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        rightPaw.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        rightBox.addView(rightPaw, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        rightBox.setOnClickListener(v -> onNext.run());
+        l.addView(rightBox, new LinearLayout.LayoutParams(dp(34), dp(34)));
         return l;
     }
 
@@ -461,6 +533,23 @@ public class Launcher extends Activity {
         return p;
     }
 
+    private String panelProfileName(String p) {
+        if (PROFILE_NORMAL.equals(p)) return getString(R.string.panel_profile_normal);
+        if (PROFILE_ECO_AMOLED.equals(p)) return getString(R.string.panel_profile_eco);
+        if (PROFILE_CUSTOM.equals(p)) return getString(R.string.panel_profile_custom);
+        return getString(R.string.panel_profile_amoled);
+    }
+
+    private String panelPollName(int ms) {
+        if (ms <= 180) return getString(R.string.panel_poll_fast);
+        if (ms >= 550) return getString(R.string.panel_poll_eco);
+        return getString(R.string.panel_poll_balanced);
+    }
+
+    private String panelDimName(int secs) {
+        return secs <= 0 ? getString(R.string.panel_dim_off) : (secs + " s");
+    }
+
     private LinearLayout morePage() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout p = subPage(R.string.row_more);
@@ -485,20 +574,110 @@ public class Launcher extends Activity {
             p.addView(rr);
         }
 
+        p.addView(heading(R.string.hdr_pictures));
+        final int picCount = canPc(this) ? 3 : 2;
+        final int[] picLabels = { R.string.pic_light, R.string.pic_smooth, R.string.pic_pc };
+        final int[] picHelps = { R.string.pic_light_help, R.string.pic_smooth_help, R.string.pic_pc_help };
+        final MewRadio[] picDots = new MewRadio[picCount];
+        int curPic = pictures(this);
+        for (int i = 0; i < picCount; i++) {
+            final int kind = i;
+            picDots[i] = new MewRadio(this);
+            picDots[i].setChecked(kind == curPic);
+            LinearLayout pr = row(getString(picLabels[i]), getString(picHelps[i]), picDots[i], v -> {
+                prefs.edit().putInt(PREF_PICTURES, kind).apply();
+                for (int k = 0; k < picDots.length; k++) picDots[k].setChecked(k == kind);
+            });
+            pr.setBackground(stripedRowStates(i % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+            p.addView(pr);
+        }
+        View fxRow = toggleRow(R.string.effects_label, getString(R.string.effects_help), prefs.getBoolean(PREF_EFFECTS, false), true, PREF_EFFECTS);
+        fxRow.setBackground(stripedRowStates(picCount % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        p.addView(fxRow);
+
+        p.addView(heading(R.string.hdr_panel_power));
+        final String[] profiles = { PROFILE_NORMAL, PROFILE_AMOLED, PROFILE_ECO_AMOLED };
+        final int[] pollOpts = { 150, 320, 700 };
+        final int[] dimOpts = { 0, 10, 15, 30, 60 };
+        final TextView profVal = text(panelProfileName(getPanelProfile(prefs)), 16, strong, INK);
+        profVal.setGravity(Gravity.CENTER);
+        profVal.setMinWidth(dp(96));
+        final MewCheckbox amoledBox = new MewCheckbox(this);
+        amoledBox.setChecked(getPanelAmoledBg(prefs));
+        final TextView pollVal = text(panelPollName(getPanelPollMs(prefs)), 16, strong, INK);
+        pollVal.setGravity(Gravity.CENTER);
+        pollVal.setMinWidth(dp(96));
+        final TextView dimVal = text(panelDimName(getPanelDimSecs(prefs)), 16, strong, INK);
+        dimVal.setGravity(Gravity.CENTER);
+        dimVal.setMinWidth(dp(64));
+
+        Runnable syncPowerUi = () -> {
+            profVal.setText(panelProfileName(getPanelProfile(prefs)));
+            amoledBox.setChecked(getPanelAmoledBg(prefs));
+            pollVal.setText(panelPollName(getPanelPollMs(prefs)));
+            dimVal.setText(panelDimName(getPanelDimSecs(prefs)));
+        };
+        java.util.function.IntConsumer stepProfile = delta -> {
+            String pCur = getPanelProfile(prefs);
+            int idx = PROFILE_NORMAL.equals(pCur) ? 0 : (PROFILE_AMOLED.equals(pCur) ? 1 : (PROFILE_ECO_AMOLED.equals(pCur) ? 2 : 0));
+            String next = profiles[(idx + delta + profiles.length) % profiles.length];
+            applyPanelProfile(prefs, next);
+            syncPowerUi.run();
+        };
+        LinearLayout profRow = row(getString(R.string.panel_profile_label), getString(R.string.panel_profile_help),
+                pawStepperView(profVal, () -> stepProfile.accept(-1), () -> stepProfile.accept(1)),
+                v -> stepProfile.accept(1));
+        profRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        p.addView(profRow);
+
+        LinearLayout amoledRow = row(getString(R.string.panel_amoled_bg_label), getString(R.string.panel_amoled_bg_help),
+                amoledBox, v -> {
+                    boolean next = !amoledBox.isChecked();
+                    savePanelCustom(prefs, next, getPanelPollMs(prefs), getPanelDimSecs(prefs));
+                    syncPowerUi.run();
+                });
+        amoledRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(amoledRow);
+
+        java.util.function.IntConsumer stepPoll = delta -> {
+            int cMs = getPanelPollMs(prefs);
+            int idx = cMs <= 180 ? 0 : (cMs >= 550 ? 2 : 1);
+            int next = pollOpts[(idx + delta + pollOpts.length) % pollOpts.length];
+            savePanelCustom(prefs, getPanelAmoledBg(prefs), next, getPanelDimSecs(prefs));
+            syncPowerUi.run();
+        };
+        LinearLayout pollRow = row(getString(R.string.panel_poll_label), getString(R.string.panel_poll_help),
+                pawStepperView(pollVal, () -> stepPoll.accept(-1), () -> stepPoll.accept(1)),
+                v -> stepPoll.accept(1));
+        pollRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        p.addView(pollRow);
+
+        java.util.function.IntConsumer stepDim = delta -> {
+            int cSec = getPanelDimSecs(prefs);
+            int idx = 4;
+            for (int k = 0; k < dimOpts.length; k++) if (dimOpts[k] == cSec) { idx = k; break; }
+            int next = dimOpts[(idx + delta + dimOpts.length) % dimOpts.length];
+            savePanelCustom(prefs, getPanelAmoledBg(prefs), getPanelPollMs(prefs), next);
+            syncPowerUi.run();
+        };
+        LinearLayout dimRow = row(getString(R.string.panel_dim_label), getString(R.string.panel_dim_help),
+                pawStepperView(dimVal, () -> stepDim.accept(-1), () -> stepDim.accept(1)),
+                v -> stepDim.accept(1));
+        dimRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(dimRow);
+
         p.addView(heading(R.string.hdr_touch));
         View t0 = toggleRow(R.string.touch_pill_label, getString(R.string.touch_help), prefs.getBoolean(PREF_TOUCH_PILL, false), true, PREF_TOUCH_PILL);
         View t1 = toggleRow(R.string.thor_controls_label, getString(R.string.thor_controls_help), prefs.getBoolean(PREF_THOR_CONTROLS, true), true, PREF_THOR_CONTROLS);
         View t2 = toggleRow(R.string.clean_top_hud_label, getString(R.string.clean_top_hud_help), prefs.getBoolean(PREF_CLEAN_TOP_HUD, false), true, PREF_CLEAN_TOP_HUD);
         View t3 = toggleRow(R.string.combat_zoom_label, getString(R.string.combat_zoom_help), prefs.getBoolean(PREF_COMBAT_ZOOM, false), true, PREF_COMBAT_ZOOM);
         View t4 = toggleRow(R.string.lid_autopause_label, getString(R.string.lid_autopause_help), prefs.getBoolean(PREF_LID_AUTOPAUSE, true), true, PREF_LID_AUTOPAUSE);
-        View t5 = toggleRow(R.string.eco_amoled_label, getString(R.string.eco_amoled_help), prefs.getBoolean(PREF_ECO_AMOLED, false), true, PREF_ECO_AMOLED);
         t0.setBackground(stripedRowStates(STRIP_CLEAR));
         t1.setBackground(stripedRowStates(STRIP_LIGHT));
         t2.setBackground(stripedRowStates(STRIP_CLEAR));
         t3.setBackground(stripedRowStates(STRIP_LIGHT));
         t4.setBackground(stripedRowStates(STRIP_CLEAR));
-        t5.setBackground(stripedRowStates(STRIP_LIGHT));
-        p.addView(t0); p.addView(t1); p.addView(t2); p.addView(t3); p.addView(t4); p.addView(t5);
+        p.addView(t0); p.addView(t1); p.addView(t2); p.addView(t3); p.addView(t4);
 
         p.addView(heading(R.string.hdr_saves));
         saveStatus = note("");
@@ -556,8 +735,9 @@ public class Launcher extends Activity {
         back.setOnClickListener(v -> show(PAGE_MAIN));
         ImageView backPaw = new ImageView(this);
         backPaw.setImageResource(R.drawable.ic_mew_paw_dark);
+        backPaw.setScaleType(ImageView.ScaleType.FIT_CENTER);
         backPaw.setRotation(180f);
-        back.addView(backPaw, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        back.addView(backPaw, new LinearLayout.LayoutParams(dp(20), dp(20)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = dp(10);
         back.addView(text(getString(title), 23, strong, INK), lp);
@@ -576,7 +756,10 @@ public class Launcher extends Activity {
         words.addView(text(title, 17, strong, PAPER));
         if (help != null) words.addView(text(help, 13, body, SMOKE));
         r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ViewGroup.LayoutParams existing = control.getLayoutParams();
+        int cw = existing != null ? existing.width : ViewGroup.LayoutParams.WRAP_CONTENT;
+        int ch = existing != null ? existing.height : ViewGroup.LayoutParams.WRAP_CONTENT;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cw, ch);
         lp.leftMargin = dp(18);
         r.addView(control, lp);
         if (click != null) {
@@ -603,13 +786,15 @@ public class Launcher extends Activity {
         return r;
     }
 
-    /** Subtle Mewgenics dark paw-print row indicator (consistent across Steam / More / steppers!). */
-    private ImageView pawIcon() {
+    /** Mewgenics dark paw-print indicator centered inside a 34dp slot so it aligns with checkboxes & steppers. */
+    private View pawIcon() {
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
         ImageView i = new ImageView(this);
         i.setImageResource(R.drawable.ic_mew_paw_dark);
-        i.setPadding(dp(4), dp(4), dp(4), dp(4));
-        i.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
-        return i;
+        i.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        box.addView(i, new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        return box;
     }
 
     private TextView heading(int s) {
@@ -931,7 +1116,7 @@ public class Launcher extends Activity {
         void setChecked(boolean c) { checked = c; invalidate(); }
 
         @Override protected void onMeasure(int wSpec, int hSpec) {
-            setMeasuredDimension(dp(30), dp(30));
+            setMeasuredDimension(dp(34), dp(34));
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -1068,7 +1253,12 @@ public class Launcher extends Activity {
     /** What "More options" says about saves and game files. */
     private void refreshInfo() {
         if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
-        if (saveStatus != null) saveStatus.setText(SaveManager.allSlotsSummary(this, userDir(this)));
+        if (saveStatus != null) {
+            String summary = SaveManager.allSlotsSummary(this, userDir(this));
+            File locked = SaveManager.locked(this, userDir(this));
+            if (locked != null) summary += "\n" + getString(R.string.saves_locked_note, locked.getName());
+            saveStatus.setText(summary);
+        }
         long cache = BuildConfig.LAZY_JIT ? jitCacheBytes() : 0;
         if (clearJitBtn != null) { clearJitBtn.setEnabled(cache > 0); clearJitBtn.setAlpha(cache > 0 ? 1f : 0.4f); }
         if (dataInfo == null) return;
@@ -1152,7 +1342,6 @@ public class Launcher extends Activity {
         i.putExtra(PREF_CLEAN_TOP_HUD, prefs.getBoolean(PREF_CLEAN_TOP_HUD, false));
         i.putExtra(PREF_COMBAT_ZOOM, prefs.getBoolean(PREF_COMBAT_ZOOM, false));
         i.putExtra(PREF_LID_AUTOPAUSE, prefs.getBoolean(PREF_LID_AUTOPAUSE, true));
-        i.putExtra(PREF_ECO_AMOLED, prefs.getBoolean(PREF_ECO_AMOLED, false));
         gameLaunched = true;
         if (sheetWrap != null) {
             // Smoothly whisk away the torn-paper menu & UI, leaving ONLY the Charcoal DS on the
@@ -1173,8 +1362,9 @@ public class Launcher extends Activity {
     }
 
     private String buildDiagnosticHeader() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String abi = android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "?";
-        int mode = getRenderMode(getSharedPreferences(PREFS, MODE_PRIVATE));
+        int mode = getRenderMode(prefs);
         String resLabel = mode == 3 ? "960px Low"
                 : (mode == 0 ? "1280px Perf" : (mode == 2 ? "Full native" : "1920px Std"));
         String sha = GameProfile.exeSha256(this);
@@ -1186,8 +1376,13 @@ public class Launcher extends Activity {
                 + "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " (Android " + android.os.Build.VERSION.RELEASE + ", SDK " + android.os.Build.VERSION.SDK_INT + ", ABI " + abi + ")\n"
                 + "Render Resolution: " + resLabel + " | Renderer: OpenGL ES 3.x (SDL3)\n"
-                + "Chip: " + chip() + " | RAM: " + ramMb() + " MB | Frame cap: " + frameCap()
-                + " | Performance report: " + (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_PERF, false) ? "on" : "off") + "\n"
+                + "Chip: " + chip() + " | RAM: " + ramMb(this) + " MB | Pictures: "
+                + new String[] { "light", "smooth", "pc" }[pictures(this)]
+                + (prefs.getBoolean(PREF_EFFECTS, false) ? ", light effects" : "")
+                + " | Panel: " + getPanelProfile(prefs) + " (amoled=" + getPanelAmoledBg(prefs)
+                + ", poll=" + getPanelPollMs(prefs) + "ms, dim=" + getPanelDimSecs(prefs) + "s)"
+                + " | Frame cap: " + frameCap()
+                + " | Performance report: " + (prefs.getBoolean(PREF_PERF, false) ? "on" : "off") + "\n"
                 + "=============================\n";
     }
 
@@ -1196,8 +1391,8 @@ public class Launcher extends Activity {
         return android.os.Build.HARDWARE;
     }
 
-    private long ramMb() {
-        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+    static long ramMb(Context ctx) {
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
         if (am != null) am.getMemoryInfo(mi);
         return mi.totalMem / (1024 * 1024);

@@ -14,8 +14,8 @@ android {
         resValue("string", "app_id", applicationId!!)
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.0.2"
+        versionCode = 23
+        versionName = "1.0.3"
         ndk { abiFilters += "arm64-v8a" }
         val libMain = file("src/main/jniLibs/arm64-v8a/libmain.so")
         val isLazy = System.getenv("MEW_LAZY_JIT") == "1" ||

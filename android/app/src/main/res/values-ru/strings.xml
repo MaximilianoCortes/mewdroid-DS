@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MewDroid DS</string>
+    <string name="tagline">Неофициальный порт Mewgenics для двухэкранных DS / AYN Thor.</string>
+
+    <string name="row_branch">Ветка игры</string>
+    <string name="branch_default">Стабильная</string>
+    <string name="branch_beta">Бета</string>
+    <string name="row_branch_default_help">Основной профиль (files/game и files/user).</string>
+    <string name="row_branch_beta_help">Изолированный Бета-профиль (files/game_beta и files/user_beta). Автовыгрузка в Cloud заблокирована.</string>
+    <string name="panel_beta_degraded">Бета/своя сборка: второй экран работает в безопасном режиме.</string>
+
+    <string name="row_steam">Аккаунт Steam и Cloud</string>
+    <string name="steam_dialog_title">Аккаунт Steam и Cloud</string>
+    <string name="steam_signed_out">Не выполнен вход (офлайн)</string>
+    <string name="steam_beta_cloud_locked">Выгрузка Бета заблокирована</string>
+    <string name="steam_beta_cloud_warning">Внимание: активна Бета-сборка. Автовыгрузка в Steam Cloud заблокирована для защиты основных сохранений.</string>
+    <string name="steam_login_qr">Войти по QR-коду Steam</string>
+    <string name="steam_login_credentials">Войти по логину и паролю</string>
+    <string name="steam_qr_connecting">Подключение к Steam…</string>
+    <string name="steam_qr_scan_prompt">Отсканируйте этот QR-код в мобильном приложении Steam.</string>
+    <string name="steam_username_hint">Логин Steam</string>
+    <string name="steam_password_hint">Пароль</string>
+    <string name="steam_btn_sign_in">Войти</string>
+    <string name="steam_btn_sign_out">Выйти</string>
+    <string name="steam_btn_sync_now">Синхронизировать Cloud</string>
+    <string name="steam_btn_enable_cloud">Включить Auto-Cloud</string>
+    <string name="steam_btn_disable_cloud">Отключить Auto-Cloud</string>
+    <string name="steam_signing_in">Вход в Steam…</string>
+    <string name="steam_auto_cloud_state">Синхронизация Auto-Cloud: %1$s</string>
+    <string name="steam_cloud_pulling">Проверка сохранений Steam Cloud…</string>
+    <string name="steam_cloud_syncing">Синхронизация со Steam Cloud…</string>
+    <string name="steam_guard_2fa_title">Аутентификатор Steam Guard</string>
+    <string name="steam_guard_2fa_prompt">Введите 5-значный код Steam Guard из мобильного приложения.</string>
+    <string name="steam_guard_retry">Неверный код. Введите новый код Steam Guard.</string>
+    <string name="steam_guard_email_title">Код Steam Guard по почте</string>
+    <string name="steam_guard_email_prompt">Введите код подтверждения, отправленный на %1$s.</string>
+    <string name="steam_guard_approve_mobile">Подтвердите вход в мобильном приложении Steam…</string>
+    <string name="btn_download_steam">Скачать / Обновить из Steam</string>
+    <string name="steam_depot_title">Загрузчик Steam Depot</string>
+    <string name="steam_depot_need_login">Сначала войдите в аккаунт Steam, чтобы скачать или обновить Mewgenics напрямую.</string>
+    <string name="steam_depot_fetching_branches">Получение доступных веток Steam…</string>
+    <string name="steam_depot_no_branches">Нет доступных веток Steam для этого аккаунта.</string>
+    <string name="steam_depot_pick_branch">Выберите ветку Steam для загрузки / обновления</string>
+    <string name="steam_depot_beta_pwd_hint">Код доступа к бете</string>
+    <string name="steam_depot_beta_pwd_prompt">Для этой бета-ветки Steam требуется пароль доступа.</string>
+
+    <string name="row_language">Язык</string>
+    <string name="row_fps">Кадров в секунду</string>
+    <string name="row_fps_help">60 Гц при активном втором экране (плавная синхронизация); 120 Гц в одноэкранном режиме.</string>
+    <string name="fps_value">%1$d кадров в секунду</string>
+    <string name="row_panel">Второй экран</string>
+    <string name="row_panel_help">Карты, порядок ходов и ваши коты на втором дисплее.</string>
+    <string name="row_panel_none">К этому устройству не подключён второй экран.</string>
+    <string name="row_direct">Открывать игру сразу</string>
+    <string name="row_direct_help">Значок пропускает это меню. Чтобы вернуться, удерживайте значок и выберите «Настройки».</string>
+    <string name="row_more">Дополнительно</string>
+    <string name="row_more_help">Разрешение, профили AMOLED, управление, сохранения и файлы.</string>
+    <string name="back_from">%1$s. Назад</string>
+    <string name="shortcut_options">Настройки</string>
+    <string name="shortcut_options_long">Настройки MewDroid DS</string>
+    <string name="hdr_game_data">Файлы игры</string>
+    <string name="hdr_about">О программе</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Основано на MewDroid Duo от espi0207 (https://github.com/espi0207/mewdroid-duo) и mewgenics-android от zwaetschge. Лицензия GPLv3+ (см. LICENSE и NOTICE.md). Шрифт: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics — © Glaiel Games / Edmund McMillen и Tyler Glaiel. Проект не связан с ними и не содержит файлов игры: нужна ваша собственная копия.</string>
+
+    <string name="hdr_render_res">Размер изображения</string>
+    <string name="res_low">Минимальный</string>
+    <string name="res_low_help">До 960 px по ширине. Лучше всего для слабых GPU.</string>
+    <string name="res_perf">Низкий</string>
+    <string name="res_perf_help">До 1280 px по ширине. Плавнее в дождь и крупных боях.</string>
+    <string name="res_std">Стандартный</string>
+    <string name="res_std_help">До 1920 px по ширине. Чётко и быстро.</string>
+    <string name="res_full">Во весь экран</string>
+    <string name="res_full_help">Все пиксели дисплея. Требует максимальной мощности GPU.</string>
+
+    <string name="hdr_pictures">Детализация графики</string>
+    <string name="pic_light">Лёгкая</string>
+    <string name="pic_light_help">По умолчанию: минимум памяти и нагрева.</string>
+    <string name="pic_smooth">Сглаженные края</string>
+    <string name="pic_smooth_help">Без лесенок на котах, тексте и рамках. Больше нагрузка на GPU.</string>
+    <string name="pic_pc">Как на ПК</string>
+    <string name="pic_pc_help">Сглаженные края, рисунки в полном размере и плавные кривые. Требуется от 12 ГБ ОЗУ.</string>
+    <string name="effects_label">Упрощённые эффекты</string>
+    <string name="effects_help">Отключает лучи света, зерно и пыль, упрощает свет на полу и отражения в воде. Снижает нагрев и расход батареи без влияния на геймплей.</string>
+
+    <string name="hdr_panel_power">Нижний экран AMOLED и батарея</string>
+    <string name="panel_profile_label">Профиль питания</string>
+    <string name="panel_profile_help">Быстро переключайтесь между Обычным, AMOLED (чисто чёрный по умолчанию) и Эко AMOLED или настройте каждый пункт вручную. Яркость экрана не изменяется.</string>
+    <string name="panel_profile_normal">Обычный</string>
+    <string name="panel_profile_amoled">AMOLED</string>
+    <string name="panel_profile_eco">Эко AMOLED</string>
+    <string name="panel_profile_custom">Свой</string>
+    <string name="panel_amoled_bg_label">Чисто чёрный фон AMOLED (#000000)</string>
+    <string name="panel_amoled_bg_help">Включено по умолчанию. Отключает пиксели OLED на фоне для идеального контраста и экономии заряда.</string>
+    <string name="panel_poll_label">Частота опроса панели</string>
+    <string name="panel_poll_help">Как часто нижний экран обновляется в фоне. Поскольку Mewgenics пошаговая, а касания и кнопки пробуждают панель мгновенно (~45 мс), Баланс (320 мс) ощущается как Быстрый (150 мс) при вдвое меньшем числе пробуждений; Эко (700 мс) бережёт ещё больше заряда.</string>
+    <string name="panel_poll_fast">Быстрый (150 мс)</string>
+    <string name="panel_poll_balanced">Баланс (320 мс)</string>
+    <string name="panel_poll_eco">Эко (700 мс)</string>
+    <string name="panel_dim_label">Быстрое затемнение при простое</string>
+    <string name="panel_dim_help">Затемняет нижнюю панель и останавливает анимации через указанное число секунд без касаний (Никогда = выкл.). Не меняет системную яркость.</string>
+    <string name="panel_dim_off">Никогда</string>
+
+    <string name="touch_pill_label">Кнопки мыши на экране</string>
+    <string name="thor_controls_label">Кнопки геймпада для панели (L1/R1/L2/R2)</string>
+    <string name="thor_controls_help">При активном втором экране: L1/R1 листают карты, L2/R2 переключают экраны панели (Бой, Трекпад, Steam HUD).</string>
+    <string name="clean_top_hud_label">Эксперимент: Скрыть дублируемый HUD сверху</string>
+    <string name="clean_top_hud_help">Выключено по умолчанию. Скрывает дублирующую панель способностей на верхнем экране в бою.</string>
+    <string name="combat_zoom_label">Эксперимент: Авто-зум в бою</string>
+    <string name="combat_zoom_help">Выключено по умолчанию. Автоматически приближает камеру к полю боя при наличии второго экрана.</string>
+
+    <string name="btn_play">Играть</string>
+    <string name="btn_import_data">Импортировать файлы игры</string>
+    <string name="btn_clear_jit">Очистить переведённый код</string>
+    <string name="btn_import_save">Импортировать сохранение с ПК</string>
+    <string name="btn_export_save">Экспортировать сохранение</string>
+    <string name="btn_cancel">Отмена</string>
+
+    <string name="hdr_saves">Сохранения</string>
+    <string name="saves_locked_note">Внимание: папка «%1$s» доступна только для чтения. Повторно импортируйте сохранение через «Импортировать сохранение с ПК».</string>
+    <string name="hdr_touch">Сенсор и два экрана</string>
+
+    <string name="touch_help">• Нажмите R → следующее касание будет правым кликом (осмотр / поворот). Удерживайте R → фиксация ПКМ.\n• Нажмите M → средний клик (тактический вид). Также работают касания 2 пальцами (ПКМ) и 3 пальцами (СКМ).\n• Потяните за край для перемещения панели или нажмите ›, чтобы свернуть её.</string>
+    <string name="panel_push">Сначала скопируйте графику с ПК: tools/panel_push.sh.</string>
+    <string name="panel_missing">Второй экран работает только с поддерживаемыми версиями игры.</string>
+    <string name="help_footer">Файлы игры: Mewgenics.exe и resources.gpak (~5,1 ГБ) из вашей установки Steam (папка импорта: %1$s или Plum Hub OBB: %2$s).\n\nСохранения на ПК находятся в %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
+
+    <string name="status_data_found">Файлы игры найдены (resources.gpak %1$.2f ГБ, %2$s).</string>
+    <string name="source_imported">импортированы</string>
+    <string name="source_plum_hub">из Plum Hub</string>
+    <string name="status_jit_cache_ready">Код игры переведён (%1$.0f МБ).</string>
+    <string name="status_jit_first_run">Код игры будет переведён перед следующим запуском.</string>
+    <string name="status_jit_cleared">Переведённый код очищен (%1$d файлов). Будет создан заново при запуске.</string>
+    <string name="status_no_data">Файлы игры не найдены. Импортируйте папку из Steam.</string>
+    <string name="status_ready_suffix"> Готово к игре.</string>
+    <string name="status_preparing">Подготовка игры для этого устройства, только один раз… %1$d %%</string>
+    <string name="status_prepare_failed">Не удалось подготовить игру. Проверьте свободное место и повторите попытку.</string>
+    <string name="status_ready">Готово. Можно играть.</string>
+    <string name="status_loading">Загрузка игры</string>
+    <string name="status_copying">Копирование %1$s… %2$.2f / %3$.2f ГБ%4$s</string>
+    <string name="status_speed"> (%1$.0f МБ/с)</string>
+
+    <string name="crash_hint_fatal">Последний запуск завершён: %1$s (лог: user/runtime.log)</string>
+    <string name="crash_hint_unexpected">Последний запуск завершился неожиданно (возможно нехватка ОЗУ или сбой – лог: user/runtime.log).</string>
+
+    <string name="dlg_export_title">Какой слот экспортировать?</string>
+    <string name="dlg_import_title">Импортировать «%1$s» в…</string>
+    <string name="status_slot_empty">Слот %1$d пуст.</string>
+    <string name="status_importing_slot">Импорт сохранения в слот %1$d…</string>
+
+    <string name="imp_missing_files">Mewgenics.exe и/или resources.gpak не найдены в этой папке. Выберите папку Mewgenics из Steam.</string>
+    <string name="imp_no_space">Недостаточно места: нужно %1$.1f ГБ, доступно %2$.1f ГБ.</string>
+    <string name="imp_cancelled">Импорт отменён.</string>
+    <string name="imp_bad_pe">Mewgenics.exe не является корректным 64-битным файлом Windows (PE32+).</string>
+    <string name="imp_wrong_build">Этот Mewgenics.exe от другой версии (SHA-256 %1$s…). Эта AOT-сборка собрана для %2$s….</string>
+    <string name="imp_done">Импорт завершён: %1$.2f ГБ.</string>
+    <string name="imp_failed">Ошибка импорта: %1$s</string>
+    <string name="imp_cannot_write">не удалось записать: %1$s</string>
+
+    <string name="save_slot_empty">Слот %1$d: пусто</string>
+    <string name="save_slot_info">Слот %1$d: %2$.0f КБ (%3$s)</string>
+    <string name="save_err_open">Не удалось открыть файл.</string>
+    <string name="save_err_not_sqlite">Неверный файл: это не сохранение Mewgenics (ожидается SQLite .sav).</string>
+    <string name="save_err_no_tables">Файл SQLite не содержит таблиц Mewgenics (properties/cats).</string>
+    <string name="save_err_db">Некорректная база сохранения: %1$s</string>
+    <string name="save_err_overwrite">Не удалось перезаписать выбранный слот.</string>
+    <string name="save_import_ok">Сохранение с ПК импортировано в слот %1$d (%2$s)!</string>
+    <string name="save_import_failed">Ошибка импорта: %1$s</string>
+    <string name="save_err_write">Не удалось записать конечный файл.</string>
+    <string name="save_export_ok">Слот %1$d (%2$s) экспортирован!</string>
+    <string name="save_export_failed">Ошибка экспорта: %1$s</string>
+
+    <string name="hdr_diagnostics">Диагностика</string>
+    <string name="btn_copy_log">Копировать лог</string>
+    <string name="perf_label">Отчёт о производительности</string>
+    <string name="perf_help">Записывает показатели CPU, GPU, температуры и памяти в лог. Включите, поиграйте пару минут и экспортируйте лог. При включении игра работает чуть медленнее.</string>
+    <string name="btn_export_log">Экспортировать лог</string>
+    <string name="status_log_copied">Заголовок диагностики и последние 100 строк скопированы в буфер.</string>
+    <string name="status_log_exporting">Экспорт лога…</string>
+    <string name="status_log_exported">Лог экспортирован для GitHub (%1$d КБ).</string>
+    <string name="status_log_export_failed">Не удалось экспортировать лог: %1$s</string>
+
+    <string name="steam_cloud_up_to_date">Steam Cloud актуален (%1$d сохр.).</string>
+    <string name="steam_legacy_saves_found">Примечание: найдено %1$d офлайн-сохранений до входа. Нажмите «Синхронизировать Cloud» для переноса.</string>
+    <string name="steam_legacy_migrate_title">Перенести офлайн-сохранения?</string>
+    <string name="steam_legacy_migrate_msg">Найдено %1$d локальных сохранений до входа в Steam. Скопировать их в папку Steam для синхронизации с ПК?</string>
+    <string name="steam_legacy_migrate_yes">Перенести и синхронизировать</string>
+    <string name="steam_legacy_migrate_skip">Пропустить</string>
+    <string name="steam_conflict_title">Конфликт Steam Cloud</string>
+    <string name="steam_conflict_intro">%1$d файл(ов) сохранения различаются между устройством и Steam Cloud:</string>
+    <string name="steam_conflict_local">Устройство: %1$d КБ · %2$s</string>
+    <string name="steam_conflict_remote">Steam Cloud: %1$d КБ · %2$s</string>
+    <string name="steam_conflict_backup_note">Перед любой перезаписью автоматически создаётся локальная резервная копия .zip.</string>
+    <string name="steam_conflict_use_local">Загрузить локальное</string>
+    <string name="steam_conflict_use_cloud">Скачать из Cloud</string>
+
+    <string name="lid_autopause_label">Автопауза при закрытии крышки</string>
+    <string name="lid_autopause_help">Включено по умолчанию. Ставит игру на паузу, отключает нижний экран и выгружает сохранения в Steam Cloud при закрытии.</string>
+    <string name="eco_amoled_label">Режим Эко AMOLED (нижний экран)</string>
+    <string name="eco_amoled_help">Чисто чёрный #000000, редкий опрос и быстрое затемнение через 15 с простоя.</string>
+
+    <string name="btn_export_zip">Экспорт резервной копии .zip</string>
+    <string name="btn_import_zip">Восстановить из .zip</string>
+    <string name="dlg_zip_import_title">Восстановить сохранения (.zip)</string>
+    <string name="dlg_zip_pick_file">Выбрать файл .zip из памяти…</string>
+    <string name="status_exporting_zip">Экспорт резервной копии .zip…</string>
+    <string name="status_restoring_zip">Проверка и восстановление из .zip…</string>
+    <string name="save_zip_none_local">Локальные сохранения для экспорта не найдены.</string>
+    <string name="save_zip_export_ok">Экспортировано %1$d сохр. в архив .zip!</string>
+    <string name="save_zip_empty">В этом .zip не найдено корректных файлов .sav Mewgenics.</string>
+    <string name="save_zip_import_ok">Восстановлено %1$d сохр. из резервной копии .zip!</string>
+</resources>

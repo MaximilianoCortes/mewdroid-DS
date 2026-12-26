@@ -1,3 +1,5 @@
+// MewDroid Duo, Copyright (C) 2026 espi0207 <https://github.com/espi0207/mewdroid-duo>
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Translate the whole game at once, with every core, before the first start: no waiting and no stutter later.
 //! The list of functions comes from the program itself: its unwind table, and every other address that the code calls
 //! or that a table of pointers names.
@@ -38,7 +40,7 @@ pub fn map_file(file: &[u8]) -> Option<(u64, Vec<u8>)> {
 
 /// First addresses to translate: every function of the unwind table, and the aligned code addresses found in data
 /// (virtual tables, callbacks) that are outside it.
-fn seeds(pe: &MappedPe) -> Vec<u64> {
+pub(crate) fn seeds(pe: &MappedPe) -> Vec<u64> {
     let mut set: HashSet<u64> = HashSet::with_capacity(pe.pdata.len() * 2);
     for &(lo, _) in &pe.pdata {
         if pe.pdata_range_for(lo).is_some_and(|r| r.0 == lo) {
@@ -119,7 +121,7 @@ pub fn run(
                             if d.instructions.len() >= MAX_PIECE {
                                 mine.extend(d.instructions.values().filter(|i| i.flow_control() == FlowControl::Next).map(|i| i.next_ip()).filter(|&t| cut(t)));
                             }
-                            lower::compile_function_for_isa(&d, 0, true, isa)
+                            lower::compile_function_for_isa(&d, 0, true, isa, true)
                         });
                         match code {
                             Ok(c) => {

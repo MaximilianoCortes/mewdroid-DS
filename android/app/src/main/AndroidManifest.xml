@@ -17,6 +17,7 @@
         android:extractNativeLibs="true"
         android:largeHeap="true"
         android:allowNativeHeapPointerTagging="false"
+        android:appCategory="game"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <!-- deja medir con simpleperf por adb; no cambia nada más -->

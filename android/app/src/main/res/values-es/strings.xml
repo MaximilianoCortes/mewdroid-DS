@@ -60,7 +60,7 @@
     <string name="shortcut_options_long">Opciones de MewDroid DS</string>
     <string name="hdr_game_data">Archivos del juego</string>
     <string name="hdr_about">Acerca de</string>
-    <string name="about">MewDroid DS %1$s (%2$s). Fork de MewDroid Duo de espi0207, basado en mewgenics-android de zwaetschge, con licencia MIT. Letra: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel. Este proyecto no tiene relación con ellos y no incluye archivos del juego: necesitas tu propia copia.</string>
+    <string name="about">MewDroid DS %1$s (%2$s). Basado en MewDroid Duo de espi0207 (https://github.com/espi0207/mewdroid-duo) y mewgenics-android de zwaetschge. Bajo licencia GPLv3+ (ver LICENSE y NOTICE.md). Letra: Bricolage Grotesque, SIL Open Font License.\n\nMewgenics es © Glaiel Games / Edmund McMillen y Tyler Glaiel. Este proyecto no tiene relación con ellos y no incluye archivos del juego: necesitas tu propia copia.</string>
 
     <string name="hdr_render_res">Tamaño de imagen</string>
     <string name="res_low">Muy baja</string>
@@ -71,6 +71,35 @@
     <string name="res_std_help">Hasta 1920 px de ancho. Nítida y rápida.</string>
     <string name="res_full">Pantalla completa</string>
     <string name="res_full_help">Todos los píxeles de la pantalla. La que más gráfica pide.</string>
+
+    <string name="hdr_pictures">Detalle del dibujo</string>
+    <string name="pic_light">Ligero</string>
+    <string name="pic_light_help">El de siempre: el que menos memoria gasta y menos calienta.</string>
+    <string name="pic_smooth">Bordes suaves</string>
+    <string name="pic_smooth_help">Sin dientes de sierra en gatos, letras ni marcos. Pide un poco más de gráfica.</string>
+    <string name="pic_pc">Como en PC</string>
+    <string name="pic_pc_help">Bordes suaves, dibujos a tamaño completo y curvas más redondas. Requiere 12 GB de RAM o más.</string>
+    <string name="effects_label">Efectos ligeros</string>
+    <string name="effects_help">Quita rayos de luz, grano de película y polvo, y simplifica la luz del suelo y los reflejos del agua. Baja el consumo y el calor sin cambiar nada de la partida.</string>
+
+    <string name="hdr_panel_power">Pantalla inferior AMOLED y batería</string>
+    <string name="panel_profile_label">Perfil de consumo</string>
+    <string name="panel_profile_help">Cambia al instante entre Normal, AMOLED (negro puro por defecto) y Eco AMOLED, o ajusta cada opción abajo para crear un perfil Personalizado. Tu brillo de consola no se toca.</string>
+    <string name="panel_profile_normal">Normal</string>
+    <string name="panel_profile_amoled">AMOLED</string>
+    <string name="panel_profile_eco">Eco AMOLED</string>
+    <string name="panel_profile_custom">Personalizado</string>
+    <string name="panel_amoled_bg_label">Fondo negro puro AMOLED (#000000)</string>
+    <string name="panel_amoled_bg_help">Activado por defecto. Apaga los píxeles OLED del fondo inferior para máximo contraste y menor consumo.</string>
+    <string name="panel_poll_label">Velocidad de sondeo del panel</string>
+    <string name="panel_poll_help">Frecuencia pasiva de actualización del panel inferior. Como Mewgenics es por turnos y cada toque o botón despierta el panel al instante (~45 ms), Equilibrado (320 ms) se siente igual que Rápido (150 ms) reduciendo a la mitad los despertares; Eco (700 ms) ahorra aún más batería con una pausa mínima solo durante turnos enemigos.</string>
+    <string name="panel_poll_fast">Rápido (150 ms)</string>
+    <string name="panel_poll_balanced">Equilibrado (320 ms)</string>
+    <string name="panel_poll_eco">Eco (700 ms)</string>
+    <string name="panel_dim_label">Atenuación rápida al reposar</string>
+    <string name="panel_dim_help">Atenúa el panel inferior y detiene animaciones tras estos segundos sin tocarlo (Nunca = desactivado). No modifica tu brillo de pantalla.</string>
+    <string name="panel_dim_off">Nunca</string>
+
     <string name="touch_pill_label">Botones de ratón en pantalla</string>
     <string name="thor_controls_label">Atajos físicos del panel (L1/R1/L2/R2)</string>
     <string name="thor_controls_help">Con la segunda pantalla activa: L1/R1 recorren cartas de combate, L2/R2 cambian vistas del panel inferior (Combate, Trackpad, Steam HUD).</string>
@@ -86,10 +115,11 @@
     <string name="btn_export_save">Exportar partida</string>
     <string name="btn_cancel">Cancelar</string>
     <string name="hdr_saves">Partidas</string>
-    <string name="hdr_touch">Controles táctiles</string>
+    <string name="saves_locked_note">Aviso: la carpeta «%1$s» es de solo lectura. Vuelve a importar tu partida con «Importar partida del PC» para que el juego pueda guardar.</string>
+    <string name="hdr_touch">Controles táctiles y doble pantalla</string>
     <string name="touch_help">• Toca R y el siguiente toque será un clic derecho (examinar, girar). Mantén R para dejarlo fijo.\n• Toca M para el clic central (vista táctica). También vale tocar con 2 dedos (derecho) o con 3 (central).\n• Arrastra el asa para mover la barra o toca › para plegarla.</string>
     <string name="panel_push">Antes, copia sus dibujos desde el PC: tools/panel_push.sh.</string>
-    <string name="panel_missing">La segunda pantalla solo funciona con la versión 1.1.21239 del juego.</string>
+    <string name="panel_missing">La segunda pantalla solo funciona con versiones compatibles del juego.</string>
     <string name="help_footer">Hacen falta Mewgenics.exe y resources.gpak (unos 5,1 GB) de tu propia copia de Steam. Carpeta de importación: %1$s. OBB de Plum Hub: %2$s.\n\nLas partidas del PC están en %%APPDATA%%\\Glaiel Games\\Mewgenics\\&lt;SteamID&gt;\\saves\\steamcampaign01.sav.</string>
     <string name="status_data_found">Archivos del juego encontrados (resources.gpak, %1$.2f GB, %2$s).</string>
     <string name="source_imported">importados</string>
@@ -158,7 +188,7 @@
     <string name="lid_autopause_label">Auto-pausa al cerrar la tapa</string>
     <string name="lid_autopause_help">Activado por defecto. Pausa el juego, apaga la pantalla inferior y sube el guardado a Steam Cloud al cerrar la tapa o apagar la pantalla.</string>
     <string name="eco_amoled_label">Modo Eco AMOLED (pantalla inferior)</string>
-    <string name="eco_amoled_help">Fondo negro puro #000000, menor brillo de hardware, menor sondeo y atenuación rápida tras 15 s sin tocar la pantalla inferior.</string>
+    <string name="eco_amoled_help">Fondo negro puro #000000, menor sondeo y atenuación rápida tras 15 s sin tocar la pantalla inferior.</string>
 
     <string name="btn_export_zip">Exportar respaldo .zip</string>
     <string name="btn_import_zip">Restaurar respaldo .zip</string>

@@ -59,14 +59,22 @@ public final class MewSave {
      */
     public static void readableCopy(File sav, File copy) throws java.io.IOException {
         byte[] raw = Files.readAllBytes(sav.toPath());
-        byte[] pat = ") STRICT".getBytes(StandardCharsets.US_ASCII);
+        // "ANY" keeps a value as it came only in a STRICT table. In any other it means numeric affinity, and Android 14+
+        // SQLite then rejects the Steam account text in properties.data as corrupt ("TEXT value in properties.data").
+        blank(raw, "data ANY) STRICT", 5, 3);
+        blank(raw, ") STRICT", 1, 7);
+        Files.write(copy.toPath(), raw);
+    }
+
+    /** Spaces over `n` letters from the `from`th of each `text` in the tables' definitions, which are at the beginning. */
+    private static void blank(byte[] raw, String text, int from, int n) {
+        byte[] pat = text.getBytes(StandardCharsets.US_ASCII);
         int lim = Math.min(raw.length - pat.length, 65536);
         for (int i = 0; i <= lim; i++) {
             int j = 0;
             while (j < pat.length && raw[i + j] == pat[j]) j++;
-            if (j == pat.length) for (int k = 1; k < pat.length; k++) raw[i + k] = ' ';
+            if (j == pat.length) java.util.Arrays.fill(raw, i + from, i + from + n, (byte) ' ');
         }
-        Files.write(copy.toPath(), raw);
     }
 
     static String read(File sav, File cacheDir) {

@@ -15,7 +15,7 @@ addEventListener("resize", ajustar); ajustar();
 
 // Puente con Java (en un navegador normal, para probar, solo apunta lo que haría).
 const MEW = window.Mew || { tecla: k => console.log("tecla", k), vibrar: () => {}, examinar: () => false, tactica: () => false };
-const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "45", letra: "normal", lado: "der", amoled: "si",
+const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "60", letra: "normal", lado: "der", amoled: "si",
   dpadUp: "mover", dpadDown: "card", dpadLeft: "fin", dpadRight: "basic" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
 const vibrar = ms => { if (AJ.vib !== "no") try { MEW.vibrar(Array.isArray(ms) ? ms[0] : ms); } catch (e) { } };
 const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
@@ -84,10 +84,16 @@ const postura = m => m.caido || m.muerto ? "dead" : m.gatito ? "sittingIdle" : m
 
 function enemigoDe(clave) { return ENE[clave] || null; }
 
+// huecos que rellena el juego y aquí no se saben ({buddyname}, {str_aux_item_desc}…): se quita la frase, nunca se ven las llaves
+function sinHuecos(s) {
+  s = s.replace(/\{v\d+\}/g, "X").replace(/^\{he\} (.)/, (_, c) => c.toUpperCase());
+  if (!s.includes("{")) return s;
+  return s.replace(/\s*\(\{\w+\}\)/g, "").split(/(?<=[.!?。！？…])\s+|\r?\n/).filter(f => !/[{}]/.test(f)).join(" ").trim();
+}
 function textoJuego(s) {
   const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-  return esc(s || "").replace(/\[image:/g, "[img:").replace(/\[s:[^\]]*\]\((.*?)\)\.?\[\/s\]/g, "<small>($1).</small>").replace(/\[\/?[a-z]:?[^\]]*\]/g, m => m.startsWith("[img:") ? m : "")
-    .replace(/\[img:(\w+)\]/g, (_, k) => `<span class="pill">${STATS[k] || k}</span>`).replace(/\n/g, " ").replace(/\{v\d+\}/g, "X");
+  return esc(sinHuecos(s || "")).replace(/\[image:/g, "[img:").replace(/\[s:[^\]]*\]\((.*?)\)\.?\[\/s\]/g, "<small>($1).</small>").replace(/\[\/?[a-z]:?[^\]]*\]/g, m => m.startsWith("[img:") ? m : "")
+    .replace(/\[img:(\w+)\]/g, (_, k) => `<span class="pill">${STATS[k] || k}</span>`).replace(/\n/g, " ");
 }
 const limpiar = s => s.replace(/\[img:[^\]]*\]/g, "").replace(/\s*\([A-Za-z]+\)\s*$/, "").trim();
 const inicial = n => (n.trim()[0] || "?").toUpperCase();
@@ -198,7 +204,7 @@ function nuevoTurnoDe(u) {
 function refrescar() {
   const a = vivo.ahora;
   if (a.clave === "PLAYER_CAT_NAME" && manaAntes !== a.mana[0]) { if (manaAntes >= 0 && a.mana[0] < manaAntes) elegida = armada = -1; manaAntes = a.mana[0]; pintar(); return; }
-  if (panel.classList.contains("enemigo")) { barra("#vidaR", a.vida); if (ficha) ponerEstados($("#estadosR"), { ...ficha, es: a.es }); pintarOrden(); refrescarTropa(); } else if (!panel.classList.contains("leyendo")) pintar();
+  if (panel.classList.contains("enemigo")) { barra("#vidaR", a.vida); if (ficha) { ponerEstados($("#estadosR"), { ...ficha, es: a.es }); encajarRival($("#enemigoF .datos-r")); } pintarOrden(); refrescarTropa(); } else if (!panel.classList.contains("leyendo")) pintar();
 }
 
 // ----- pintar -----
@@ -632,6 +638,14 @@ function pintarEnemigo(e) {
   ajustarLetra($("#enemigoF .nombre"), 60, 34);
   barra("#vidaR", e.vida); ponerEstados($("#estadosR"), e); vestirGatos($("#enemigoF"));
   $("#enemigoF").querySelectorAll(".golpe span").forEach(s => recortar(s, 62));
+  encajarRival($("#enemigoF .datos-r"));
+}
+// lo que se cuenta del enemigo no puede bajar hasta tu equipo: letra más pequeña, luego los ataques solo con su nombre
+function encajarRival(d, alto = 512) {
+  if (!d) return;
+  const cabe = () => d.offsetHeight <= alto, que = d.querySelector(".que");
+  for (const c of ["prieto", "nombres"]) { if (cabe()) return; d.classList.add(c); }
+  if (!cabe() && que) recortar(que, que.offsetHeight - (d.offsetHeight - alto));
 }
 
 // tu equipo, mirando cómo juega el enemigo
@@ -1324,16 +1338,49 @@ function fuera() {
 $("#resumen").onclick = fuera;
 setInterval(() => { if (!enCombate && !panel.classList.contains("equipando") && !panel.classList.contains("resumiendo")) fuera(); }, 5000);
 
-// ----- cuidar el OLED: se atenúa a los X s (ajustes) y en Modo Eco AMOLED baja brillo a los 15 s -----
-let quieto = null, dormir = null, ecoAmoled = false;
-const setEcoDimHw = on => { try { if (MEW.setEcoDim) MEW.setEcoDim(!!on); } catch (e) {} };
+// ----- cuidar el OLED: reloj propio para animaciones infinitas + atenuación configurable (sin tocar brillo hardware) -----
+let quieto = null, dormir = null, panelProfile = "amoled", ecoAmoled = false;
+const SINFIN = new Set(); let relojSF = 0, antesSF = 0, vueltaSF = 0;
+const seVe = e => (!panel.matches(".equipando, .resumiendo") || !!e.closest(".equipo, .resumen"))
+  && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+function cogerSF(a) {
+  if (!a.effect || !a.effect.target || a.effect.getTiming().iterations !== Infinity || a.playState !== "running") return;
+  const t = +a.currentTime || 0; a.pause(); a.currentTime = t;
+  SINFIN.add({ a, t, turno: SINFIN.size % 8, seve: true, saltos: /^step/.test((a.effect.getKeyframes()[0] || {}).easing || "") });
+}
+function andaSF() {
+  const ahora = performance.now(), pasa = Math.min(ahora - antesSF, 140); antesSF = ahora; vueltaSF++;
+  for (const m of SINFIN) {
+    if (m.a.playState !== "paused" || !m.a.effect.target.isConnected) { SINFIN.delete(m); continue; }
+    m.t += pasa;
+    if (vueltaSF % 8 === m.turno) m.seve = seVe(m.a.effect.target);
+    if (!m.seve) continue;
+    if (!m.saltos || vueltaSF & 1) m.a.currentTime = m.t;
+  }
+  if (!SINFIN.size) pararSF();
+}
+function pararSF() { clearInterval(relojSF); relojSF = 0; }
+function seguirSF() {
+  if (!relojSF && SINFIN.size && !ecoAmoled && !panel.classList.contains("atenuado")) {
+    antesSF = performance.now(); relojSF = setInterval(andaSF, 1000 / 15);
+  }
+}
+if (Element.prototype.getAnimations) {
+  document.addEventListener("animationstart", ev => { ev.target.getAnimations({ subtree: true }).forEach(cogerSF); seguirSF(); });
+  document.getAnimations().forEach(cogerSF); seguirSF();
+  new MutationObserver(() => {
+    const dim = panel.classList.contains("atenuado") || ecoAmoled;
+    if (dim) { pararSF(); pararLatido(); } else { seguirSF(); seguirLatido(); }
+  }).observe(panel, { attributes: true, attributeFilter: ["class"] });
+}
+
 const despertar = () => {
   panel.classList.remove("atenuado", "dormido");
-  setEcoDimHw(false);
   clearTimeout(quieto); clearTimeout(dormir);
-  const dimMs = ecoAmoled ? 15000 : (+AJ.aten ? AJ.aten * 1000 : 0);
-  if (dimMs > 0) quieto = setTimeout(() => { panel.classList.add("atenuado"); if (ecoAmoled) setEcoDimHw(true); }, dimMs);
-  dormir = setTimeout(() => { if (!enCombate) { panel.classList.add("atenuado", "dormido"); if (ecoAmoled) setEcoDimHw(true); } }, ecoAmoled ? 90000 : 300000);
+  const dimSec = +AJ.aten || 0;
+  if (dimSec > 0) quieto = setTimeout(() => panel.classList.add("atenuado"), dimSec * 1000);
+  dormir = setTimeout(() => { if (!enCombate) panel.classList.add("atenuado", "dormido"); }, ecoAmoled ? 120000 : 300000);
+  seguirSF(); seguirLatido();
 };
 panel.addEventListener("pointerdown", despertar, true);
 setInterval(() => { panel.style.setProperty("--dx", `${Math.round(Math.random() * 4 - 2)}px`); panel.style.setProperty("--dy", `${Math.round(Math.random() * 4 - 2)}px`); }, 30000);
@@ -1343,8 +1390,9 @@ function aplicarAjustes() {
   animar = !ecoAmoled && AJ.anima !== "no";
   panel.classList.toggle("grande", AJ.letra === "grande");
   panel.classList.toggle("izq", AJ.lado === "izq");
-  panel.classList.toggle("amoled", ecoAmoled || AJ.amoled !== "no");
+  panel.classList.toggle("amoled", AJ.amoled !== "no");
   panel.classList.toggle("eco-amoled", ecoAmoled);
+  if (ecoAmoled || !animar) { pararSF(); pararLatido(); } else { seguirSF(); seguirLatido(); }
   document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", AJ[g.dataset.k] === b.dataset.v)));
 }
 // títulos largos (nombre de evento o de zona): bajar la letra hasta que quepan, sin cortar con «…»
@@ -1372,6 +1420,10 @@ function abrirAjustes() { aplicarAjustes(); panel.classList.add("ajustando"); vi
 function cerrarAjustes() { panel.classList.remove("ajustando"); }
 document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
   AJ[g.dataset.k] = b.dataset.v; localStorage.setItem("mewAjustes", JSON.stringify(AJ)); vibrar(8);
+  try {
+    if (g.dataset.k === "amoled" && MEW.setAmoledBg) MEW.setAmoledBg(b.dataset.v !== "no");
+    if (g.dataset.k === "aten" && MEW.setPanelDimSecs) MEW.setPanelDimSecs(parseInt(b.dataset.v, 10) || 0);
+  } catch (e) {}
   aplicarAjustes(); despertar(); if (vivo) pintar();
 }));
 $("#listo").onclick = cerrarAjustes;
@@ -1413,6 +1465,8 @@ aplicarAjustes(); despertar(); fuera();
 
   const dpadLabel = id => (DPAD_OPTS.find(o => o[0] === id) || DPAD_OPTS[0])[1];
 
+  const profileLabel = p => ({ normal: "Normal", amoled: "AMOLED", eco_amoled: "Eco AMOLED", custom: "Custom" }[p] || "AMOLED");
+
   const syncConfigHub = () => {
     document.querySelectorAll(".cfg-dpad-btn").forEach(b => {
       const k = b.dataset.dir;
@@ -1449,20 +1503,32 @@ aplicarAjustes(); despertar(); fuera();
     }
     const ea = $("#cfgEcoAmoled");
     if (ea) {
-      let on = ecoAmoled;
-      try { if (MEW.ecoAmoledState) on = !!MEW.ecoAmoledState(); } catch (e) {}
-      ea.classList.toggle("on", on);
-      ea.textContent = on ? "Modo Eco AMOLED: ON" : "Modo Eco AMOLED: OFF";
+      let p = panelProfile;
+      try { if (MEW.panelProfileState) p = String(MEW.panelProfileState()); } catch (e) {}
+      ea.classList.toggle("on", p !== "normal");
+      ea.textContent = `Perfil panel: ${profileLabel(p)}`;
     }
   };
 
-  mew.setEco = on => {
-    ecoAmoled = !!on;
+  mew.setPanelPower = (profile, amoledBg, dimSecs) => {
+    panelProfile = profile || "amoled";
+    ecoAmoled = panelProfile === "eco_amoled";
+    if (typeof amoledBg === "boolean") AJ.amoled = amoledBg ? "si" : "no";
+    if (typeof dimSecs === "number" && dimSecs >= 0) AJ.aten = String(dimSecs);
+    localStorage.setItem("mewAjustes", JSON.stringify(AJ));
     aplicarAjustes();
     despertar();
     syncConfigHub();
   };
-  try { if (MEW.ecoAmoledState) mew.setEco(!!MEW.ecoAmoledState()); } catch (e) {}
+  mew.setEco = on => mew.setPanelPower(on ? "eco_amoled" : "amoled", true, on ? 15 : 60);
+  try {
+    if (MEW.panelPowerJson) {
+      const s = JSON.parse(MEW.panelPowerJson());
+      mew.setPanelPower(s.profile, s.amoledBg, s.dimSecs);
+    } else if (MEW.ecoAmoledState) {
+      mew.setEco(!!MEW.ecoAmoledState());
+    }
+  } catch (e) {}
 
   const setDsMode = idx => {
     dsModeIdx = ((idx % DS_MODES.length) + DS_MODES.length) % DS_MODES.length;
@@ -1761,7 +1827,19 @@ aplicarAjustes(); despertar(); fuera();
   $("#cfgZoomIn")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(1.0); } catch (e) {} });
   $("#cfgZoomOut")?.addEventListener("click", () => { vibrar(8); try { MEW.trackpadWheel(-1.0); } catch (e) {} });
   $("#cfgLidPause")?.addEventListener("click", () => { vibrar(12); try { if (MEW.lidAutoPauseToggle) MEW.lidAutoPauseToggle(); } catch (e) {} syncConfigHub(); });
-  $("#cfgEcoAmoled")?.addEventListener("click", () => { vibrar(12); let on = !ecoAmoled; try { if (MEW.ecoAmoledToggle) on = !!MEW.ecoAmoledToggle(); } catch (e) {} mew.setEco(on); });
+  $("#cfgEcoAmoled")?.addEventListener("click", () => {
+    vibrar(12);
+    try {
+      if (MEW.cyclePanelProfile) {
+        const s = JSON.parse(MEW.cyclePanelProfile());
+        mew.setPanelPower(s.profile, s.amoledBg, s.dimSecs);
+        return;
+      }
+    } catch (e) {}
+    const order = ["normal", "amoled", "eco_amoled"];
+    const next = order[(order.indexOf(panelProfile) + 1) % order.length];
+    mew.setPanelPower(next, next !== "normal", next === "eco_amoled" ? 15 : 60);
+  });
   $("#cfgOpenSteam")?.addEventListener("click", () => { vibrar(10); setDsMode(3); });
   $("#cfgOpenVisual")?.addEventListener("click", () => { vibrar(10); setDsMode(0); abrirAjustes(); });
 

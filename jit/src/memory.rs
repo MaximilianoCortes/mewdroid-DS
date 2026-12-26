@@ -531,6 +531,9 @@ pub unsafe extern "C" fn se_jit_miss_stub(c: *mut SeCpu, target: u64) -> i32 {
 
 /// Call-table entry of a function with C++ EH landing pads.
 pub unsafe extern "C" fn se_jit_eh_stub(c: *mut SeCpu, target: u64) -> i32 {
+    if let Some(func) = crate::eh_function(target) {
+        return invoke_jit(c, target, func, true);
+    }
     nt_dispatch_one(c, target, 0, 0)
 }
 
@@ -548,9 +551,14 @@ pub unsafe extern "C" fn se_jit_call_finish(c: *mut SeCpu, rc: u64, resume: u64)
     rc
 }
 
+/// "Register" of `se_jit_check_nv` for the return address.
+pub const CHECK_RIP: u32 = 32;
+
 /// Debug aid (`MEW_JIT_CHECK=1`): a callee must give back the non-volatile registers as it got them.
 pub unsafe extern "C" fn se_jit_check_nv(c: *mut SeCpu, val: u64, pc: u64, idx: u32) -> u64 {
-    let now = if idx < 16 {
+    let now = if idx == CHECK_RIP {
+        (*c).rip
+    } else if idx < 16 {
         (*c).r[idx as usize]
     } else {
         u64::from_le_bytes((&(*c).xmm[(idx - 16) as usize])[..8].try_into().unwrap())
@@ -854,7 +862,6 @@ pub unsafe extern "C" fn se_jit_rep_string(c: *mut SeCpu, op_flags: u32, elem_si
                     return SE_OK;
                 }
                 if dst < src {
-                    // Forward copy with dst < src is strictly equivalent to memmove
                     core::ptr::copy(src as *const u8, dst as *mut u8, bytes);
                     cpu.r[6] = src.wrapping_add(bytes as u64);
                     cpu.r[7] = dst.wrapping_add(bytes as u64);

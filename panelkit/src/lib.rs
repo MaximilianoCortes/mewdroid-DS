@@ -1,3 +1,5 @@
+// MewDroid Duo, Copyright (C) 2026 espi0207 <https://github.com/espi0207/mewdroid-duo>
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Makes what the second-screen panel draws and says, on the player's device and from their own copy of the game
 //! (resources.gpak): pictures, vector art, lettering and texts. Nothing of this comes with the app or the repository.
 
@@ -20,11 +22,16 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use swf::{Kind, Part, Swf};
 
-/// Bitmaps of ui.swf: paper, tape and ribbons
-const PAPER: [(u16, &str); 12] = [(1, "hoja"), (112, "ficha"), (151, "celo"), (867, "celo2"), (193, "nota"), (1167, "cinta"), (2973, "tira"),
-    (3629, "hoja-ancha"), (3634, "caja"), (3725, "noche"), (3868, "mancha"), (840, "pata")];
-/// ui.swf: the title logo has no symbol name
-const LOGO: u16 = 2580;
+// These drawings in ui.swf have no symbol names. Identify the layout from the archive
+// itself so the command line tool and the Android generator use the same IDs.
+const PAPER: [&str; 12] = ["hoja", "ficha", "celo", "celo2", "nota", "cinta", "tira", "hoja-ancha", "caja", "noche", "mancha", "pata"];
+
+fn ui_drawings(ui: &Swf) -> ([u16; PAPER.len()], u16) {
+    match (ui.id("TitleScreen"), ui.id("StatusIcon")) {
+        (Ok(2659), Ok(3553)) => ([1, 138, 177, 893, 219, 1193, 3002, 3668, 3673, 3764, 3907, 866], 2609), // Butch Jobs
+        _ => ([1, 112, 151, 867, 193, 1167, 2973, 3629, 3634, 3725, 3868, 840], 2580),
+    }
+}
 
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Send + Sync + 'a>;
 
@@ -78,10 +85,10 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     for (part, symbol) in art::PARTS {
         jobs.push(Box::new(move || art::cat_part(cat, part, symbol)?.iter().try_for_each(|(n, t)| save(&format!("arte/{n}"), t.as_bytes()))));
     }
-    for (id, name) in PAPER {
+    let (paper, title) = ui_drawings(ui);
+    for (id, name) in paper.into_iter().zip(PAPER) {
         jobs.push(Box::new(move || {
             let Ok((w, h, px)) = ui.bitmap(id) else {
-                // Resilient degradation on Beta builds if ui.swf renumbers paper bitmaps.
                 return Ok(());
             };
             let mut im = Image { w, h, px };
@@ -89,7 +96,7 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
             save(&format!("img/papel/{name}.webp"), &im.png())        // the page asks for .webp; browsers go by the content
         }));
     }
-    jobs.push(Box::new(move || save("img/logo.svg", logo(ui)?.as_bytes())));
+    jobs.push(Box::new(move || save("img/logo.svg", logo(ui, title)?.as_bytes())));
     jobs.push(Box::new(move || save("TikaFont.ttf", &ttf::build("TikaFont", &fonts.font(1)?))));
     // Russian: the game draws TikaFont's Cyrillic from TikaFontIntl (font_remap.gon); the page asks for it only for those letters
     jobs.push(Box::new(move || save("TikaFontCyr.ttf", &ttf::build("TikaFontCyr", &intl.font(intl.font_named("TikaFontIntl")?)?))));
@@ -185,16 +192,10 @@ fn middle_box(im: &Image) -> Image {
 }
 
 /// With no save loaded: the title's logo in white, dug in the earth.
-/// Falls back to an empty SVG if a beta `ui.swf` renumbered the unnamed logo character ID.
-fn logo(ui: &Swf) -> Result<String, String> {
-    let fallback = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-375 -95 750 195\"></svg>".to_string();
-    let Some(shape) = ui.frames(LOGO).first().and_then(|f| f.iter().find_map(|x| x.1.id)) else {
-        return Ok(fallback);
-    };
+fn logo(ui: &Swf, title: u16) -> Result<String, String> {
+    let shape = ui.frames(title).first().and_then(|f| f.iter().find_map(|x| x.1.id)).ok_or("logo not found: this game version is not supported")?;
     let parts = ui.shape(shape);
-    let Some(runs) = parts.iter().find_map(|p| if let Part::Fill(_, r) = p { Some(r) } else { None }) else {
-        return Ok(fallback);
-    };
+    let runs = parts.iter().find_map(|p| if let Part::Fill(_, r) = p { Some(r) } else { None }).ok_or("the logo is empty")?;
     let mut d = String::new();
     for run in runs {
         let p = |q: (i32, i32)| format!("{} {}", q.0 as f64 / 20.0, q.1 as f64 / 20.0);

@@ -45,18 +45,15 @@ final class MewPanel extends Presentation {
     static native boolean nativeInCombat();
 
     private static final Charset CP1252 = Charset.forName("windows-1252");
-    private static final long TICK_ACTIVE_MS = 160;
-    private static final long TICK_IDLE_MS = 480;
-    private static final long TICK_ECO_ACTIVE_MS = 260;
-    private static final long TICK_ECO_IDLE_MS = 800;
-    private static final float ECO_BRIGHTNESS_ACTIVE = 0.24f;
-    private static final float ECO_BRIGHTNESS_DIM = 0.04f;
 
     private final MewActivity act;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean running, ready, nativeOk = true;
-    private boolean ecoAmoled = false, ecoDimmed = false;
+    private String panelProfile = Launcher.PROFILE_AMOLED;
+    private boolean amoledBg = true;
+    private int pollMs = 320;
+    private int dimSecs = 60;
     private String lastLive = null, lastCaja = "";   // null: la primera vez se avisa siempre, aunque no haya combate
     private int lastToggles = -1;
     private long lastEpoch = -1;
@@ -74,32 +71,32 @@ final class MewPanel extends Presentation {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             boolean active = frame();
-            long delay = ecoAmoled ? (active ? TICK_ECO_ACTIVE_MS : TICK_ECO_IDLE_MS)
-                    : (active ? TICK_ACTIVE_MS : TICK_IDLE_MS);
+            long activeMs = Math.max(120, Math.min(1000, pollMs));
+            long idleMs = Math.min(1600, activeMs * 2 + 160);
+            long delay = active ? activeMs : idleMs;
             if (running) ui.postDelayed(this, delay);
         }
     };
 
-    void setEcoAmoled(boolean on) {
-        ui.post(() -> {
-            ecoAmoled = on;
-            ecoDimmed = false;
-            applyEcoBrightness();
-            if (web != null && ready) {
-                web.evaluateJavascript("if(window.mew&&mew.setEco)mew.setEco(" + on + ")", null);
-            }
-        });
+    /** Wake polling immediately after player touch or gamepad input so lower polling feels 100% instant. */
+    void wakeSoon() {
+        if (!running) return;
+        ui.removeCallbacks(tick);
+        ui.postDelayed(tick, 45);
     }
 
-    private void applyEcoBrightness() {
-        if (getWindow() == null) return;
-        try {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.screenBrightness = ecoAmoled
-                    ? (ecoDimmed ? ECO_BRIGHTNESS_DIM : ECO_BRIGHTNESS_ACTIVE)
-                    : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-            getWindow().setAttributes(lp);
-        } catch (Throwable ignored) { }
+    void setPanelPower(String profile, boolean amoled, int pollIntervalMs, int dimSeconds) {
+        ui.post(() -> {
+            panelProfile = profile != null ? profile : Launcher.PROFILE_AMOLED;
+            amoledBg = amoled;
+            pollMs = Math.max(120, Math.min(1000, pollIntervalMs));
+            dimSecs = Math.max(0, dimSeconds);
+            if (web != null && ready) {
+                web.evaluateJavascript(
+                        "if(window.mew&&mew.setPanelPower)mew.setPanelPower("
+                                + JSONObject.quote(panelProfile) + "," + amoledBg + "," + dimSecs + ")", null);
+            }
+        });
     }
 
     void cycleCard(int dir) {
@@ -202,9 +199,10 @@ final class MewPanel extends Presentation {
         super.onCreate(b);
         // Que tocar el panel no le quite el foco (ni el teclado) al juego.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        ecoAmoled = act.panelIsEcoAmoled();
-        ecoDimmed = false;
-        applyEcoBrightness();
+        panelProfile = act.panelProfileState();
+        amoledBg = act.panelAmoledBgState();
+        pollMs = act.panelPollMsState();
+        dimSecs = act.panelDimSecsState();
         File dir = dir(act);
         try { Prepare.page(act, dir); } catch (java.io.IOException e) { Log.w("Mewgenics", "panel: " + e); }
         File index = new File(dir, "index.html");
@@ -224,7 +222,9 @@ final class MewPanel extends Presentation {
         web.setWebViewClient(new android.webkit.WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 ready = true; lastLive = null; lastCaja = ""; lastToggles = -1; saveSeen = -1; told = false;
-                v.evaluateJavascript("if(window.mew&&mew.setEco)mew.setEco(" + ecoAmoled + ")", null);
+                v.evaluateJavascript(
+                        "if(window.mew&&mew.setPanelPower)mew.setPanelPower("
+                                + JSONObject.quote(panelProfile) + "," + amoledBg + "," + dimSecs + ")", null);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
@@ -344,6 +344,7 @@ final class MewPanel extends Presentation {
                 try {
                     SDLActivity.onNativeKeyDown(code);
                     ui.postDelayed(() -> { try { SDLActivity.onNativeKeyUp(code); } catch (Throwable ignored) { } }, 70);
+                    wakeSoon();
                 } catch (Throwable t) { Log.w("Mewgenics", "panel tecla " + k + ": " + t); }
             });
         }
@@ -355,7 +356,7 @@ final class MewPanel extends Presentation {
 
         /** Mete en la caja de aventura al gato con esta clave (la de la tabla cats de la partida); con «-clave», lo saca. */
         @JavascriptInterface public void caja(String id) {
-            try { nativeCaja(Long.parseLong(id)); } catch (Throwable t) { Log.w("Mewgenics", "panel caja: " + t); }
+            try { nativeCaja(Long.parseLong(id)); wakeSoon(); } catch (Throwable t) { Log.w("Mewgenics", "panel caja: " + t); }
         }
 
         /** El siguiente toque arriba es clic derecho (examinar). Devuelve si queda puesto. */
@@ -363,6 +364,7 @@ final class MewPanel extends Presentation {
             boolean on = act.panelGetMouseMode() == 0;
             act.panelSetMouseMode(on ? 1 : 0);
             lastToggles = -1;
+            wakeSoon();
             return on;
         }
 
@@ -371,6 +373,7 @@ final class MewPanel extends Presentation {
             boolean on = !act.panelGetMiddleHold();
             act.panelSetMiddleHold(on);
             lastToggles = -1;
+            wakeSoon();
             return on;
         }
 
@@ -421,23 +424,29 @@ final class MewPanel extends Presentation {
             return act.panelIsRightStickAim();
         }
 
-        /** Toggle bottom-screen AMOLED Eco Dim mode live. */
-        @JavascriptInterface public boolean ecoAmoledToggle() {
-            return act.panelToggleEcoAmoled();
+        /** Granular AMOLED / Eco bottom-screen power profile bridge (never overrides hardware brightness). */
+        @JavascriptInterface public String panelPowerJson() {
+            return act.panelPowerJson();
+        }
+
+        @JavascriptInterface public String panelProfileState() {
+            return act.panelProfileState();
+        }
+
+        @JavascriptInterface public String cyclePanelProfile() {
+            return act.panelCycleProfile();
+        }
+
+        @JavascriptInterface public void setAmoledBg(boolean on) {
+            act.panelSetAmoledBg(on);
+        }
+
+        @JavascriptInterface public void setPanelDimSecs(int secs) {
+            act.panelSetDimSecs(secs);
         }
 
         @JavascriptInterface public boolean ecoAmoledState() {
             return act.panelIsEcoAmoled();
-        }
-
-        /** Lower/restore hardware window brightness while Eco AMOLED idles/wakes. */
-        @JavascriptInterface public void setEcoDim(boolean dimmed) {
-            ui.post(() -> {
-                if (ecoDimmed != dimmed) {
-                    ecoDimmed = dimmed;
-                    applyEcoBrightness();
-                }
-            });
         }
 
         /** Toggle lid-close auto-pause live. */

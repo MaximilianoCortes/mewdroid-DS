@@ -68,6 +68,13 @@ final class SaveManager {
         return p != null ? p : "save.sav";
     }
 
+    /** The folder on the way to saves that the app cannot write to, or null (0.6.1). */
+    static File locked(Context ctx, File userDir) {
+        for (File d = savesDir(ctx, userDir); d != null && d.getPath().startsWith(userDir.getPath()); d = d.getParentFile())
+            if (d.exists() && !d.canWrite()) return d;
+        return null;
+    }
+
     /** Guess target slot (0..2) from filename like steamcampaign02.sav, defaulting to 0. */
     static int guessSlot(String filename) {
         if (filename == null) return 0;

@@ -3,16 +3,22 @@
 
 pub mod arena;
 pub mod cache;
+mod link;
 mod pretranslate;
 pub mod cpu;
 pub mod decoder;
 pub mod lower;
 pub mod lower_ext;
+mod lower_simd;
 pub mod memory;
 pub mod sha256;
 
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(test)]
 mod difftest;
+#[cfg(test)]
+mod functest;
+#[cfg(test)]
+mod linktest;
 
 use crate::arena::{CodeTable, WxArena};
 use crate::cache::{DiskCache, FLAG_EH};
@@ -39,6 +45,7 @@ pub(crate) fn jit_log(msg: &str) {
 struct JitEngine {
     images: RwLock<Vec<MappedPe>>,
     skip_vas: RwLock<Vec<u64>>,
+    no_direct: RwLock<Vec<u64>>,
     nt_table: CodeTable,
     arena: WxArena,
     compile_lock: Mutex<()>,
@@ -52,6 +59,7 @@ impl JitEngine {
         Self {
             images: RwLock::new(Vec::new()),
             skip_vas: RwLock::new(Vec::new()),
+            no_direct: RwLock::new(Vec::new()),
             nt_table: CodeTable::new(),
             arena: WxArena::new(),
             compile_lock: Mutex::new(()),
@@ -148,14 +156,25 @@ impl JitEngine {
 struct CallTable {
     lo: u64,
     slots: Box<[AtomicUsize]>,
+    /// The functions with C++ EH landing pads, whose entry in `slots` is `se_jit_eh_stub`. Zero for the rest.
+    eh: Box<[AtomicUsize]>,
 }
 static CALL_TABLE: OnceLock<CallTable> = OnceLock::new();
 
 fn call_table_init(lo: u64, hi: u64) {
+    let miss = memory::se_jit_miss_stub as *const () as usize;
+    if let Some(t) = CALL_TABLE.get() {
+        // Another program in the same process: nothing of the one before may be left.
+        t.slots.iter().for_each(|s| s.store(miss, Ordering::Release));
+        t.eh.iter().for_each(|s| s.store(0, Ordering::Release));
+    }
     CALL_TABLE.get_or_init(|| {
-        let miss = memory::se_jit_miss_stub as *const () as usize;
         let n = ((hi - lo) as usize).div_ceil(16);
-        CallTable { lo, slots: (0..n).map(|_| AtomicUsize::new(miss)).collect() }
+        // Zeroed by the system, so only the pages in use take memory.
+        let eh = Box::into_raw(vec![0usize; n].into_boxed_slice()) as *mut [AtomicUsize];
+        // SAFETY: AtomicUsize has the size, alignment and bit validity of usize, and nobody else holds the box.
+        let eh = unsafe { Box::from_raw(eh) };
+        CallTable { lo, slots: (0..n).map(|_| AtomicUsize::new(miss)).collect(), eh }
     });
 }
 
@@ -164,22 +183,55 @@ pub(crate) fn call_table_set(target: u64, func: SeNtFn64, has_eh: bool) {
     if target < t.lo || (target - t.lo) % 16 != 0 {
         return;
     }
-    if let Some(s) = t.slots.get(((target - t.lo) / 16) as usize) {
+    let i = ((target - t.lo) / 16) as usize;
+    if let Some(s) = t.slots.get(i) {
+        t.eh[i].store(if has_eh { func as *const () as usize } else { 0 }, Ordering::Release);
         let p = if has_eh { memory::se_jit_eh_stub as *const () as usize } else { func as *const () as usize };
         s.store(p, Ordering::Release);
     }
 }
 
+/// The translated function at `target`, if it has C++ EH landing pads and `call_table_set` knows it.
+#[inline(always)]
+pub(crate) fn eh_function(target: u64) -> Option<SeNtFn64> {
+    let t = CALL_TABLE.get()?;
+    let off = target.wrapping_sub(t.lo);
+    if off % 16 != 0 {
+        return None;
+    }
+    match t.eh.get((off / 16) as usize)?.load(Ordering::Acquire) {
+        0 => None,
+        // SAFETY: only `call_table_set` writes here, and it writes a SeNtFn64.
+        p => Some(unsafe { core::mem::transmute::<usize, SeNtFn64>(p) }),
+    }
+}
+
 /// Run the host function `f` instead of the guest function at `va`, called like translated code (it reads its arguments
 /// from the register file, pops the return address and sets `rip`). Returns the translated function, for the cases `f`
-/// leaves to it, or null if it could not be translated. Call it after `w64_jit_init`, before the game starts.
+/// leaves to it, or null if it could not be translated or was not announced with `w64_jit_no_direct`. Call it after
+/// `w64_jit_init`, before the game starts.
 #[no_mangle]
 pub unsafe extern "C" fn w64_jit_native(va: u64, f: SeNtFn64) -> *const c_void {
     let eng = engine();
+    if !eng.no_direct.read().is_ok_and(|v| v.contains(&va)) {
+        jit_log(&format!("[jit] 0x{va:x} was not announced: not replaced"));
+        return core::ptr::null();
+    }
     let Some((orig, _)) = eng.nt_fast_lookup(va) else { return core::ptr::null() };
     eng.nt_table.insert_tagged(va, f, false);
     call_table_set(va, f, false);
     orig as *const c_void
+}
+
+/// The host will replace the function at `va` (`w64_jit_native`): translated code must not call it directly. Call it
+/// before `w64_jit_init`, which decides where every call goes.
+#[no_mangle]
+pub unsafe extern "C" fn w64_jit_no_direct(va: u64) {
+    if let Ok(mut v) = engine().no_direct.write() {
+        if !v.contains(&va) {
+            v.push(va);
+        }
+    }
 }
 
 /// For the profiler: the guest function whose translated code holds the host address `pc`, or 0. Sorts the whole table
@@ -241,6 +293,14 @@ pub unsafe extern "C" fn w64_jit_set_log_hook(log_fn: *mut c_void) {
 #[no_mangle]
 pub unsafe extern "C" fn w64_jit_set_entry_hook(entry_hook_fn: *mut c_void) {
     memory::ENTRY_HOOK.store(entry_hook_fn, Ordering::Release);
+}
+
+// The launcher can prepare more than one executable in the same process.
+#[no_mangle]
+pub extern "C" fn w64_jit_clear_hooks() {
+    if let Ok(mut h) = HOOK_VAS.write() {
+        h.clear();
+    }
 }
 
 /// Call the entry hook whenever the guest function at `va` starts. Call it before `w64_jit_init`.
@@ -374,7 +434,6 @@ pub unsafe extern "C" fn w64_jit_init(
     }
     let eng = engine();
     let pe = MappedPe::from_memory(image_base, image_bytes, image_size);
-    memory::expand_guest_image_bounds(pe.base, pe.base.saturating_add(pe.size as u64));
     let pe_sha16 = code_sha16(&pe);
 
     eng.nt_table.clear();
@@ -393,6 +452,8 @@ pub unsafe extern "C" fn w64_jit_init(
         &eng.arena,
         &eng.nt_table,
         &skips,
+        &eng.no_direct.read().unwrap(),
+        (pe.code_lo, pe.code_hi),
     );
     drop(skips);
     eng.cache_loaded_count.store(loaded as u64, Ordering::Relaxed);
@@ -409,6 +470,8 @@ pub unsafe extern "C" fn w64_jit_init(
         loaded,
         pe_sha16
     ));
+    let (direct, stubs) = link::counts();
+    jit_log(&format!("[jit] {direct} direct calls, {stubs} functions called through the table"));
     let mut imgs = eng.images.write().unwrap();
     imgs.clear();
     imgs.push(pe);
