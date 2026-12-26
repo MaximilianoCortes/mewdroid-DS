@@ -6,6 +6,22 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.7 — 2026-12-26
+Steam Cloud **sync loop fix, Day-0 anti-wipe hardening, save-progress visibility in Launcher, and full save/Cloud diagnostic logs**:
+
+### Fixes & Hardening
+- **Fixed `test00.sav` Infinite Re-Download Loop (`SteamCloudManager.kt`):**
+  - Unified remote and local save filtering via `isSyncableSaveName` / `isSyncableRemoteSave` (excluding `test00.sav` and `/backups/` subfolders on both sides) so Steam Cloud sync no longer re-downloads `test00.sav` (`↓1 ↑0`) on every sync or churns the rotating `cloud_backups/` zips.
+- **Hardened Day-0 / Empty-Save Anti-Wipe Protection (`SteamCloudManager.kt`):**
+  - Automatic background sync (`hasDirtyLocalSaves`, `inspectSyncPlan`, `pushSaves`) now refuses to upload unplayed Day-0 (`<= 32 KB`) skeleton saves even if a Day-0 save was previously pulled from Steam Cloud, and blocks shrinking any larger remote save to `<= 32 KB` without explicit user conflict resolution.
+  - Prioritized exact active `<SteamID64>` canonical `%WinAppDataRoaming%` paths in `selectBestRemoteByBase()`.
+- **Campaign Progress & Empty-Slot Detection in Launcher (`MewSave.java`, `SaveManager.java`, `strings.xml`):**
+  - Slot summaries under **Saves** now display parsed progress (`Day X, Y cats`) or clearly flag unplayed Day-0 `32 KB` files (`Day 0 / empty`) across all 7 languages using a cached read-only copy.
+- **Full Steam Cloud & Local Save Diagnostics (`SteamCloudManager.kt`, `LogExporter.java`, `runtime/src/k32_file.c`):**
+  - `listRemoteFiles()` now writes the complete Steam Cloud file inventory (paths, byte sizes, timestamps, `persist` states, SHA-1 prefixes) to `cloud_sync.log`.
+  - `LogExporter` now appends a `=== Local Saves Inventory ===` section covering all `<SteamID64>/saves/` folders, parsed Day/cats, and `cloud_backups/`.
+  - `runtime/src/k32_file.c` now logs every native `.sav` open (`path`, `disp`, `wr`, `fd`, byte size or `errno`) to `runtime.log`.
+
 ## MewDroid DS 1.0.6 — 2026-12-26
 Critical **Save Loading Fix (Steam `BLoggedOn` + early `W64_STEAM_ID`) + Symmetric Cat-Paw Alignment + Zero-Scroll Missing-Files Launcher UX**:
 
