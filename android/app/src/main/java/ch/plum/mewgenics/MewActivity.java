@@ -43,6 +43,8 @@ public class MewActivity extends SDLActivity {
     private TextView btnRight, btnMid, btnFold;
     private LinearLayout pill;
     private boolean folded;
+    private int lastPillRm = -1;
+    private boolean lastPillMh = false;
     private MewPanel panel;
     private boolean resumed;
     private boolean thorControlsEnabled = true;
@@ -334,7 +336,10 @@ public class MewActivity extends SDLActivity {
             try { sensorManager.registerListener(hingeListener, hingeSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL); }
             catch (Throwable ignored) { }
         }
-        if (pill != null) { ui.removeCallbacks(syncTask); ui.postDelayed(syncTask, 200); }
+        if (pill != null && pill.getVisibility() == View.VISIBLE) {
+            ui.removeCallbacks(syncTask);
+            ui.postDelayed(syncTask, 200);
+        }
     }
 
     @Override protected void onPause() {
@@ -491,6 +496,7 @@ public class MewActivity extends SDLActivity {
                 }
             });
         }
+        lastPillRm = -1;
         syncPillState();
     }
 
@@ -517,6 +523,10 @@ public class MewActivity extends SDLActivity {
     private void syncPillState() {
         if (btnRight == null || btnMid == null) return;
         int rm = safeGetMouseMode();
+        boolean mh = safeGetMiddleHold();
+        if (rm == lastPillRm && mh == lastPillMh) return;
+        lastPillRm = rm;
+        lastPillMh = mh;
         if (rm == 2) {
             btnRight.setText("R🔒");
             styleBtn(btnRight, Color.argb(230, 230, 110, 20), Color.WHITE);
@@ -528,7 +538,6 @@ public class MewActivity extends SDLActivity {
             styleBtn(btnRight, Color.argb(120, 65, 58, 82), Color.rgb(235, 230, 245));
         }
 
-        boolean mh = safeGetMiddleHold();
         if (mh) {
             styleBtn(btnMid, Color.argb(225, 65, 195, 235), Color.rgb(16, 22, 32));
         } else {
@@ -625,6 +634,11 @@ public class MewActivity extends SDLActivity {
         if (pill == null || on == (pill.getVisibility() == View.VISIBLE)) return;
         if (!on && (safeGetMouseMode() != 0 || safeGetMiddleHold())) return;
         pill.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        ui.removeCallbacks(syncTask);
+        if (on && resumed) {
+            syncPillState();
+            ui.postDelayed(syncTask, 180);
+        }
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {

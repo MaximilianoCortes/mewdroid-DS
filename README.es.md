@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <code>v1.0.3</code> · Clean-Room Lazy JIT ARM64 NEON · Steam Cloud, Depot y Logros en vivo · Menú en 7 idiomas · Licencia GPLv3+
+  <code>v1.0.4</code> · Clean-Room Lazy JIT ARM64 NEON · Steam Cloud, Depot y Logros en vivo · Menú en 7 idiomas · Licencia GPLv3+
 </p>
 
 <p align="center">
@@ -34,21 +34,21 @@
 
 ### 1. Integración nativa con Steam (JavaSteam / protocolo CM)
 - **Inicio de sesión directo desde el Launcher** (código QR o credenciales de Steam).
-- **Descarga directa acelerada por rama (`v1.0.3`):** baja o actualiza tu copia legal (`Mewgenics.exe` y `resources.gpak`) directo a la consola usando **16 workers en paralelo repartidos en 4 clientes CDN** con conmutación automática y escritura posicional sin bloqueos, eligiendo entre la rama **Estable** o **Beta**.
+- **Descarga directa acelerada por rama (`v1.0.3+`):** baja o actualiza tu copia legal (`Mewgenics.exe` y `resources.gpak`) directo a la consola usando **16 workers en paralelo repartidos en 4 clientes CDN** con conmutación automática y escritura posicional sin bloqueos, eligiendo entre la rama **Estable** o **Beta**.
 - **Steam Cloud con protección anti-borrado:** comprobación solo de descarga antes de lanzar, subida automática tras guardar archivos `.sav` (ruta canónica `%WinAppDataRoaming%` + `CompleteAppUploadBatchBlocking`), diálogo interactivo de conflictos con respaldos `.zip` rotativos automáticos y **bloqueo automático de subida en builds Beta**.
 - **Logros de Steam en vivo:** anuncia `CMsgClientGamesPlayed` (AppID `686060`), espera confirmación real del servidor (`ClientStoreUserStatsResponse`), fusiona máscaras de bits sin sobrescribir progreso previo y mantiene una cola offline persistente.
 
 ### 2. Experiencia Dual-Screen, perfiles AMOLED y controles físicos (AYN Thor)
 - **Launcher y escena de carga estilo Mewgenics:** interfaz estética de papel rasgado en **7 idiomas** (Español, English, Deutsch, Français, Italiano, Português, Русский), navegable con mando y animación de carga fluida a 60 fps.
-- **Perfiles granulares AMOLED y batería para la pantalla inferior (`v1.0.3`):** fondo negro puro `#000000` **activado por defecto**, con cambio rápido entre **Normal**, **AMOLED**, **Eco AMOLED** y **Personalizado** — permitiendo ajustar por separado el fondo negro puro, la velocidad de sondeo pasivo (`150 ms` / `320 ms` / `700 ms`, con despertar inmediato de ~45 ms al tocar o pulsar un botón) y los segundos de atenuación rápida (`Nunca` / `10 s` / `15 s` / `30 s` / `60 s`) **sin modificar jamás tu brillo de hardware**.
-- **Sin HUD arriba (nativo):** oculta la barra inferior de combate, barra de estado y orden de turnos redundantes en la pantalla superior usando el flag nativo del motor (`TacticsTest+0xb4`), sin recortes ni zoom artificial.
+- **Perfiles granulares AMOLED y batería para la pantalla inferior:** fondo negro puro `#000000` **activado por defecto**, con cambio rápido entre **Normal**, **AMOLED**, **Eco AMOLED** y **Personalizado** — permitiendo ajustar por separado el fondo negro puro, la velocidad de sondeo pasivo (`150 ms` / `320 ms` / `700 ms`, con despertar inmediato de ~45 ms al tocar o pulsar un botón) y los segundos de atenuación rápida (`Nunca` / `10 s` / `15 s` / `30 s` / `60 s`) **sin modificar jamás tu brillo de hardware**.
+- **Sin HUD arriba (nativo):** oculta la barra inferior de combate, barra de estado y orden de turnos redundantes en la pantalla superior usando el flag nativo del motor (`TacticsTest+0xb4`), sin recortes ni zoom artificial, funcionando tanto en **Estable (`1.1.21239`)** como en **Butch Jobs (`1.2.21765`)**.
 - **Configuración DS in-game (⚙️):** menú en vivo accesible en pleno combate con atajos de cruceta personalizables en 4 direcciones, Stick derecho apunta, Sin HUD arriba, Auto-zoom en combate, Zoom de cámara + / −, selector de perfil AMOLED, Logros y Steam Cloud HUD y Ajustes visuales del panel.
 - **Trackpad dedicado y limpio** + **Terminar turno real (`F5`) con regeneración exacta de maná** + **Auto-pausa al cerrar la tapa**.
 
 ### 3. Optimizaciones de JIT ARM64, GPU y batería (sin sacrificar calidad)
-- **Lazy JIT ARM64 NEON (`v1.0.3`):** más de 90 instrucciones SSE/SSE2 compiladas nativamente a ARM64 NEON, llamadas directas enlazadas, fusión de comparación+salto, atómicas LSE, `REP STOS`/`MOVS` vectorizados y caché por build indexada por SHA-256 (`user/jit_cache/<sha256>/`).
-- **50% menos trabajo de GPU en combates + ahorro de ancho de banda TBDR:** iluminación del suelo en 16 bits (`RGBA16F`), más de 4.600 llamadas GL redundantes eliminadas por frame (`gl_state.c` ampliado con `glUseProgram`/`glViewport`/`glScissor`), descarte TBDR `glInvalidateFramebuffer(GL_DEPTH, GL_STENCIL)` antes del swap para Adreno/Mali, S3TC/DXT5 hardware autoverificado (`gl_s3tc.c`), búfer staging para `glBufferSubData` en Adreno, caché persistente de binarios de shaders y opciones de **Detalle del dibujo** y **Efectos ligeros**.
-- **Reemplazos nativos ARM64 en rutas calientes:** teselador `libtess2`, descompresión `libdeflate 1.25`, compresión DXT5 NEON, mezcla de audio en C + salto de silencios, pool lock-free para bloques pequeños, readahead secuencial de 256 KB, condvars `CLOCK_MONOTONIC` por objeto, ADPF (`APerformanceHintManager`) y timers de animación en 0 Hz al atenuar la pantalla inferior.
+- **Lazy JIT ARM64 NEON:** más de 90 instrucciones SSE/SSE2 compiladas nativamente a ARM64 NEON, llamadas directas enlazadas, fusión de comparación+salto, atómicas LSE, `REP STOS`/`MOVS` vectorizados y caché por build indexada por SHA-256 (`user/jit_cache/<sha256>/`).
+- **50% menos trabajo de GPU en combates + ahorro de ancho de banda TBDR:** iluminación del suelo en 16 bits (`RGBA16F`), más de 4.600 llamadas GL redundantes eliminadas por frame (`gl_state.c` + caché de bindings `gl_es.c` para `glBindTexture`/`glBindBuffer`), descarte TBDR `glInvalidateFramebuffer(GL_DEPTH, GL_STENCIL)` antes del swap para Adreno/Mali, S3TC/DXT5 hardware autoverificado (`gl_s3tc.c`), búfer staging para `glBufferSubData` en Adreno, caché persistente de binarios de shaders y opciones de **Detalle del dibujo** y **Efectos ligeros**.
+- **Reemplazos nativos ARM64 y bucles sin desperdicio:** teselador `libtess2`, descompresión `libdeflate 1.25`, compresión DXT5 NEON, mezcla de audio en C + salto de silencios, pool lock-free para bloques pequeños, `SDL_GetPerformanceCounter` sin mutex, readahead secuencial de 256 KB, condvars `CLOCK_MONOTONIC` por objeto, ADPF (`APerformanceHintManager`), deduplicación FNV-1a en C del panel, timers en 0 Hz al atenuar la pantalla inferior, pausa de la píldora táctil oculta y sondeo pasivo de Steam a 0.2 Hz.
 
 ---
 
@@ -57,17 +57,18 @@
 - **`v1.0.0` (Completada):** Primer hito jugable completo — rebrand MewDroid DS, integración con Steam (Descarga directa, Cloud y Logros), soporte Beta, Sin HUD arriba nativo y Configuración DS personalizable in-game.
 - **`v1.0.1` (Completada — QoL + Steam Cloud arreglado):** Corrección integral de Steam Cloud (`%WinAppDataRoaming%`, `CompleteAppUploadBatchBlocking`, hooks `FlushFileBuffers`/`-journal`/rename y migración de saves offline), botón manual *Sincronizar Cloud ahora* con diálogo de conflictos, exportar/importar respaldos `.zip` y auto-pausa al cerrar la tapa.
 - **`v1.0.2` (Completada — Eficiencia energética y anti-borrado):** Condvars `CLOCK_MONOTONIC` por objeto, eliminación de *busy-waits*, 70% menos spin en `SDL_DelayPrecise`, S3TC selectivo, `mew_housecat_hook` optimizado, `REP STOS`/`MOVS` vectorizados, protección anti-borrado en primer inicio de Cloud y confirmación real en logros.
-- **`v1.0.3` (Actual — Sincronización upstream 0.6.1, Descargador 16 workers, 7 idiomas, Perfiles AMOLED y Firma persistente):** Integración completa de las mejoras de JIT ARM64 NEON / GPU / runtime de `mewdroid-duo` hasta `0.6.1`, descarte TBDR de depth/stencil en Adreno, caché GL ampliada, timers en 0 Hz al reposar el panel inferior, descargador de Steam con 16 workers y 4 CDNs, menú de inicio en 7 idiomas, perfiles AMOLED/Eco granulares (negro puro por defecto, sin tocar brillo), corrección de alineación de la patita de gato en el Launcher, licencia GPLv3+ y firma persistente para actualizaciones directas en Obtainium.
+- **`v1.0.3` (Completada — Sincronización upstream 0.6.1, Descargador 16 workers, 7 idiomas, Perfiles AMOLED y Firma persistente):** Integración completa de las mejoras de JIT ARM64 NEON / GPU / runtime de `mewdroid-duo` hasta `0.6.1`, descarte TBDR de depth/stencil en Adreno, caché GL ampliada, timers en 0 Hz al reposar el panel inferior, descargador de Steam con 16 workers y 4 CDNs, menú de inicio en 7 idiomas, perfiles AMOLED/Eco granulares, corrección de alineación de la patita de gato en el Launcher, licencia GPLv3+ y firma persistente para actualizaciones directas en Obtainium.
+- **`v1.0.4` (Actual — Auditoría profunda del sistema, paridad Butch Jobs 1.2.21765 y cero desperdicio):** Compatibilidad dinámica `mew_build` del panel/HUD para Butch Jobs `1.2.21765`, guarda anti-crash en JIT para builds Beta no listadas, carga determinista ordenada de mods, caché GLES de `glBindTexture`/`glBindBuffer`, reloj `SDL_GetPerformanceCounter` sin mutex, deduplicación FNV-1a sin asignaciones + backoff al pensar en combate, 25× menos despertares ociosos de Steam CM3, cero despertares/GC de la píldora oculta y liberación de ~6–8 MB de RAM de bitmaps de carga.
 
 ---
 
 ## Instalación y uso
 
-1. Instala `MewDroid-DS-1.0.3.apk` desde [Releases](../../releases) (o actualízalo con **Obtainium**):
+1. Instala `MewDroid-DS-1.0.4.apk` desde [Releases](../../releases) (o actualízalo con **Obtainium**):
    ```sh
-   adb install -r out/MewDroid-DS-1.0.3.apk
+   adb install -r out/MewDroid-DS-1.0.4.apk
    ```
-   - **Obtainium y actualizaciones sin perder datos (`v1.0.3+`):** A partir de `v1.0.3`, las releases oficiales se firman siempre con la misma clave persistente de lanzamiento, por lo que todas las futuras actualizaciones se instalan encima **sin volver a descargar el juego ni volver a iniciar sesión en Steam**. *(Si vienes de `v1.0.2` o anterior, sincroniza/respalda tus partidas una vez, desinstala el APK viejo y realiza una instalación limpia de `v1.0.3`; de ahí en adelante será automático.)*
+   - **Obtainium y actualizaciones sin perder datos (`v1.0.3+`):** A partir de `v1.0.3`, las releases oficiales se firman siempre con la misma clave persistente de lanzamiento, por lo que todas las futuras actualizaciones se instalan encima **sin volver a descargar el juego ni volver a iniciar sesión en Steam**. *(Si vienes de `v1.0.2` o anterior, sincroniza/respalda tus partidas una vez, desinstala el APK viejo y realiza una instalación limpia; de ahí en adelante es automático.)*
    - *(El APK mantiene `io.github.espi0207.mewdroidduo` como `applicationId` por defecto; define `MEW_APP_ID` al compilar si prefieres una instalación paralela).*
 2. Aporta tu propia copia legal de **Mewgenics** (`Mewgenics.exe` + `resources.gpak`, ~5.1 GB):
    - **Opción 1 (Integrada):** Inicia sesión con tu cuenta de Steam en el Launcher y descárgalo directo (Estable o Beta).

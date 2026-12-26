@@ -6,6 +6,7 @@
  */
 #define _GNU_SOURCE
 #include "w64.h"
+#include "mew_build.h"
 #include "mew_scan.h"
 #include <fcntl.h>
 #include <SDL3/SDL.h>
@@ -251,13 +252,13 @@ static int hab_falta(uint64_t u, uint64_t h)
  * +0x10 → punteros. Es lo que recorre el propio juego (p. ej. 0x140361020); si el mundo no tiene el tipo, mira el de
  * arriba, *(*mundo)+0x18 (0x140049b40). */
 #define T_CHARACTER 0x1f9
-#define T_COMBATMENU 0x222
-#define T_LEVEL 0x4be
-#define T_TURNCONTROL 0x855
-#define T_HOUSE 0x446
-#define T_FURNITUREGRID 0x3ed
-#define T_HOUSECAT 0x448
-#define T_TACTICSTEST 0x7c7
+#define T_COMBATMENU (mew_build ? (int)mew_build->menu : 0x222)
+#define T_LEVEL (mew_build ? (int)mew_build->level : 0x4be)
+#define T_TURNCONTROL (mew_build ? (int)mew_build->turn : 0x855)
+#define T_HOUSE (mew_build ? (int)mew_build->house : 0x446)
+#define T_FURNITUREGRID (mew_build ? (int)mew_build->grid : 0x3ed)
+#define T_HOUSECAT (mew_build ? (int)mew_build->housecat : 0x448)
+#define T_TACTICSTEST (mew_build ? (int)mew_build->tactics : 0x7c7)
 static uint64_t mundo_de(uint64_t comp) { uint64_t e = rd_q(comp + 0x18); return e ? rd_q(e + 8) : 0; }
 static uint64_t lista_de(uint64_t mundo, int tipo, int *n)
 {
@@ -494,8 +495,8 @@ static void unit_json(jbuf *b, uint64_t u, int full)
          * PlayerBrain+0x3f8 (1 = preparado): "prep". Sacado comparando volcados con y sin algo preparado (18-dic). */
         uint64_t br = rd_q(u + 0x68), vt = 0;
         if (br && mew_syms.vt_player_brain && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == mew_syms.vt_player_brain && rd_q(br + 0x38) == u) {
-            uint64_t s = rd_q(br + 0x3d8);
-            int prep = 0; rd_i(br + 0x3f8, &prep);
+            uint64_t s = rd_q(br + (mew_build ? mew_build->selection : 0x3d8u));
+            int prep = 0; rd_i(br + (mew_build ? mew_build->prepared : 0x3f8u), &prep);
             jb(b, ",\"prep\":%d", prep == 1);
             if (!s) jb(b, ",\"sel\":\"no\"");
             else if (s == rd_q(u + 0xd0)) jb(b, ",\"sel\":\"mov\"");
@@ -513,16 +514,26 @@ static void unit_json(jbuf *b, uint64_t u, int full)
 /* {"turnos":N,"ahora":{ficha},"todos":[{ficha corta}…]} o null si no hay combate a la vista. */
 /* se ha pulsado «salir al menú» y el título aún no se ha abierto: lo que quede de la casa o del combate ya no cuenta */
 static volatile int g_saliendo;
+static uint64_t g_live_hash;
+static int g_live_had;
 /* Anota en el registro cuándo empieza y deja de haber datos de combate, y por qué (1 salida, 2 sin nivel, 3 sin personaje). */
 static jstring sin_combate(int por)
 {
     static int antes = -1;
     if (por != antes) w64_log("[panel] combate: %s (turno %d)", por == 0 ? "con datos" : por == 1 ? "el juego se cierra" : por == 2 ? "no hay nivel" : "no hay personaje", g_turns);
     antes = por;
+    if (por != 0) { g_live_had = 0; g_live_hash = 0; }
     return NULL;
 }
 
-JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, jclass c)
+static uint64_t fnv1a64(const char *s, size_t n)
+{
+    uint64_t h = 14695981039346656037ull;
+    for (size_t i = 0; i < n; i++) { h ^= (uint8_t)s[i]; h *= 1099511628211ull; }
+    return h ? h : 1;
+}
+
+JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, jclass c, jboolean force)
 {
     (void)c;
     if (!mew_syms.panel_mem_ok) return NULL;
@@ -541,10 +552,10 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
     jb(&b, "{\"turnos\":%d,\"ahora\":", g_turns);
     unit_json(&b, u, 1);
     if (g_finoff >= 0) jb(&b, ",\"tf\":%d", g_finoff);             /* ¿«Terminar turno» apagado? */
-    /* Fin del combate: las marcas de glaiel::Level (0x140361267). +0x1a8 victoria (no queda nadie hostil en pie ni faltan
-     * oleadas) y +0x1aa derrota; el juego las quita si al final sale otro enemigo. Sin nivel a la vista, no se manda. */
+    /* Fin del combate: las marcas de glaiel::Level (0x140361267). +result victoria (no queda nadie hostil en pie ni faltan
+     * oleadas) y +result+2 derrota; el juego las quita si al final sale otro enemigo. Sin nivel a la vista, no se manda. */
     uint8_t fin[3] = { 0 };
-    if (vol_read(nv + 0x1a8, fin, 3)) jb(&b, ",\"fin\":%d", fin[0] ? 1 : fin[2] ? 2 : 0);
+    if (vol_read(nv + (mew_build ? mew_build->result : 0x1a8u), fin, 3)) jb(&b, ",\"fin\":%d", fin[0] ? 1 : fin[2] ? 2 : 0);
     /* Orden de turnos: la cola del gestor de turnos (glaiel::TurnControl), +0x118 → lista enlazada; nodo: +0x18 personaje,
      * +0x20 su número de serie (el de personaje−8), +0x28 número de turno. +0x128 = el nodo de ahora. Quién se salta:
      * como el juego en 0x1408ec340, un abatido no juega salvo +0xcd8 o que tenga una habilidad con +0x79. */
@@ -570,6 +581,10 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeLive(JNIEnv *e, 
     jb(&b, ",\"todos\":[");
     for (int i = 0; i < nc && b.n < sizeof out - 2400; i++) { if (i) jb(&b, ","); unit_json(&b, ch[i], 0); }
     jb(&b, "]}");
+    uint64_t h = fnv1a64(out, b.n);
+    if (!force && g_live_had && h == g_live_hash) return (*e)->NewStringUTF(e, "="); /* unchanged sentinel: 1-byte string, zero JSON/GC churn */
+    g_live_had = 1;
+    g_live_hash = h;
     return (*e)->NewStringUTF(e, out);
 }
 
@@ -1032,18 +1047,21 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     {
         char md[1100], arg[4096] = "";
         snprintf(md, sizeof md, "%s/mods", w64_gamedir);
-        DIR *d = opendir(md);
-        if (d) {
-            struct dirent *e; int n = 0;
-            while ((e = readdir(d))) {
+        /* por orden de nombre: si dos mods tocan lo mismo, que gane siempre el mismo (readdir los da como caigan) */
+        struct dirent **v; int cuantos = scandir(md, &v, NULL, alphasort), n = 0;
+        if (cuantos >= 0) {
+            for (int i = 0; i < cuantos; i++) {
+                struct dirent *e = v[i];
                 if (e->d_name[0] == '.' || e->d_name[0] == '_' || strchr(e->d_name, ' ')) continue;
                 char full[1400]; struct stat st;
                 snprintf(full, sizeof full, "%s/%s", md, e->d_name);
                 if (stat(full, &st) || !S_ISDIR(st.st_mode)) continue;
                 size_t l = strlen(arg);
+                if (l + strlen(e->d_name) + 40 > sizeof arg) { w64_log("[mods] no cabe %s", e->d_name); continue; }
                 snprintf(arg + l, sizeof arg - l, "%sC:\\Game\\mods\\%s", n++ ? " " : "-modpaths ", e->d_name);
             }
-            closedir(d);
+            for (int i = 0; i < cuantos; i++) free(v[i]);
+            free(v);
             if (n) { setenv("W64_ARGS", arg, 1); w64_log("[mods] %s", arg); }
         }
     }

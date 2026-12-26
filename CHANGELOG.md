@@ -6,6 +6,26 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.4 — 2026-12-26
+Deep system-wide audit — **Butch Jobs `1.2.21765` full panel/HUD parity, JIT crash guard, GLES bind-state deduplication, lock-free performance clock, and zero-waste background wakeups** *(first seamless in-place Obtainium update over `v1.0.3`)*:
+
+### Compatibility & Stability Fixes
+- **Full Butch Jobs DLC (`1.2.21765`) Panel & Clean Top HUD Compatibility (`runtime/src/mew_scan.c`, `android/native/android_main.c`, `Prepare.java`):**
+  - Replaced hardcoded Stable `1.1.21239` ECS type IDs, vtable addresses, and combat offsets (`T_COMBATMENU`, `T_LEVEL`, `T_TURNCONTROL`, `T_HOUSE`, `T_FURNITUREGRID`, `T_HOUSECAT`, `T_TACTICSTEST`, `selection`, `prepared`, `result`) with dynamic `mew_build` dispatch so **both** Stable `1.1.21239` and Butch Jobs `1.2.21765` get full live combat/house panel data, adventure-box actions, and Clean Top HUD.
+  - Bumped `PANEL_FORMAT` (`5` → `6`) so existing installs automatically refresh `files/panel/` with Butch Jobs artwork.
+- **Unlisted Beta / Custom Build Crash Guard (`runtime/src/w64_jit.c`):** Guarded `box_serve()` against `mew_build == NULL` using `g_hooks` / `mew_syms` fallback so unlisted Beta executables never NULL-deref when interacting with the adventure box.
+- **Deterministic Mod Load Order (`android/native/android_main.c`):** Switched `-modpaths` folder discovery from filesystem-order `readdir()` to sorted `scandir(..., alphasort)` with buffer-overflow protection.
+
+### Runtime, GPU & Battery Optimizations (Zero Visual Compromise)
+- **GLES Texture & Buffer Bind-State Cache (`runtime/src/gl_es.c`, `runtime/src/gl_bridge.c`):** Deduplicated redundant `glBindTexture` (`GL_TEXTURE_2D` / `GL_TEXTURE_2D_ARRAY` per texture unit) and global `glBindBuffer(GL_ARRAY_BUFFER)` calls (leaving VAO-local `GL_ELEMENT_ARRAY_BUFFER` untouched), with safe invalidation on frame swap (`w64_gl_es_forget`, also fixing `g_active_tex_enum` drift), context switch, `glDeleteTextures`, `glDeleteBuffers`, and internal TBO prep.
+- **Lock-Free `SDL_GetPerformanceCounter` (`runtime/src/sdl_bridge.c`):** Replaced per-call `pthread_mutex_lock`/`unlock` in `game_clock()` with acquire/release atomics (`__atomic_load_n` / `__atomic_store_n`), eliminating hundreds of mutex operations per frame on the hot render/physics loop.
+- **Zero-Alloc Combat Panel Deduplication & Adaptive Thinking Backoff (`android/native/android_main.c`, `MewPanel.java`):**
+  - Added 64-bit FNV-1a hashing in `nativeLive(force)` returning a 1-byte `"="` unchanged sentinel instead of allocating and passing 4–10 KB JSON strings over JNI every poll when nothing changed.
+  - Fixed `MewPanel.frame()` keeping active polling pinned while thinking in combat (`return changed || inCombat` → `return changed`), allowing adaptive idle backoff while preserving instant ~45 ms wakeup on any touch, gamepad input, or turn change.
+- **25× Fewer Idle Steam Wakeups (`SteamClientService.kt`):** Raised JavaSteam `runWaitCallbacks` idle timeout from `200 ms` (5 Hz) to `5000 ms` (0.2 Hz) — incoming Steam packets still wake immediately via `BlockingQueue.poll`.
+- **Zero Hidden Touch-Pill Wakeups & `GradientDrawable` GC Churn (`MewActivity.java`):** Stopped the `180 ms` `syncTask` loop whenever the touch pill is hidden during gamepad play and cached `(rm, mh)` state in `syncPillState()` so `styleBtn()` only allocates drawables when button states actually change.
+- **Freed ~6–8 MB Native Bitmap RAM After Loading (`MewLoadingSceneView.java`):** Recycled loading background and DS emblem bitmaps in `onDetachedFromWindow()` and hoisted per-frame `posCow`/`posTux` arrays out of `onDraw()`.
+
 ## MewDroid DS 1.0.3 — 2026-12-26
 Major **Upstream Sync (`mewdroid-duo` up to `0.6.1`) + Battery/GPU Overhaul + 4× Faster Steam Depot Downloader + Full 7-Language Start Menu + Granular AMOLED Profiles + Persistent Release Signing (Obtainium)**:
 

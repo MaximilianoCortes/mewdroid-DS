@@ -214,13 +214,21 @@ SDL_GLContext w64_sdl_contexto;
  * whole pause as one frame and pays back the averaged spike with 0-delta steps (frozen picture on resume). */
 uint64_t w64_qpc(void);
 static pthread_mutex_t g_clock_mx = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t g_clock_seq;
 static uint64_t g_clock_bg, g_clock_off;
 static uint64_t game_clock(void)
 {
-    pthread_mutex_lock(&g_clock_mx);
-    uint64_t t = (g_clock_bg ? g_clock_bg : w64_qpc()) - g_clock_off;
-    pthread_mutex_unlock(&g_clock_mx);
-    return t;
+    uint32_t s1, s2;
+    uint64_t bg, off;
+    do {
+        s1 = __atomic_load_n(&g_clock_seq, __ATOMIC_ACQUIRE);
+        if (s1 & 1u) continue;
+        bg = __atomic_load_n(&g_clock_bg, __ATOMIC_RELAXED);
+        off = __atomic_load_n(&g_clock_off, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        s2 = __atomic_load_n(&g_clock_seq, __ATOMIC_RELAXED);
+    } while (s1 != s2);
+    return (bg ? bg : w64_qpc()) - off;
 }
 static bool SDLCALL clock_watch(void *ud, SDL_Event *e)
 {
@@ -228,8 +236,19 @@ static bool SDLCALL clock_watch(void *ud, SDL_Event *e)
     if (e->type != SDL_EVENT_WILL_ENTER_BACKGROUND && e->type != SDL_EVENT_DID_ENTER_FOREGROUND) return true;
     pthread_mutex_lock(&g_clock_mx);
     uint64_t now = w64_qpc(), away = 0;
-    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) { if (!g_clock_bg) g_clock_bg = now; }
-    else if (g_clock_bg) { away = now - g_clock_bg; g_clock_off += away; g_clock_bg = 0; }
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
+        if (!g_clock_bg) {
+            __atomic_store_n(&g_clock_seq, g_clock_seq + 1, __ATOMIC_RELEASE);
+            __atomic_store_n(&g_clock_bg, now, __ATOMIC_RELAXED);
+            __atomic_store_n(&g_clock_seq, g_clock_seq + 1, __ATOMIC_RELEASE);
+        }
+    } else if (g_clock_bg) {
+        away = now - g_clock_bg;
+        __atomic_store_n(&g_clock_seq, g_clock_seq + 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_clock_off, g_clock_off + away, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_clock_bg, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_clock_seq, g_clock_seq + 1, __ATOMIC_RELEASE);
+    }
     pthread_mutex_unlock(&g_clock_mx);
     if (away) w64_log("[sdl] game clock skipped %.1f s in the background", (double)away / 1e7);
     return true;

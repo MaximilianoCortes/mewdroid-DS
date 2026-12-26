@@ -250,6 +250,8 @@ extern int  mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest) WEAK;
 extern void mew_box_done(uint64_t dest, uint64_t cat, int ok) WEAK;
 extern void mew_nulo(uint64_t fn, uint64_t rsp) WEAK;
 
+static const MewBuild *g_hooks;         /* mew_build, or in a build nobody has listed only the null guards that were found */
+
 /* Put a cat in (or out of) the adventure box from the game's own thread; see tools/mew_box_patch.py. */
 static void box_serve(SeCpu *sc)
 {
@@ -262,12 +264,14 @@ static void box_serve(SeCpu *sc)
     c2.rcx = dest;
     c2.rdx = cat;
     c2.rsp = ((c2.rsp - 0x800ull) & ~0xFull) - 8ull;    /* as after a call: rsp % 16 == 8 */
-    wr64(c2.rsp, mew_build->hooks[MEW_BOX]);
-    dispatch(&c2, mew_build->place_cat);
+    uint64_t box_va = g_hooks && g_hooks->hooks[MEW_BOX] ? g_hooks->hooks[MEW_BOX] : mew_syms.va_box_hook;
+    uint64_t place_va = mew_build && mew_build->place_cat ? mew_build->place_cat : mew_syms.va_box_move;
+    if (!box_va || !place_va) return;
+    wr64(c2.rsp, box_va);
+    dispatch(&c2, place_va);
     mew_box_done(dest, cat, rd64((cat & 0x00FFFFFFFFFFFFFFull) + 0xe8ull) == dest);
 }
 
-static const MewBuild *g_hooks;         /* mew_build, or in a build nobody has listed only the null guards that were found */
 static int32_t jit_entry_hook(SeCpu *sc, uint64_t va)
 {
     uint64_t rcx = sc->r[1];

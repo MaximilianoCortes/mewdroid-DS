@@ -6,6 +6,7 @@
  * hardcoding Steam 1.1.21239 RVAs or crashing on shifted addresses.
  */
 #include "mew_scan.h"
+#include "mew_build.h"
 #include "w64.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -275,56 +276,56 @@ static void parse_sections(uint64_t base, uint64_t size)
     if (dlo < dhi) { mew_syms.data_lo = dlo; mew_syms.data_hi = dhi; }
 }
 
-static void populate_known_1_1_21239(void)
+static void populate_from_build(const MewBuild *b)
 {
     mew_syms.is_known_build = 1;
     mew_syms.panel_mem_ok   = 1;
 
     /* HLE libraries */
-    mew_syms.va_dxt5_image       = 0x140A24760ull;
-    mew_syms.va_tinfl_decompress = 0x140B8FF30ull;
+    mew_syms.va_dxt5_image       = b->dxt5;
+    mew_syms.va_tinfl_decompress = b->tinfl;
 
     /* JIT direct native offloads */
-    mew_syms.va_malloc       = 0x140d6d1f8ull;
-    mew_syms.va_malloc_thunk = 0x140d4cb40ull;
-    mew_syms.va_free         = 0x140d6d140ull;
-    mew_syms.va_free_thunk   = 0x140d4cb24ull;
-    mew_syms.va_strmap_find  = 0x140124df0ull;
-    mew_syms.va_memcmp       = 0x140dabee0ull;
+    mew_syms.va_malloc       = b->malloc;
+    mew_syms.va_malloc_thunk = b->jmp_malloc;
+    mew_syms.va_free         = b->free;
+    mew_syms.va_free_thunk   = b->jmp_free;
+    mew_syms.va_strmap_find  = b->strmap_find;
+    mew_syms.va_memcmp       = b->memcmp;
 
     /* Entry hooks */
-    mew_syms.va_log_hook      = 0x140952760ull;
-    mew_syms.va_turn_hook     = 0x14010A9B0ull;
-    mew_syms.va_housecat_hook = 0x1401FACC0ull;
-    mew_syms.va_box_hook      = 0x1400AE7C0ull;
-    mew_syms.va_box_move      = 0x1402E88D0ull;
-    mew_syms.va_event_hook    = 0x140913A90ull;
-    mew_syms.va_titulo_hook   = 0x1401B8A90ull;
-    mew_syms.va_pausa_hook    = 0x140289D90ull;
-    mew_syms.va_salir_hook    = 0x14029F2C0ull;
-    mew_syms.va_nulo_1        = 0x14004EEC0ull;
-    mew_syms.va_nulo_2        = 0x14095B770ull;
+    mew_syms.va_log_hook      = b->hooks[MEW_LOG];
+    mew_syms.va_turn_hook     = b->hooks[MEW_TURN];
+    mew_syms.va_housecat_hook = b->hooks[MEW_HOUSECAT];
+    mew_syms.va_box_hook      = b->hooks[MEW_BOX];
+    mew_syms.va_box_move      = b->place_cat;
+    mew_syms.va_event_hook    = b->hooks[MEW_EVENT];
+    mew_syms.va_titulo_hook   = b->hooks[MEW_TITLE];
+    mew_syms.va_pausa_hook    = b->hooks[MEW_PAUSE];
+    mew_syms.va_salir_hook    = b->hooks[MEW_QUIT];
+    mew_syms.va_nulo_1        = b->hooks[MEW_MAKE_SOUND];
+    mew_syms.va_nulo_2        = b->hooks[MEW_PLAY_SOUND];
 
     /* Vtables (known fallbacks; RTTI also resolves them dynamically) */
-    mew_syms.vt_character      = 0x140f12b58ull;
-    mew_syms.vt_player_brain   = 0x140f8aac8ull;
-    mew_syms.vt_corpse_status  = 0x140f787a0ull;
-    mew_syms.vt_combat_menu    = 0x141120d40ull;
-    mew_syms.vt_level          = 0x141120f10ull;
-    mew_syms.vt_turn_control   = 0x1411212b0ull;
-    mew_syms.vt_house          = 0x140f10158ull;
-    mew_syms.vt_furniture_grid = 0x140efcde8ull;
-    mew_syms.vt_tactics_test   = 0x140f0f4b8ull;
+    mew_syms.vt_character      = b->character_vt;
+    mew_syms.vt_player_brain   = b->brain_vt;
+    mew_syms.vt_corpse_status  = b->corpse_vt;
+    mew_syms.vt_combat_menu    = b->menu_vt;
+    mew_syms.vt_level          = b->level_vt;
+    mew_syms.vt_turn_control   = b->turn_vt;
+    mew_syms.vt_house          = b->house_vt;
+    mew_syms.vt_furniture_grid = b->grid_vt;
+    mew_syms.vt_tactics_test   = b->tactics_vt;
 
     /* Panel globals & guest helpers */
-    mew_syms.va_director      = 0x1413dac30ull;
-    mew_syms.va_est_tabla     = 0x1413c48b0ull;
-    mew_syms.va_faction_table = 0x1413c455eull;
-    mew_syms.va_cat_stats     = 0x1400c1820ull;
-    mew_syms.va_cat_maxhp     = 0x1400c2360ull;
-    mew_syms.va_cat_iskitten  = 0x1400d3130ull;
-    mew_syms.va_room_effects  = 0x1402eabe0ull;
-    mew_syms.va_room_comfort  = 0x1402ea8c0ull;
+    mew_syms.va_director      = b->campaign;
+    mew_syms.va_est_tabla     = b->statuses;
+    mew_syms.va_faction_table = b->friends;
+    mew_syms.va_cat_stats     = b->stats;
+    mew_syms.va_cat_maxhp     = b->max_hp;
+    mew_syms.va_cat_iskitten  = b->kitten;
+    mew_syms.va_room_effects  = b->effects;
+    mew_syms.va_room_comfort  = b->comfort;
 }
 
 static void resolve_rtti_vtables(void)
@@ -341,19 +342,15 @@ static void resolve_rtti_vtables(void)
 }
 
 /*
- * Pattern-scan fallback for non-1.1.21239 builds (e.g. 1.2.x Beta).
+ * Pattern-scan fallback for non-listed builds (e.g. future 1.2.x Beta).
  * Every candidate must match uniquely in .text and resolve cleanly via .pdata;
  * otherwise it stays 0 so Cranelift JIT executes the guest function safely.
  */
 static void resolve_beta_aob(void)
 {
-    /* miniz tinfl_decompress: distinctive Adler-32 / zlib header check + bit-buffer magic (0xFFF1 = 65521) */
     uint64_t hit = mew_aob_scan_unique(mew_syms.text_lo, mew_syms.text_hi,
-        "B8 F1 FF 00 00"); /* placeholder constant anchor only if unique in miniz; refined per-beta */
+        "B8 F1 FF 00 00");
     (void)hit;
-    /* Note: without a Beta 1.2.x binary to validate exact instruction sequences, we keep
-     * unsafe HLE overrides and struct-offset guest calls at 0 (safe degradation: JIT runs
-     * guest code cleanly with zero crash risk). RTTI vtables above ARE resolved dynamically. */
 }
 
 void mew_scan_init(uint64_t base, uint64_t size, uint64_t entry,
@@ -378,8 +375,10 @@ void mew_scan_init(uint64_t base, uint64_t size, uint64_t entry,
 
     int header_match = (base == 0x140000000ull && size == 22495232u && entry == 0x140d3e8acull);
     int sha_match    = (mew_syms.exe_sha256[0] && strcmp(mew_syms.exe_sha256, KNOWN_BUILD_SHA256) == 0);
-    if (header_match || sha_match) {
-        populate_known_1_1_21239();
+    if (mew_build) {
+        populate_from_build(mew_build);
+    } else if (header_match || sha_match) {
+        populate_from_build(&mew_stable);
     } else {
         resolve_beta_aob();
     }
@@ -404,6 +403,7 @@ void mew_scan_resolve_hooks_from_file(const uint8_t *raw_exe, size_t raw_len)
     if (!raw_exe || raw_len < 4096) return;
     uint32_t pe = u32_at(raw_exe + 0x3c);
     if (pe > 3000 || pe + 24 + 64 > raw_len || memcmp(raw_exe + pe, "PE\0\0", 4) != 0) return;
+    uint32_t timestamp = u32_at(raw_exe + pe + 8);
     uint32_t entry_rva = u32_at(raw_exe + pe + 24 + 16);
     uint64_t base      = u64_at(raw_exe + pe + 24 + 24);
     uint32_t size      = u32_at(raw_exe + pe + 24 + 56);
@@ -413,8 +413,10 @@ void mew_scan_resolve_hooks_from_file(const uint8_t *raw_exe, size_t raw_len)
     mew_syms.image_size  = size;
     mew_syms.entry       = base + entry_rva;
     mew_sha256_hex(raw_exe, raw_len, mew_syms.exe_sha256);
-    if ((base == 0x140000000ull && size == 22495232u && mew_syms.entry == 0x140d3e8acull)
-        || strcmp(mew_syms.exe_sha256, KNOWN_BUILD_SHA256) == 0) {
-        populate_known_1_1_21239();
+    const MewBuild *b = mew_identify(base, size, entry_rva, timestamp);
+    if (b) {
+        populate_from_build(b);
+    } else if (strcmp(mew_syms.exe_sha256, KNOWN_BUILD_SHA256) == 0) {
+        populate_from_build(&mew_stable);
     }
 }

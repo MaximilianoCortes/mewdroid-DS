@@ -36,7 +36,7 @@ import java.nio.charset.Charset;
  */
 final class MewPanel extends Presentation {
     static native byte[] nativePollLog();
-    static native String nativeLive();
+    static native String nativeLive(boolean force);
     static native void nativeCaja(long id);
     static native String nativeCajaEstado();
     static native String nativeGatos(boolean todo);
@@ -288,10 +288,15 @@ final class MewPanel extends Presentation {
             }
             byte[] raw = nativePollLog();
             if (raw != null) { remember(new String(raw, CP1252)); changed = true; }
-            String live = nativeLive();
-            if (live == null) live = "";
-            if (raw == null && live.equals(lastLive)) return changed || inCombat;
-            lastLive = live;
+            String live = nativeLive(lastLive == null);
+            if ("=".equals(live)) {
+                if (raw == null) return changed;
+                live = lastLive != null ? lastLive : "";
+            } else {
+                if (live == null) live = "";
+                if (raw == null && live.equals(lastLive)) return changed;
+                lastLive = live;
+            }
             changed = true;
             String lines = raw == null ? "" : new String(raw, CP1252);
             web.evaluateJavascript("mew.recibir(" + JSONObject.quote(lines) + "," + (live.isEmpty() ? "null" : live) + ")", null);

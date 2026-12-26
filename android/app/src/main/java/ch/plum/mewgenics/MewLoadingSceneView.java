@@ -61,6 +61,8 @@ final class MewLoadingSceneView extends View {
     private final Path hillCrestLine = new Path();
     private final RectF tmpRect = new RectF();
     private final Matrix bgMat = new Matrix();
+    private final float[] posCow = new float[2];
+    private final float[] posTux = new float[2];
 
     private long startMs;
     private boolean running;
@@ -104,6 +106,8 @@ final class MewLoadingSceneView extends View {
 
     @Override protected void onDetachedFromWindow() {
         running = false;
+        if (bg != null && !bg.isRecycled()) bg.recycle();
+        if (dsEmblem != null && !dsEmblem.isRecycled()) dsEmblem.recycle();
         super.onDetachedFromWindow();
     }
 
@@ -140,7 +144,7 @@ final class MewLoadingSceneView extends View {
         // 1. Hillside world opens up FIRST (0.00s..0.42s) so the DS visibly arrives INTO the world!
         float bgAlpha = smooth(t / 0.42f);
         if (bgAlpha > 0.01f) {
-            if (bg != null) {
+            if (bg != null && !bg.isRecycled()) {
                 bmpP.setAlpha((int) (255 * bgAlpha));
                 bgMat.reset();
                 bgMat.setScale(VW / bg.getWidth(), VH / bg.getHeight());
@@ -191,8 +195,8 @@ final class MewLoadingSceneView extends View {
         //    3.80 - 6.85s : Both hop-walk together up the footpath to the house doorway
         //    6.85 - 7.95s : Tux hops inside, Cow waves goodbye then hops inside
         //    7.95s+       : One-shot cozy hold (warm lit window & chimney smoke)
-        float[] posCow = new float[2];
-        float[] posTux = new float[2];
+        posCow[0] = 0f; posCow[1] = 0f;
+        posTux[0] = 0f; posTux[1] = 0f;
         float scCow = 0.56f, scTux = 0.56f;
         float hopCow = 0f, hopTux = 0f;
         float cowGroundY = COW_HILL_Y, tuxGroundY = TUX_HILL_Y;
@@ -365,7 +369,7 @@ final class MewLoadingSceneView extends View {
      * and puffs away cleanly!
      */
     private void drawLandingDs(Canvas c, float t, float bgAlpha) {
-        if (dsEmblem == null) return;
+        if (dsEmblem == null || dsEmblem.isRecycled()) return;
 
         float aspect = (float) dsEmblem.getWidth() / Math.max(1, dsEmblem.getHeight());
         float cx, cy, dh, rot = 0f, sx = 1f, sy = 1f;

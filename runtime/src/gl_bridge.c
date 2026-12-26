@@ -442,6 +442,7 @@ static void SDL_GL_SwapWindow_(CPU *c)
     if ((g_frames % 60) == 1) { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
     hint_frame(now);
     { void w64_glstate_forget(void); w64_glstate_forget(); }
+    { extern void w64_gl_es_forget(void) __attribute__((weak)); if (w64_gl_es_forget) w64_gl_es_forget(); }
     { void w64_gles_discard_default_ds(void); w64_gles_discard_default_ds(); }
     if (!g_fstat) RET(SDL_GL_SwapWindow(w));
     fstat_frame(now);

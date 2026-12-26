@@ -20,7 +20,7 @@ import java.util.Arrays;
  */
 final class Prepare {
     /** Raise it when panelkit writes something different. */
-    private static final int PANEL_FORMAT = 5;
+    private static final int PANEL_FORMAT = 6;
     private static final String PREF_PANEL_FAILED = "panel_failed";
 
     private static volatile Thread thread;

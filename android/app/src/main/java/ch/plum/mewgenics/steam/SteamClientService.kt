@@ -234,7 +234,7 @@ object SteamClientService {
         pumpJob = scope.launch {
             while (isActive && client === sc) {
                 try {
-                    mgr.runWaitCallbacks(200L)
+                    mgr.runWaitCallbacks(5000L)
                 } catch (e: Exception) {
                     if (isActive) Log.w(TAG, "Callback loop exception: ${e.message}")
                     delay(250L)

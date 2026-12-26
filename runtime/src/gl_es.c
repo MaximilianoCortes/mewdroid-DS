@@ -970,7 +970,32 @@ static uint32_t g_bound_tbo_buf;
 static uint32_t g_active_tex_unit;
 static uint32_t g_active_tex_enum;
 static uint32_t g_bound_tbo_tex[TBO_TEX_UNITS];
+#define BIND_UNKNOWN UINT32_MAX
+static uint32_t g_bound_tex2d[TBO_TEX_UNITS];
+static uint32_t g_bound_tex2d_arr[TBO_TEX_UNITS];
+static uint32_t g_bound_array_buf = BIND_UNKNOWN;
+static int g_bind_cache_on = -1;
 static int g_tbo_reattach_needed = -1; /* 1 on ARM Mali or after glTexBuffer 0x501/0x502, 0 on Adreno */
+
+void w64_gl_es_forget(void)
+{
+    g_active_tex_enum = 0;
+    g_bound_array_buf = BIND_UNKNOWN;
+    for (uint32_t u = 0; u < TBO_TEX_UNITS; u++) {
+        g_bound_tex2d[u] = BIND_UNKNOWN;
+        g_bound_tex2d_arr[u] = BIND_UNKNOWN;
+    }
+}
+
+static int es_bind_cache_on(void)
+{
+    if (g_bind_cache_on < 0) {
+        const char *v = getenv("W64_GLSTATE");
+        g_bind_cache_on = !(v && *v == '0');
+        w64_gl_es_forget();
+    }
+    return g_bind_cache_on;
+}
 
 static int es_needs_tbo_reattach(void)
 {
@@ -1028,14 +1053,21 @@ static void es_glBindBuffer(CPU *c)
     if (!w64_gles) DESKTOP("glBindBuffer");
     HOST(p, "glBindBuffer", void (*)(uint32_t, uint32_t));
     uint32_t tgt = AU(0), buf = AU(1);
-    if (tgt == 0x8C2A /* GL_TEXTURE_BUFFER */) g_bound_tbo_buf = buf;
+    if (tgt == 0x8C2A /* GL_TEXTURE_BUFFER */) {
+        g_bound_tbo_buf = buf;
+    } else if (tgt == 0x8892 /* GL_ARRAY_BUFFER */ && es_bind_cache_on()) {
+        /* GL_ARRAY_BUFFER is global (not VAO-local, unlike GL_ELEMENT_ARRAY_BUFFER). */
+        if (g_bound_array_buf == buf) RETV();
+        g_bound_array_buf = buf;
+    }
     if (p) p(tgt, buf);
     RETV();
 }
 
 void w64_gl_es_on_context(void)
 {
-    g_active_tex_enum = 0;
+    g_active_tex_unit = 0;
+    w64_gl_es_forget();
 }
 
 static void es_glActiveTexture(CPU *c)
@@ -1043,7 +1075,7 @@ static void es_glActiveTexture(CPU *c)
     if (!w64_gles) DESKTOP("glActiveTexture");
     HOST(p, "glActiveTexture", void (*)(uint32_t));
     uint32_t unit = AU(0);
-    if (unit == g_active_tex_enum) RETV();
+    if (es_bind_cache_on() && unit == g_active_tex_enum) RETV();
     g_active_tex_enum = unit;
     if (unit >= 0x84C0u /* GL_TEXTURE0 */ && unit < 0x84C0u + TBO_TEX_UNITS)
         g_active_tex_unit = unit - 0x84C0u;
@@ -1056,8 +1088,17 @@ static void es_glBindTexture(CPU *c)
     if (!w64_gles) DESKTOP("glBindTexture");
     HOST(p, "glBindTexture", void (*)(uint32_t, uint32_t));
     uint32_t tgt = AU(0), tex = AU(1);
-    if (tgt == 0x8C2A /* GL_TEXTURE_BUFFER */ && g_active_tex_unit < TBO_TEX_UNITS)
+    if (tgt == 0x8C2A /* GL_TEXTURE_BUFFER */ && g_active_tex_unit < TBO_TEX_UNITS) {
         g_bound_tbo_tex[g_active_tex_unit] = tex;
+    } else if (g_active_tex_enum != 0 && g_active_tex_unit < TBO_TEX_UNITS && es_bind_cache_on()) {
+        if (tgt == 0x0DE1 /* GL_TEXTURE_2D */) {
+            if (g_bound_tex2d[g_active_tex_unit] == tex) RETV();
+            g_bound_tex2d[g_active_tex_unit] = tex;
+        } else if (tgt == 0x8C1A /* GL_TEXTURE_2D_ARRAY */) {
+            if (g_bound_tex2d_arr[g_active_tex_unit] == tex) RETV();
+            g_bound_tex2d_arr[g_active_tex_unit] = tex;
+        }
+    }
     if (p) p(tgt, tex);
     RETV();
 }
@@ -1073,6 +1114,8 @@ static void es_glDeleteTextures(CPU *c)
             if (!t) continue;
             for (uint32_t u = 0; u < TBO_TEX_UNITS; u++) {
                 if (g_bound_tbo_tex[u] == t) g_bound_tbo_tex[u] = 0;
+                if (g_bound_tex2d[u] == t) g_bound_tex2d[u] = BIND_UNKNOWN;
+                if (g_bound_tex2d_arr[u] == t) g_bound_tex2d_arr[u] = BIND_UNKNOWN;
             }
             for (int j = 0; j < g_tbo_link_count; ) {
                 if (g_tbo_links[j].tex == t)
@@ -1099,6 +1142,7 @@ static void es_glDeleteBuffers(CPU *c)
             if (b < TEXBUF_SEEN_MAX)
                 g_texbuf_seen[b >> 6] &= ~(1ull << (b & 63u));
             if (g_bound_tbo_buf == b) g_bound_tbo_buf = 0;
+            if (g_bound_array_buf == b) g_bound_array_buf = BIND_UNKNOWN;
             for (int j = 0; j < g_tbo_link_count; ) {
                 if (g_tbo_links[j].buf == b)
                     g_tbo_links[j] = g_tbo_links[--g_tbo_link_count];
@@ -1138,6 +1182,7 @@ static int es_prepare_tex_buffer(uint32_t buf, int32_t *out_old_sz)
         seeded = 1;
     }
     bind_buf(0x8892 /* GL_ARRAY_BUFFER */, (uint32_t)old_ab);
+    g_bound_array_buf = BIND_UNKNOWN;
     return (!was_buf || seeded) ? 1 : 0;
 }
 
@@ -1351,8 +1396,11 @@ static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glActiveTexture", es_glActiveTexture },
     { "OPENGL32.dll", "glActiveTextureARB", es_glActiveTexture },
     { "OPENGL32.dll", "glBindTexture", es_glBindTexture },
+    { "OPENGL32.dll", "glBindTextureEXT", es_glBindTexture },
     { "OPENGL32.dll", "glDeleteTextures", es_glDeleteTextures },
+    { "OPENGL32.dll", "glDeleteTexturesEXT", es_glDeleteTextures },
     { "OPENGL32.dll", "glDeleteBuffers", es_glDeleteBuffers },
+    { "OPENGL32.dll", "glDeleteBuffersARB", es_glDeleteBuffers },
     { "OPENGL32.dll", "glTexBuffer", es_glTexBuffer },
     { "OPENGL32.dll", "glTexBufferARB", es_glTexBuffer },
     { "OPENGL32.dll", "glTexBufferEXT", es_glTexBuffer },
