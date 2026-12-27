@@ -1144,8 +1144,9 @@ const iconoSt = (m, top, marcas, usarBase = false) => (k, j) => {
   const sel = Array.isArray(marcas) ? marcas.includes(k) : marcas === k;
   return `<span class="${[top && top[j] === v[j] ? "top" : "", sel ? "marca" : "", les ? "les" : ""].join(" ").trim()}"><img src="img/st-${k}.png" alt="${esc(stNombre(k))}">${v[j]}</span>`;
 };
-// en casa: cada gato en su balda con tag de habitación arriba, suma multi-stat, mutaciones y datos de cría
-function balda(m, i, top, ss) {
+const ICO_EDIT = `<svg class="ic-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4.2L19.4 8.8l-4.2-4.2L4 15.8V20zM13.6 6.2l4.2 4.2"/></svg>`;
+// en casa: cada gato en su balda con tag de habitación (o En la caja) arriba, suma multi-stat, mutaciones y datos de cría
+function balda(m, i, top, ss, enCajaFlag = false) {
   const habRef = m.fuera ? "__OUTSIDE__" : m.habKey;
   const et = habRef ? etiquetaSala(habRef, ss) : null;
   const sub = [m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.gatito ? T`Gatito` : m.ultra ? T`Jubiladísimo` : m.jub ? T`Jubilado` : ""].filter(Boolean).join(" · ");
@@ -1156,12 +1157,15 @@ function balda(m, i, top, ss) {
   if (m.mutPos > 0) tags.push(`<span class="btag mut${FIL.stats.length === 0 && FIL.ord === "mut" ? " oro" : ""}"><img src="img/casa/evolution.png" alt="">+${m.mutPos}</span>`);
   if (m.mutDef > 0) tags.push(`<span class="btag def">!${m.mutDef}</span>`);
   if (m.endoN >= 2 && ENDO[m.endoN]) tags.push(`<span class="btag mal">${esc(ENDO[m.endoN])}</span>`);
-  const salaChip = et ? `<span class="sala-tag${m.fuera ? " fuera" : ""}"${et.color ? ` style="--rc:${et.color}"` : ""}><b>${esc(et.base)}</b>${et.extra ? `<em>${esc(et.extra)}</em>` : ""}</span>` : "";
+  const salaChip = enCajaFlag
+    ? `<span class="sala-tag encaja"><b>${T`En la caja`}</b></span>`
+    : et ? `<span class="sala-tag${m.fuera ? " fuera" : ""}"${et.color ? ` style="--rc:${et.color}"` : ""}><b>${esc(et.base)}</b>${et.extra ? `<em>${esc(et.extra)}</em>` : ""}</span>` : "";
   const movCls = modoMover && casaViva && m.k && !m.muerto ? " movible" : "";
-  return `<button class="balda${m.ultra || m.muerto ? " gastado" : ""}${movCls}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(et ? et.base : sub)}">${gatoHtml(m.g, null, 236, 200, 1.02, `data-pose="${postura(m)}"`)}
+  const subFinal = sub || (bSum > 0 ? T`Base ${bSum}` : m.cl.nombre);
+  return `<button class="balda${m.ultra || m.muerto ? " gastado" : ""}${enCajaFlag ? " en-caja" : ""}${movCls}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(enCajaFlag ? T`En la caja` : (et ? et.base : subFinal))}">${gatoHtml(m.g, null, 224, 184, .94, `data-pose="${postura(m)}"`)}
     ${salaChip}
     ${tags.length ? `<span class="cria-tags">${tags.join("")}</span>` : ""}
-    <span class="sts">${CLAVE_ST.map(iconoSt(m, top, FIL.stats, FIL.base)).join("")}</span>${chapa(m.cl)}<span class="nm"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc(sub || (et ? et.base : ""))}</small></span></button>`;
+    <span class="sts">${CLAVE_ST.map(iconoSt(m, top, FIL.stats, FIL.base)).join("")}</span>${chapa(m.cl)}<span class="nm"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc(subFinal)}</small></span></button>`;
 }
 // de aventura: un cartel del color de su clase
 function cartelGato(m, i, n, alto, top) {
@@ -1323,7 +1327,7 @@ function filtrarCasa(todosCasa, dentro, ss) {
   const q = normTxt(FIL.q.trim());
   return todosCasa.filter(m => {
     const enC = dentro(m);
-    if (FIL.cat === "aventura" && (m.muerto || m.jub || m.ultra || m.gatito || enC)) return false;
+    if (FIL.cat === "aventura" && (m.muerto || m.jub || m.ultra || m.gatito)) return false;
     if (FIL.cat === "gatitos" && (m.muerto || !m.gatito || m.jub || m.ultra)) return false;
     if (FIL.cat === "jubilados" && (m.muerto || (!m.jub && !m.ultra))) return false;
     if (FIL.cat === "vagabundos" && (m.muerto || !m.fuera || enC)) return false;
@@ -1334,6 +1338,7 @@ function filtrarCasa(todosCasa, dentro, ss) {
       if (!okSala) return false;
     }
     if (FIL.rtags.length) {
+      if (enC) return false;
       const habRef = m.fuera ? "__OUTSIDE__" : m.habKey;
       const rt = tagsDeSala(habRef).tags;
       if (!FIL.rtags.some(id => rt.includes(id))) return false;
@@ -1364,11 +1369,11 @@ function filtrarCasa(todosCasa, dentro, ss) {
     return true;
   });
 }
-function htmlHerramientas(todosCasa, dentro) {
-  const nAv = todosCasa.filter(m => !m.muerto && !m.jub && !m.ultra && !m.gatito && !dentro(m)).length;
+function htmlHerramientas(todosCasa) {
+  const nAv = todosCasa.filter(m => !m.muerto && !m.jub && !m.ultra && !m.gatito).length;
   const nGat = todosCasa.filter(m => !m.muerto && m.gatito && !m.jub && !m.ultra).length;
   const nJub = todosCasa.filter(m => !m.muerto && (m.jub || m.ultra)).length;
-  const nTod = todosCasa.filter(m => !m.muerto && !dentro(m)).length;
+  const nTod = todosCasa.filter(m => !m.muerto).length;
   const nf = cuentaFiltrosAvanzados();
   const hayFiltros = nf > 0 || FIL.cat !== "todos";
   return `<div class="herr">
@@ -1835,7 +1840,7 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
       <div class="zr-top">
         <div class="zr-head">
           <span class="zr-rot"><b>${esc(et.base)}</b>${esActual ? `<em>${T`Aquí`}</em>` : ""}</span>
-          <button class="zr-edit" type="button" data-tag-hab="${esc(s.hab)}" aria-label="${T`Etiquetar ${esc(et.base)}`}">✎</button>
+          <button class="zr-edit" type="button" data-tag-hab="${esc(s.hab)}" aria-label="${T`Etiquetar ${esc(et.base)}`}">${ICO_EDIT}</button>
         </div>
         <span class="zr-cont${comBaja || nActual > 4 ? " lleno" : ""}"><b>${nActual}${moviendo && !esActual ? `→${nTras}` : ""}</b>${sexosHtml}</span>
       </div>
@@ -1883,7 +1888,7 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
   const patioInner = `<div class="zr-top">
       <div class="zr-head">
         <span class="zr-rot"><b>${moviendo && hayFuera && !esFueraActual ? T`Dejar fuera` : T`Afuera`}</b>${esFueraActual ? `<em>${T`Aquí`}</em>` : ""}</span>
-        <button class="zr-edit" type="button" data-tag-hab="__OUTSIDE__" aria-label="${T`Etiquetar ${T`Afuera`}`}">✎</button>
+        <button class="zr-edit" type="button" data-tag-hab="__OUTSIDE__" aria-label="${T`Etiquetar ${T`Afuera`}`}">${ICO_EDIT}</button>
       </div>
       <span class="zr-cont"><b>${fueraList.length}</b></span>
     </div>
@@ -1909,9 +1914,9 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     const habRef = m.fuera ? "__OUTSIDE__" : m.habKey;
     const etM = habRef ? etiquetaSala(habRef, ss) : null;
     return `<div class="mover-barra papel-barra">
-      ${gatoHtml(m.g, null, 168, 146, .78, 'data-pose="dragging" data-suelo="24"')}
+      ${gatoHtml(m.g, null, 158, 138, .74, 'data-pose="dragging" data-suelo="24"')}
       <div class="mb-info">
-        <div class="mb-nom"><b>${sexo(m)}${esc(m.nombre)}</b><span>${esc([m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, etM ? etM.base : ""].filter(Boolean).join(" · "))}</span>
+        <div class="mb-nom"><b>${sexo(m)}${esc(m.nombre)}</b><span>${esc([m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, dentroCaja ? T`En la caja` : (etM ? etM.base : "")].filter(Boolean).join(" · "))}</span>
           ${m.mutPos > 0 ? `<em class="mb-chip"><img src="img/casa/evolution.png" alt="">+${m.mutPos}</em>` : ""}
           ${m.mutDef > 0 ? `<em class="mb-chip def">!${m.mutDef}</em>` : ""}
           ${m.endoN >= 2 && ENDO[m.endoN] ? `<em class="endo e${m.endoN}">${esc(ENDO[m.endoN])}</em>` : ""}</div>
@@ -1923,8 +1928,8 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     const vivosCasa = todosCasa.filter(o => !o.muerto).length;
     return `<div class="mapa-barra papel-barra">
       <div class="mp-res">
-        <b>${T`Toca una sala para filtrar · ✎ para etiquetar`}</b>
-        <span>${vivosCasa === 1 ? T`1 gato` : T`${vivosCasa} gatos`} · ${CASA_IC("appeal")} ${atractivo(ss)}</span>
+        <b>${T`Toca una sala para filtrar`}</b>
+        <span>${vivosCasa === 1 ? T`1 gato` : T`${vivosCasa} gatos`} · ${CASA_IC("appeal")} ${atractivo(ss)} · <i class="mp-ed">${ICO_EDIT} ${T`Etiquetar`}</i></span>
       </div>
       <div class="mp-acc">
         <button class="mp-btn" id="bMapaDetalles">${T`Detalles`}</button>
@@ -1934,7 +1939,7 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     </div>`;
   })();
 
-  return `<div class="cabecera"><div class="cinta"><h2>${moviendo ? T`Llevando a ${esc(m.nombre)}` : T`Mapa de la casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
+  return `<div class="cabecera mapa-cab"><div class="cinta"><h2>${moviendo ? T`Llevando a ${esc(m.nombre)}` : T`Mapa de la casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
     ${barraSup}
     <div class="bp-escena${filas.length <= 1 ? " baja-casa" : ""}">
       <div class="bp-casa">
@@ -1976,7 +1981,7 @@ function pintarFuera() {
     ss = salas();
     if (p.house_gold != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.house_gold}</span>`);
     if (p.house_food != null) datos.push(`<span class="dato rec">${ICO_COMIDA}${p.house_food}</span>`);
-    datos.push(jefe);
+    if (jefe) datos.push(jefe);
 
     const catMov = moviendoGato ? todosCasa.find(m => String(m.k) === moviendoGato) : null;
     if ((catMov || viendoMapa) && ss.length && casaViva) {
@@ -1987,18 +1992,23 @@ function pintarFuera() {
       moviendoGato = null; viendoMapa = false;
       // Quitar salas que ya no existen en la partida actual
       FIL.salas = FIL.salas.filter(h => h === "__OUTSIDE__" || ss.some(s => s.hab === h));
+      const cajaTotal = todosCasa.filter(dentro);
       const filtrados = filtrarCasa(todosCasa, dentro, ss);
-      const todos = ordenar(filtrados.slice());
+      const caja = ordenar(filtrados.filter(dentro));
+      const todos = ordenar(filtrados.filter(m => !dentro(m)));
       const vivos = todos.filter(m => !m.muerto);
       const sinFiltroCat = FIL.cat === "todos";
-      let grupos;
+      let grupos = [];
+      if (caja.length && (sinFiltroCat || FIL.cat === "aventura")) grupos.push([T`En la caja`, caja, true, true]);
       if (sinFiltroCat) {
         // los vagabundos que siguen fuera también pueden salir de aventura (0x1400aec00 no mira si está en casa): van con los demás
-        grupos = [[T`Pueden ir de aventura`, vivos.filter(m => !m.jub && !m.ultra && !m.gatito && !dentro(m)), true],
-                  [T`Gatitos · aún no pueden salir de aventura`, vivos.filter(m => m.gatito && !m.jub && !m.ultra), false],
-                  [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, vivos.filter(m => m.jub && !m.ultra), true],
-                  [T`Jubiladísimos · ya defendieron la casa y no vuelven a luchar`, vivos.filter(m => m.ultra), false],
-                  [T`Muertos · su cuerpo sigue en casa`, todos.filter(m => m.muerto), false]].filter(gr => gr[1].length);
+        grupos.push(
+          [T`Pueden ir de aventura`, vivos.filter(m => !m.jub && !m.ultra && !m.gatito), true, false],
+          [T`Gatitos · aún no pueden salir de aventura`, vivos.filter(m => m.gatito && !m.jub && !m.ultra), false, false],
+          [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, vivos.filter(m => m.jub && !m.ultra), true, false],
+          [T`Jubiladísimos · ya defendieron la casa y no vuelven a luchar`, vivos.filter(m => m.ultra), false, false],
+          [T`Muertos · su cuerpo sigue en casa`, todos.filter(m => m.muerto), false, false]
+        );
       } else {
         const titCat = {
           aventura: T`Pueden ir de aventura`,
@@ -2007,32 +2017,32 @@ function pintarFuera() {
           vagabundos: T`Vagabundos · fuera de la casa`,
           muertos: T`Muertos · su cuerpo sigue en casa`,
         }[FIL.cat] || T`Gatos`;
-        grupos = todos.length ? [[titCat, todos, FIL.cat === "aventura" || FIL.cat === "jubilados"]] : [];
+        if (todos.length) grupos.push([titCat, todos, FIL.cat === "aventura" || FIL.cat === "jubilados", false]);
       }
-      const caja = todosCasa.filter(dentro).slice(0, 4);
-      vista = [...grupos.flatMap(gr => gr[1]), ...caja];
-      // la caja de aventura: cuatro cajas de cartón; los elegidos, dentro
-      const cajas = [0, 1, 2, 3].map(i => { const m = caja[i];
-        return m ? `<button class="cajon" data-i="${vista.indexOf(m)}" aria-label="${T`${esc(m.nombre)}, en la caja`}"><span class="carton-c"></span>${gatoHtml(m.g, m.cl, 210, 176, .92, 'data-pose="in_box_center" data-suelo="4"')}<span class="carton-c tapa"></span><b>${esc(m.nombre)}</b></button>`
-          : `<span class="cajon libre"><span class="carton-c"></span>${hayCaja ? `<span class="hueco">${T`libre`}</span>` : ""}</span>`; }).join("");
+      grupos = grupos.filter(gr => gr[1].length);
+      vista = grupos.flatMap(gr => gr[1]);
       const avisoMover = modoMover ? `<div class="mover-aviso"><span>${T`Modo mover · toca un gato para elegir habitación`}</span><button id="bSalirMover">${T`Salir`}</button></div>` : "";
-      const cintaFiltros = htmlCintaFiltros(ss, todos.length);
+      const cintaFiltros = htmlCintaFiltros(ss, vista.length);
       const hayAlgunFiltro = cuentaFiltrosAvanzados() > 0 || FIL.cat !== "todos";
-      html = `<div class="cabecera"><div class="cinta"><h2>${T`En casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
-        <div class="caseta"><span class="suelo"></span><div class="cajones${hayCaja ? "" : " cerradas"}">${cajas}</div><div class="mandos"><button class="cartel sugerir" id="bSugerir">${T`Sugerir equipo`}</button>
-          <div class="mandos-fila">${ss.length ? `<button class="cartel mover-btn${modoMover ? " on" : ""}" id="bMover" aria-pressed="${modoMover}">${T`Mover`}</button><button class="cartel salas${FIL.salas.length ? " on" : ""}" id="bSalas">${T`Mapa`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : ""}</div></div></div>
-        ${htmlHerramientas(todosCasa, dentro)}
-        <div class="lista">${avisoMover}${cintaFiltros}${grupos.length ? grupos.map(([titulo, ms, oro]) =>
-            `<h3 class="grupo">${titulo.replace(/ · (.+)/, "")} <b>${ms.length}</b>${/ · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms, FIL.base) : null, ss)).join("")}</div>`).join("")
+      html = `<div class="casa-top">
+          <div class="casa-acc">
+            <button class="ct-btn sugerir" id="bSugerir"><span>${T`Sugerir equipo`}</span>${cajaTotal.length ? `<em>${cajaTotal.length}/4</em>` : ""}</button>
+            ${ss.length ? `<button class="ct-btn mover-btn${modoMover ? " on" : ""}" id="bMover" aria-pressed="${modoMover}">${T`Mover`}</button><button class="ct-btn salas${FIL.salas.length ? " on" : ""}" id="bSalas">${T`Mapa`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : ""}
+          </div>
+          <div class="datos">${datos.join("")}${BOTON_AJ}</div>
+        </div>
+        ${htmlHerramientas(todosCasa)}
+        <div class="lista">${avisoMover}${cintaFiltros}${grupos.length ? grupos.map(([titulo, ms, oro, esCaja]) =>
+            `<h3 class="grupo${esCaja ? " gr-caja" : ""}">${titulo.replace(/ · (.+)/, "")} <b>${esCaja ? `${ms.length}/4` : ms.length}</b>${!esCaja && / · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms, FIL.base) : null, ss, esCaja)).join("")}</div>`).join("")
           : hayAlgunFiltro ? `<div class="vacio"><b>${T`Sin coincidencias`}</b>${T`Ningún gato cumple los filtros activos.`}<br><button class="vacio-btn" id="bVacioLimpiar">${T`Limpiar filtros`}</button></div>`
-          : caja.length ? "" : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
+          : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
     }
   } else {
     vista = equipoAventura();
     if (p.on_adventure) {
       if (p.adventure_coins != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.adventure_coins}</span>`);
       if (p.adventure_food != null) datos.push(`<span class="dato rec">${ICO_COMIDA}${p.adventure_food}</span>`);
-      datos.push(jefe);
+      if (jefe) datos.push(jefe);
     }
     const zona = partida && partida.zona && ZONA[partida.zona], n = Math.max(3, Math.min(5, vista.length)), alto = Math.floor(930 / n) - 8;
     html = `<img class="noche" src="img/papel/noche.webp" alt=""><div class="cabecera"><div class="cinta"><h2>${p.on_adventure || preparando.length ? esc(p.on_adventure && zona || T`De aventura`) : T`Fuera de combate`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
@@ -2106,7 +2116,6 @@ function pintarFuera() {
     vibrar(8);
     leerGato(m);
   });
-  if (!modoMover) el.querySelectorAll(".balda").forEach(b => cogible(b, vista[+b.dataset.i]));
   const bm = $("#bMover");
   if (bm) bm.onclick = () => { vibrar(12); modoMover = !modoMover; moviendoGato = null; pintarFuera(); };
   const bsm = $("#bSalirMover");
@@ -2349,9 +2358,9 @@ function aplicarAjustes() {
 }
 // títulos largos (nombre de evento o de zona): bajar la letra hasta que quepan, sin cortar con «…»
 function ajustarTitulo() {
-  const h = document.querySelector("#equipo .cinta h2"); if (h) encajar(h, 58, 28, 1);
+  const h = document.querySelector("#equipo .cinta h2"); if (h) encajar(h, 54, 26, 1);
   document.querySelectorAll("#equipo .dado small").forEach(s => { const a = s.offsetWidth; if (a > 144) s.style.fontSize = Math.floor(21 * 144 / a) + "px"; });
-  const b = $("#bSugerir"); if (b) ajustarLetra(b, 42, 26);
+  const b = $("#bSugerir > span"); if (b) ajustarLetra(b, 27, 19);
 }
 // los textos fijos que en algún idioma son más largos que su hueco
 function ajustarFijos() { encajar($("#mover b"), 42, 26, 1); document.querySelectorAll(".ajustes .op > span").forEach(s => encajar(s, 36, 24, 1)); }

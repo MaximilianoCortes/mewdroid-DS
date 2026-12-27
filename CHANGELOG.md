@@ -6,6 +6,27 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.1.1 — 2026-12-27
+**Compact 3×3 House Cat Grid, Unified Adventure Box List, Cohesive Non-AMOLED Wood Theme & Blueprint Map Polish**:
+
+### More Cats Visible at Once & Unified Adventure Box (`panel.js`, `panel.css`)
+- **Single-Line House Top Bar (Saved ~290 px of vertical height):**
+  - Replaced the oversized `En casa` ribbon and the 4 static cardboard boxes (`.caseta`) with a single compact Mewgenics torn-paper action line: **`Sugerir equipo`** (with live `N/4` badge when cats are boxed), **`Mover`**, and **`Mapa`** (`appeal`) on the left, plus `Día`, coins, food, boss countdown, and settings on the right.
+  - Moved the 2-row multi-stat sort/filter toolbar directly underneath so the scrollable **3-column cat grid** starts at `y = 216 px` and cleanly displays **3 full rows × 3 columns (9 cats)** simultaneously with zero horizontal bleed (`overflow: hidden`) and consistent outer margins.
+- **Adventure Box Cats Inside the List (`En la caja`):**
+  - Boxed cats now appear as the golden top group **`En la caja N/4`** right inside the same 3-column grid with a gold torn-paper **`En la caja`** top tag, respecting active sort order, search queries, and filters with zero duplicates across `Todos` and `Aventura`.
+  - Removed duplicate room names in cat card subtitles (now cleanly showing class / level / status or `Base Σ` instead of repeating the top room tag).
+
+### Cohesive Non-AMOLED Wood Theme & Blueprint Map Visual Fixes (`panel.js`, `panel.css`, `textos-*.js`)
+- **Cohesive Non-AMOLED ("Normal") Theme:**
+  - Removed the jarring pitch-black horizontal bands (`.caseta .suelo`, `#14100f` toolbar slab, and dark `.cinta-filtros` box) that cut across the vertical wood stripes in non-AMOLED mode.
+  - Restyled `.equipo.casa` with matte weathered Mewgenics wood planks + soft vignette, integrated `.herr` as a warm dark timber tray, made active filter chips float transparently over the board, and gave each `.balda` shelf card a clean recessed frame in Normal mode (and crisp charcoal shelf rails in AMOLED mode).
+- **Blueprint Map Polish:**
+  - Fixed `.mapa-barra` header text wrapping/clipping at the top edge by splitting into a clean single-line prompt (`Toca una sala para filtrar`) + concise subtitle (`N gatos · [appeal] · Etiquetar`).
+  - Replaced the faint `TikaFont` Unicode `✎` glyph with a crisp inline SVG pencil icon (`.ic-edit`) on room tag buttons and the map subtitle.
+  - Centered the Blueprint house vertically (`.bp-casa`, `.bp-lado`) and enlarged the 1-floor starter house container (`.baja-casa .bp-cuerpo`) to eliminate the awkward empty grid void above the roof on Day 1.
+- **Translations:** Updated all 6 translation files (`de`, `en`, `fr`, `it`, `pt`, `ru`) with 0 missing keys.
+
 ## MewDroid DS 1.1.0 — 2026-12-27
 **Major Native House & Breeding UI Overhaul — Mewgenics Blueprint Map, Custom Room Tags, Multi-Stat & Mutation Sorting, Advanced Filter Notebook, and Reliable Room Teleport Fix**:
 
