@@ -10,8 +10,8 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 **Native Interactive House Cutaway Map (Zones + Outside Yard + Adventure Box + Room Filter)**:
 
 ### Dual-Screen House Map (`panel.js`, `panel.css`, `android_main.c`, `textos-*.js`)
-- **Literal Mewgenics House Cross-Section Instead of Generic Buttons:**
-  - Replaced the card-grid room list with a hand-inked **interactive cutaway of Mewgenics's house** matching the game's actual architecture: pitched **Attic** roof with chimney, **Floor 2 (Left Small / Right Large)**, **Floor 1 (Left Large / Right Small)**, optional **Basement/extra rooms**, and locked/unbuilt rooms boarded up with nailed wooden planks.
+- **Literal Mewgenics House Cross-Section Instead of Generic Buttons (Spoiler-Free):**
+  - Replaced the card-grid room list with a hand-inked **interactive cutaway of your current house** showing **only the rooms you have actually unlocked** (zero spoilers for unbuilt floors/expansions), growing naturally from a 1-room starter house up to multi-story + Attic/Basement layouts.
   - Each room zone displays chunky outlined **TikaFont** cat counts (`N` or `N→N+1` with `♂`/`♀` split), **live mini cat busts** peeking inside the room (`+N` when >3), room stats with the game's own icons (`Comfort`, `Stimulation`, `Health`, `Mutation`), and room role / live breeding badges (`Pareja ideal`, `Pareja`, `Riesgo de endogamia`, `Cría`, `Mutación`, `Pelea`, `Salud`).
 - **Front Yard (`Afuera`) & Adventure Box (`Caja`) Outside the Front Door:**
   - Added the outdoor yard zone right next to the house showing strays waiting outside and the cardboard **Adventure Box** (`X/4` with live faces of packed cats) — tap to drop/pull cats straight from the box, or tap **Leave outside** (`Dejar fuera`) whenever the game's live outside container (`g_outside_cont`) is active in `android_main.c`.

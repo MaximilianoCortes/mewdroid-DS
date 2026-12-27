@@ -1218,17 +1218,10 @@ $("#equipo").addEventListener("pointerdown", e => {
 });
 setInterval(() => { if (!panel.classList.contains("atenuado")) mudarGato(); }, 17000);
 
-// ----- Mapa nativo de la casa (corte de habitaciones + patio exterior + caja de aventura) -----
+// ----- Mapa nativo de la casa (sin spoilers: solo las habitaciones actuales + patio + caja) -----
 // Funciona en dos modos:
 //   - m != null (Modo Mover): agarrando a m, cada habitación es zona de destino con vista previa de cría y comodidad.
 //   - m == null (Explorar mapa): vista general de la casa; tocar una habitación filtra la lista a esa sala.
-const TABLAS_SVG = `<svg class="tablas" viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true">
-  <path d="M-8 14 208 98 202 114 -14 30Z" fill="#5e493a" stroke="#000" stroke-width="5"/>
-  <path d="M-12 96 204 12 210 28 -6 112Z" fill="#6b5442" stroke="#000" stroke-width="5"/>
-  <circle cx="24" cy="30" r="4" fill="#1a1512"/><circle cx="176" cy="96" r="4" fill="#1a1512"/>
-  <circle cx="176" cy="28" r="4" fill="#1a1512"/><circle cx="24" cy="94" r="4" fill="#1a1512"/>
-</svg>`;
-
 function rolSala(s) {
   if (s.v[0] < 0) return [T`Pelea`, "pelea"];
   if (s.v[1] >= 5 && s.v[1] >= s.v[3] && s.v[1] >= s.v[4]) return [T`Cría`, "cria"];
@@ -1247,9 +1240,7 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
 
   const zonaSala = (hab, slotCls) => {
     const s = porHab[hab];
-    if (!s) {
-      return `<div class="zona-sala cerrada ${slotCls}">${TABLAS_SVG}<span class="zr-lock">${esc(SALA[hab] || bonito(hab))}</span></div>`;
-    }
+    if (!s) return "";
     const esActual = moviendo && m.habKey === s.hab;
     const ocup = todosCasa.filter(o => !o.muerto && o.habKey === s.hab && !(o.k && enCaja.has(String(o.k))));
     const nActual = ocup.length;
@@ -1290,7 +1281,7 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
       else if (nActual === 0) notaHtml = `<span class="zr-nota neutro">${T`Sin gatos`}</span>`;
     }
 
-    const maxCaras = slotCls.includes("peq") ? 2 : 3;
+    const maxCaras = slotCls.includes("peq") ? 2 : slotCls.includes("sola") ? 5 : 3;
     const caras = ocup.slice(0, maxCaras).map(o =>
       gatoHtml(o.g, o.cl, 74, 66, .44, "data-busto")).join("")
       + (ocup.length > maxCaras ? `<span class="zr-mas">+${ocup.length - maxCaras}</span>` : "");
@@ -1313,9 +1304,49 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     </button>`;
   };
 
+  const tieneAttic = !!porHab.Attic;
+  const p2 = ["Floor2_Small", "Floor2_Large"].filter(k => porHab[k]);
+  const p1 = ["Floor1_Large", "Floor1_Small"].filter(k => porHab[k]);
   const estandar = new Set(["Attic", "Floor2_Small", "Floor2_Large", "Floor1_Large", "Floor1_Small"]);
   const extras = ss.filter(s => !estandar.has(s.hab));
-  const tieneSotano = extras.length > 0;
+  const filasPiso = (p2.length ? 1 : 0) + (p1.length ? 1 : 0) + (extras.length ? 1 : 0);
+
+  const techoHtml = tieneAttic
+    ? `<div class="tejado-wrap">
+        <svg class="tejado-svg" viewBox="0 0 850 226" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="664" y="10" width="66" height="84" fill="#463a35" stroke="#000" stroke-width="10"/>
+          <rect x="654" y="4" width="86" height="20" fill="#594a43" stroke="#000" stroke-width="9"/>
+          <polygon points="425,8 12,86 12,224 838,224 838,86" fill="#2e2623" stroke="#000" stroke-width="14" stroke-linejoin="round"/>
+          <polyline points="2,92 425,8 848,92" fill="none" stroke="#000" stroke-width="24" stroke-linejoin="round"/>
+          <polyline points="10,90 425,16 840,90" fill="none" stroke="#635147" stroke-width="9" stroke-linejoin="round"/>
+        </svg>
+        ${zonaSala("Attic", "techo")}
+      </div>`
+    : `<div class="tejado-cap" aria-hidden="true">
+        <svg class="tejado-svg" viewBox="0 0 850 110" preserveAspectRatio="none">
+          <rect x="656" y="8" width="64" height="72" fill="#463a35" stroke="#000" stroke-width="10"/>
+          <rect x="646" y="4" width="84" height="18" fill="#594a43" stroke="#000" stroke-width="9"/>
+          <polygon points="425,10 10,106 840,106" fill="#322925" stroke="#000" stroke-width="14" stroke-linejoin="round"/>
+          <polyline points="2,106 425,10 848,106" fill="none" stroke="#000" stroke-width="22" stroke-linejoin="round"/>
+          <polyline points="12,104 425,18 838,104" fill="none" stroke="#635147" stroke-width="8" stroke-linejoin="round"/>
+        </svg>
+      </div>`;
+
+  const piso2Html = p2.length ? `<div class="piso-fila piso2">${
+    p2.length === 2
+      ? zonaSala("Floor2_Small", "peq izq") + zonaSala("Floor2_Large", "grd der")
+      : zonaSala(p2[0], "sola")
+  }</div>` : "";
+
+  const piso1Html = p1.length ? `<div class="piso-fila piso1">${
+    p1.length === 2
+      ? zonaSala("Floor1_Large", "grd izq") + zonaSala("Floor1_Small", "peq der")
+      : zonaSala(p1[0], "sola")
+  }</div>` : "";
+
+  const sotanoHtml = extras.length
+    ? `<div class="piso-fila sotano">${extras.map((s, i) => zonaSala(s.hab, (extras.length === 1 ? "sola" : i < extras.length - 1 ? "extra izq" : "extra"))).join("")}</div>`
+    : "";
 
   // Zona exterior derecha: patio/afuera + caja de aventura en el césped
   const esFueraActual = moviendo && m.fuera;
@@ -1370,27 +1401,12 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
 
   return `<div class="cabecera"><div class="cinta"><h2>${moviendo ? T`Llevando a ${esc(m.nombre)}` : T`Mapa de la casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
     ${barraSup}
-    <div class="plano-escena${tieneSotano ? " con-sotano" : ""}">
+    <div class="plano-escena${extras.length ? " con-sotano" : ""}${filasPiso <= 1 ? " baja-casa" : ""}">
       <div class="casa-corte">
-        <div class="tejado-wrap">
-          <svg class="tejado-svg" viewBox="0 0 850 226" preserveAspectRatio="none" aria-hidden="true">
-            <rect x="664" y="10" width="66" height="84" fill="#463a35" stroke="#000" stroke-width="10"/>
-            <rect x="654" y="4" width="86" height="20" fill="#594a43" stroke="#000" stroke-width="9"/>
-            <polygon points="425,8 12,86 12,224 838,224 838,86" fill="#2e2623" stroke="#000" stroke-width="14" stroke-linejoin="round"/>
-            <polyline points="2,92 425,8 848,92" fill="none" stroke="#000" stroke-width="24" stroke-linejoin="round"/>
-            <polyline points="10,90 425,16 840,90" fill="none" stroke="#635147" stroke-width="9" stroke-linejoin="round"/>
-          </svg>
-          ${zonaSala("Attic", "techo")}
-        </div>
-        <div class="piso-fila piso2">
-          ${zonaSala("Floor2_Small", "peq izq")}
-          ${zonaSala("Floor2_Large", "grd der")}
-        </div>
-        <div class="piso-fila piso1">
-          ${zonaSala("Floor1_Large", "grd izq")}
-          ${zonaSala("Floor1_Small", "peq der")}
-        </div>
-        ${tieneSotano ? `<div class="piso-fila sotano">${extras.map(s => zonaSala(s.hab, "extra")).join("")}</div>` : ""}
+        ${techoHtml}
+        ${piso2Html}
+        ${piso1Html}
+        ${sotanoHtml}
       </div>
       <div class="patio-corte">
         <svg class="valla-svg" viewBox="0 0 320 120" preserveAspectRatio="none" aria-hidden="true">

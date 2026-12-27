@@ -445,17 +445,19 @@ canvas.gato.ya { opacity: 1; }
 .plano-escena { position: absolute; left: 0; right: 0; top: 296px; bottom: 0; overflow: hidden; }
 .mapa-barra + .plano-escena { top: 252px; }
 .tierra-pie { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: #2c3525; border-top: 6px solid #000; z-index: 4; }
-.casa-corte { position: absolute; left: 18px; width: 856px; top: 4px; bottom: 18px; display: flex; flex-direction: column; z-index: 2; }
+.casa-corte { position: absolute; left: 18px; width: 856px; top: 4px; bottom: 18px; display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
 .tejado-wrap { position: relative; height: 222px; flex: none; }
+.tejado-cap { position: relative; height: 112px; flex: none; }
 .con-sotano .tejado-wrap { height: 196px; }
 .tejado-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.piso-fila { flex: 1; min-height: 0; display: flex; background: #000; border-left: 8px solid #000; border-right: 8px solid #000; border-bottom: 8px solid #000; }
+.piso-fila { flex: 1; min-height: 0; max-height: 330px; display: flex; background: #000; border-left: 8px solid #000; border-right: 8px solid #000; border-bottom: 8px solid #000; }
+.baja-casa .piso-fila { max-height: 360px; }
 .piso-fila.sotano { flex: 0 0 142px; border-top: 4px solid #000; }
 
 .zona-sala { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 10px 14px 8px; text-align: left; color: var(--papel); transition: transform .08s, filter .08s; overflow: hidden; }
 .zona-sala.techo { position: absolute; left: 18px; right: 18px; top: 14px; bottom: 0; z-index: 2; padding: 48px 50px 10px; clip-path: polygon(50% 0%, 100% 37%, 100% 100%, 0% 100%, 0% 37%); border-bottom: 8px solid #000; }
 .zona-sala.peq { flex: 0 0 41%; }
-.zona-sala.grd, .zona-sala.extra { flex: 1; }
+.zona-sala.grd, .zona-sala.extra, .zona-sala.sola { flex: 1; }
 .zona-sala.izq { border-right: 7px solid #000; }
 .zona-sala.abierta { background: #544941; }
 .zona-sala.techo.abierta { background: repeating-linear-gradient(90deg, #4b3e36 0 74px, #3f342d 74px 78px); }
@@ -471,10 +473,6 @@ canvas.gato.ya { opacity: 1; }
 .zona-sala.abierta.bien { box-shadow: inset 0 0 0 5px #85bf8d; }
 .zona-sala.abierta.peligro { background: #542d2c; box-shadow: inset 0 0 0 6px #df4b47; }
 .zona-sala.abierta.llena:not(.peligro):not(.ideal) { box-shadow: inset 0 0 0 5px #d4893b; }
-
-.zona-sala.cerrada { background: #1c1715; align-items: center; justify-content: center; cursor: default; }
-.zona-sala.cerrada .tablas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; }
-.zona-sala.cerrada .zr-lock { position: relative; z-index: 2; padding: 4px 14px 6px; background: rgba(0, 0, 0, 0.78); color: #8c827d; font-size: 26px; clip-path: polygon(2% 4%, 99% 0, 98% 96%, 0 100%); }
 
 .zr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; position: relative; z-index: 2; }
 .zr-rot { display: inline-flex; align-items: center; gap: 6px; max-width: 72%; padding: 4px 12px 5px; background: var(--papel); color: #000; clip-path: polygon(1% 5%, 99% 0, 98% 95%, 0 100%); transform: rotate(-.8deg); }
