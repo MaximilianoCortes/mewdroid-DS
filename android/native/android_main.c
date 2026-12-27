@@ -13,6 +13,7 @@
 #include <android/log.h>
 #include <dirent.h>
 #include <jni.h>
+#include <math.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
@@ -821,7 +822,7 @@ static int ev_nombre(char *out, int max)
  * +0x18 CatData). En él, +0x8 la lista de «jubiladísimo», +0x7a8 vida, +0x7ac «ha caído» y +0xbf8 sus indicadores: el bit 1 es «jubilado» (lo que mira el
  * juego para ponerle [img:retired] delante del nombre, 0x1401faf3c). Día actual: [0x1413dac30]+0x580. */
 typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino, jub, ultra; } gato_real;
-typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; struct { char k[24]; double v; } e[16]; } sala_real;
+typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; double ox, oy; int rw, rh; uint8_t geom_ok; struct { char k[24]; double v; } e[16]; } sala_real;
 typedef struct { int64_t id; int si; } gato_sala;
 static pthread_mutex_t g_gr_mx = PTHREAD_MUTEX_INITIALIZER;
 static gato_real g_gr[2][512]; static sala_real g_sr[2][16];
@@ -903,13 +904,45 @@ static void serve_room_move(CPU *c)
     int res = 3;
     if (dest && cat) {
         uint64_t dest_c = dest & 0x00FFFFFFFFFFFFFFull;
-        uint64_t cur_cont = rd_q(cat + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+        uint64_t cat_c = cat & 0x00FFFFFFFFFFFFFFull;
+        uint64_t cur_cont = rd_q(cat_c + 0xe8) & 0x00FFFFFFFFFFFFFFull;
         if (cur_cont == dest_c) {
             res = 1;
         } else {
+            /* FurnitureGrid::enter checks that the cat's world Transform ([cat+0x40]+0x80/+0x88, using y-0.5)
+             * lies inside the target room polygon. Position the cat safely on the target floor before calling
+             * place_cat, and restore its previous coordinates if the game rejects the move. */
+            uint64_t tr_c = 0;
+            double old_x = 0.0, old_y = 0.0;
+            int moved_pos = 0;
+            if (!to_outside) {
+                uint64_t tr_d = rd_q(dest_c + 0x38);
+                double ox = 0.0, oy = 0.0;
+                int rw = 0, rh = 0;
+                tr_c = rd_q(cat_c + 0x40);
+                if (tr_d && tr_c
+                    && vol_read(tr_d + 0x80, &ox, 8) && vol_read(tr_d + 0x88, &oy, 8)
+                    && rd_i(dest_c + 0xf0, &rw) && rd_i(dest_c + 0xf4, &rh)
+                    && isfinite(ox) && isfinite(oy) && rw > 0 && rw < 200 && rh > 0 && rh < 200
+                    && vol_read(tr_c + 0x80, &old_x, 8) && vol_read(tr_c + 0x88, &old_y, 8)) {
+                    double frac = (double)(((uint64_t)id * 2654435761ull) % 1000u) / 1000.0;
+                    double pad = rw >= 6 ? (double)rw * 0.22 : (rw >= 4 ? 1.0 : (double)rw * 0.35);
+                    double span = (double)rw - 2.0 * pad;
+                    if (span < 0.0) span = 0.0;
+                    double nx = ox + pad + frac * span;
+                    double ny = oy + (rh >= 3 ? 1.8 : (double)rh * 0.55);
+                    *(double *)(uintptr_t)(tr_c + 0x80) = nx;
+                    *(double *)(uintptr_t)(tr_c + 0x88) = ny;
+                    moved_pos = 1;
+                }
+            }
             llamar(c, place_va, dest, cat, 0, 0);
-            uint64_t after = rd_q(cat + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+            uint64_t after = rd_q(cat_c + 0xe8) & 0x00FFFFFFFFFFFFFFull;
             res = (after == dest_c) ? 1 : 2;
+            if (res != 1 && moved_pos && tr_c) {
+                *(double *)(uintptr_t)(tr_c + 0x80) = old_x;
+                *(double *)(uintptr_t)(tr_c + 0x88) = old_y;
+            }
         }
         if (res == 1) {
             if (!to_outside) {
@@ -987,6 +1020,17 @@ void mew_frame_hook(CPU *c)
             rd_str(h + 0x40, s->hab, sizeof s->hab);           /* «Attic», «Floor1_Large»… */
             double co = 0; vol_read(h + 0x120, &co, 8); rd_i(h + 0x6c, &s->gatos);
             co = co * 10 - 10; s->comodidad = (int)(co < 0 ? co - .5 : co + .5);
+            uint64_t tr = rd_q(h + 0x38);
+            double ox = 0.0, oy = 0.0; int rw = 0, rh = 0;
+            if (tr && vol_read(tr + 0x80, &ox, 8) && vol_read(tr + 0x88, &oy, 8)
+                && rd_i(h + 0xf0, &rw) && rd_i(h + 0xf4, &rh)
+                && isfinite(ox) && isfinite(oy) && rw > 0 && rw < 200 && rh > 0 && rh < 200) {
+                s->ox = floor(ox * 100.0 + 0.5) / 100.0;
+                s->oy = floor(oy * 100.0 + 0.5) / 100.0;
+                if (s->ox == 0.0) s->ox = 0.0;
+                if (s->oy == 0.0) s->oy = 0.0;
+                s->rw = rw; s->rh = rh; s->geom_ok = 1;
+            }
         }
     }
     g_nfu[1] = 0;
@@ -1039,7 +1083,7 @@ void mew_frame_hook(CPU *c)
     pthread_mutex_unlock(&g_gr_mx);
     memset(g_gr[1], 0, sizeof g_gr[1]); cur = n = 0; espera = ya + 2500;
 }
-/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito,jubilado,jubiladísimo]},"f":[vagabundos fuera de casa],"h":{"id":"RoomKey"},"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
+/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito,jubilado,jubiladísimo]},"f":[vagabundos fuera de casa],"h":{"id":"RoomKey"},"s":[{"hab","n":gatos,"c":comodidad,"g":[ox,oy,rw,rh],"e":{efecto:valor}}]};
  * null si no ha cambiado desde la versión que ya tiene el panel */
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e, jclass c, jboolean todo)
 {
@@ -1069,7 +1113,9 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e,
         jb(&b, "},\"s\":[");
         for (int i = 0; i < g_nsr; i++) {
             const sala_real *s = &g_sr[0][i];
-            jb(&b, "%s{\"hab\":\"%s\",\"n\":%d,\"c\":%d,\"e\":{", i ? "," : "", s->hab, s->gatos, s->comodidad);
+            jb(&b, "%s{\"hab\":\"%s\",\"n\":%d,\"c\":%d", i ? "," : "", s->hab, s->gatos, s->comodidad);
+            if (s->geom_ok) jb(&b, ",\"g\":[%.2f,%.2f,%d,%d]", s->ox, s->oy, s->rw, s->rh);
+            jb(&b, ",\"e\":{");
             for (int q = 0; q < s->n; q++) jb(&b, "%s\"%s\":%g", q ? "," : "", s->e[q].k, s->e[q].v);
             jb(&b, "}}");
         }

@@ -6,6 +6,34 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.1.0 — 2026-12-27
+**Major Native House & Breeding UI Overhaul — Mewgenics Blueprint Map, Custom Room Tags, Multi-Stat & Mutation Sorting, Advanced Filter Notebook, and Reliable Room Teleport Fix**:
+
+### Authentic Mewgenics Blueprint Map & Custom Room Tags (`panel.js`, `panel.css`, `android_main.c`)
+- **1:1 Live House Blueprint Layout (Zero Spoilers):**
+  - Rebuilt the interactive bottom-screen house map in **Mewgenics's own architectural blueprint style**: slate-blue graph paper with crisp white walls and roof eaves (plus a battery-saving deep-slate midnight blueprint variant when AMOLED mode is active).
+  - Exports real-time `FurnitureGrid` world coordinates (`[ox, oy, rw, rh]`) from `android_main.c`, automatically placing **only your currently unlocked rooms** at their exact top-screen floor/column positions with pixel-snapped shared walls and zero spoilers for locked rooms.
+  - Each room displays torn-paper nameplates, chunky **TikaFont** cat counts with real `♂`/`♀` icons, live cat busts, authentic off-white torn-paper room stats plaques (`Comfort`, `Stimulation`, `Health`, `Mutation` in black ink), and breeding compatibility / lavender inbreeding warning slips during Move Mode.
+- **Custom Room Tags & Labels:**
+  - Tap **`✎`** on any room (or **Outside**) inside the map to assign preset Mewgenics tags (`Cría`, `Aventura`, `Mutación`, `Pelea`, `Salud`, `Guardería`, `Jubilados`, `Favoritos`, `Parejas`, `Sin cría`) and/or a custom short note.
+  - Room tags persist locally (`mewRoomTags`), gently tint the room on the blueprint, appear on every cat card's **top room tag**, and can be filtered directly in the Advanced Filter Notebook.
+- **Critical Native Room-Move Placement Fix (`android/native/android_main.c`):**
+  - `serve_room_move()` now positions the cat's world `Transform` (`[cat+0x40]+0x80/+0x88`) safely onto the target room's floor (deterministically spread by cat ID so cats never pile up) before calling `place_cat()` so `FurnitureGrid::enter` reliably accepts moves into every room (including the triangular Attic), and restores its previous coordinates if the engine rejects a move.
+
+### Multi-Stat Combo Sorting, Mutation Sorting & Advanced Filter Notebook (`panel.js`, `panel.css`, `panelkit`, `MewSave.java`, `Prepare.java`)
+- **Multi-Stat Combo Sum Sorting & Direction Flip:**
+  - Tap **1, 2, 3, or more** stat icons simultaneously (`STR`, `DEX`, `CON`, `INT`, `SPD`, `CHA`, `LCK`) to sort by the **combined sum** of all selected stats (e.g. `STR + INT` highlights both columns in gold and displays a `Σ N` paper slip on every cat card).
+  - Added dedicated **`Mut.`** (`evolution.png`) sorting for positive mutations, upgraded **`Cría`** (`heart.png`) breeding score (factoring base stats, positive mutations, birth defects, and inbreeding), **`Base` / `Real`** stat toggle, and a 1-tap **`↓` / `↑`** direction flip button (descending by default; flip to send heavily mutated cats to the bottom).
+- **Quick Category Tabs & Top Room Tag on Every Cat Shelf:**
+  - 1-tap filter tabs for **Todos**, **Aventura** (adventure-ready), **Gatitos** (kittens), and **Jubilados** (retired) with live counts, plus a taped torn-paper **Room Tag** (`Desván`, `Planta baja · Cría`, `Afuera`) pinned at the top of every cat card.
+- **Advanced Filter Notebook (`Filtros`):**
+  - Styled as a taped Mewgenics torn-paper notebook with **live search** across cat names, rooms, room tags, mutations, birth defects, and passives.
+  - Dynamically aggregates **every mutation, birth defect, passive, and disorder currently present in your house** with cat counts, AND/OR matching (`Todas` / `Alguna`), lavender paper styling for birth defects/disorders, sex/room/room-tag/class/health toggles, and `Base Σ mín.` / `Mutaciones + mín.` steppers with a live `Ver N gatos` count.
+- **Full Localized Mutations & Birth Defects Extraction (`panelkit`, `MewSave.java`, `Prepare.java`):**
+  - `panelkit` (`PANEL_FORMAT = 7`, auto-regenerated on first boot) now exports the localized `MUT` table (descriptions, stat deltas including `"speed"`, birth-defect flags, shield & divine shield) from your game's `data/mutations/*.gon`; `MewSave.java` now also reads negative fur birth defect IDs.
+  - Opening any cat sheet (`leerGato`) now displays authentic **Mewgenics Mutation & Birth Defect Cards** (cream torn paper for positive mutations, lavender torn paper for birth defects) right alongside its stats and abilities.
+- **Full 7-Language Localization:** Updated all 6 translation files (`de`, `en`, `fr`, `it`, `pt`, `ru`) with 72 new strings and 0 missing/mismatched keys.
+
 ## MewDroid DS 1.0.10 — 2026-12-27
 **Native Interactive House Cutaway Map (Zones + Outside Yard + Adventure Box + Room Filter)**:
 

@@ -41,6 +41,7 @@ pub struct Data {
     furniture: Gon,
     injuries: Gon,
     events: Vec<Gon>,
+    mutations: Vec<(String, Gon)>,
     stat_mods: (Map<String, Value>, Vec<String>),
     mods: Vec<Mod>,
     /// label of AbilityIcon -> frame
@@ -130,6 +131,7 @@ impl Data {
             csv: g.dir("data/text/", ".csv").iter().map(|f| g.text(f)).collect::<Result<_, _>>()?,
             abilities,
             stat_mods: stats::stat_mods(&classes, &passives, &items_all, &mutations),
+            mutations,
             items: items_r,
             passives: last(&passives),
             characters: plain("data/characters/")?.into_iter().flat_map(|f| f.unique().pairs().to_vec()).filter(|p| p.1.is_obj()).collect(),
@@ -314,12 +316,52 @@ impl Data {
         let les: Map<String, Value> = self.injuries.pairs().iter().filter(|p| p.1.is_obj()).map(|(k, v)| {
             (k.clone(), json!([all.get(s(v.get("text"))).unwrap_or(k), stats::row(v.get("stats"))]))
         }).collect();
+        // mutations & birth defects: "part:id" -> [desc, [str..lck], is_defect(0|1), shield?, divine_shield?]
+        let has_tag = |g: &Gon, needle: &str| match g {
+            Gon::S(x) => x == needle,
+            Gon::L(l) => l.iter().any(|x| x.str() == Some(needle)),
+            _ => false,
+        };
+        let mut muts = Map::new();
+        for (kind, g) in &self.mutations {
+            let ku = kind.to_uppercase();
+            for (sec, block) in g.pairs().iter().filter(|p| p.1.is_obj()) {
+                let sec_def = sec.to_ascii_lowercase().contains("defect");
+                for (k, v) in block.pairs().iter().filter(|p| p.1.is_obj()) {
+                    if !is_int(k) { continue }
+                    let st_row = stats::row(Some(v));
+                    let shield = crate::text::int(s(v.get("shield")));
+                    let divine = crate::text::int(s(v.get("divine_shield")));
+                    let is_def = k.starts_with('-') || sec_def || s(v.get("birth_defect")) == "true"
+                        || v.pairs().iter().any(|(pk, pv)| (pk == "tag" || pk == "tags") && has_tag(pv, "birth_defect"));
+                    let dk = s(v.get("desc"));
+                    let mut desc = if !dk.is_empty() {
+                        all.get(dk).cloned().unwrap_or_else(|| if dk.contains(' ') { dk.to_string() } else { String::new() })
+                    } else {
+                        all.get(&format!("MUTATION_{ku}_{k}_DESC")).cloned().unwrap_or_default()
+                    };
+                    if desc.is_empty() {
+                        let pnames: Vec<String> = v.get("passives").map_or(&[][..], Gon::pairs).iter()
+                            .filter_map(|(pk, _)| self.passives.get(pk).map(|pv| t(pv.get("name"))).filter(|n| !n.is_empty()))
+                            .collect();
+                        if !pnames.is_empty() { desc = pnames.join(", "); }
+                    }
+                    if desc.is_empty() && st_row == [0; 7] && !is_def && shield == 0 && divine == 0 { continue }
+                    let entry = if shield != 0 || divine != 0 {
+                        json!([desc, st_row, is_def as u8, shield, divine])
+                    } else {
+                        json!([desc, st_row, is_def as u8])
+                    };
+                    muts.insert(format!("{kind}:{k}"), entry);
+                }
+            }
+        }
 
         let mut out = String::from("// Made on this device with texts from your own copy of the game.\n");
         for (n, v) in [("HAB", Value::Object(hab)), ("OBJ", Value::Object(obj)), ("OBJK", Value::Object(objk)), ("PAS", Value::Object(pas)),
             ("ENE", Value::Object(ene)), ("RET", Value::Object(ret)), ("CLASES", Value::Object(classes)), ("ST", json!(st)), ("EST", Value::Object(est)), ("CASA", json!(home)),
             ("MUE", Value::Object(mue)), ("ENDO", json!(inbred)), ("ZONA", Value::Object(zones)), ("EVENTOS", Value::Object(events)),
-            ("STMOD", Value::Object(self.stat_mods.0.clone())), ("TRAST", json!(self.stat_mods.1)), ("LES", Value::Object(les))] {
+            ("STMOD", Value::Object(self.stat_mods.0.clone())), ("TRAST", json!(self.stat_mods.1)), ("LES", Value::Object(les)), ("MUT", Value::Object(muts))] {
             out += &format!("const {n} = {v};\n");
         }
         out

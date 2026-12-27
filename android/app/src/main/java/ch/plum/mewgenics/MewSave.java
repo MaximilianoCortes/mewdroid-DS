@@ -432,7 +432,7 @@ public final class MewSave {
     private static JSONArray partes(ByteBuffer b, int o) {
         java.util.LinkedHashSet<String> v = new java.util.LinkedHashSet<>();
         int tx = b.getInt(o - 12);
-        if (tx >= 300) v.add("texture:" + tx);
+        if (tx >= 300 || tx < 0) v.add("texture:" + tx);
         for (int k = 0; k < 14; k++) { int id = b.getInt(o + 20 * k); if (id >= 300 || id < 0) v.add(PARTES[k] + ":" + id); }
         JSONArray out = new JSONArray();
         for (String s : v) out.put(s);

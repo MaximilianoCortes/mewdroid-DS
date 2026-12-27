@@ -15,7 +15,8 @@ type Row = [i64; 7];
 pub fn row(g: Option<&Gon>) -> Row {
     let mut v = [0; 7];
     for (k, x) in g.map_or(&[][..], Gon::pairs) {
-        if let (Some(i), Some(s)) = (ORDER.iter().position(|o| o == k), x.str()) { v[i] += int(s) }
+        let idx = ORDER.iter().position(|o| o == k).or_else(|| (k == "speed").then_some(4));
+        if let (Some(i), Some(s)) = (idx, x.str()) { v[i] += int(s) }
     }
     v
 }
