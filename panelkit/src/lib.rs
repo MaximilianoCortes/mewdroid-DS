@@ -68,11 +68,28 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     }
     let icon = abi.id("AbilityIcon")?;
     let by_label = |id: u16| { let mut m = HashMap::new(); for (f, n) in abi.labels(id) { m.entry(n).or_insert(f); } m };
-    let (icons, passive) = (by_label(icon), abi.id("PassiveIcon")?);
+    let passive = abi.id("PassiveIcon")?;
+    let (mut icons, mut passive_icons) = (by_label(icon), by_label(passive));
+    // the drawings that active mods append to those two, numbered after the game's: MOD, 2*MOD… + frame
+    let extra = &mod_swfs(mods);
+    for (n, w) in extra.iter().enumerate() {
+        for (symbol, to) in [("_Append_AbilityIcon", &mut icons), ("_Append_PassiveIcon", &mut passive_icons)] {
+            let Ok(id) = w.id(symbol) else { continue };
+            for (f, l) in w.labels(id) { to.entry(l).or_insert((n + 1) * MOD + f); }
+        }
+    }
+    let from = |f: usize, id: u16, symbol: &str| -> Result<(&Swf, u16, usize), String> {
+        if f < MOD { Ok((abi, id, f)) } else {
+            let w = &extra[f / MOD - 1];
+            let id = w.id(symbol)?;
+            match w.bounds(id, 0) { Some(b) if b[2] - b[0] < 1000.0 && b[3] - b[1] < 1000.0 => Ok((w, id, f % MOD)), _ => Err("too big".into()) }
+        }
+    };
+    let from = &from;
     let portraits: HashMap<String, u16> = por.names.iter().filter(|(n, i)| n.ends_with("Portrait") && por.kind(**i) == Some(Kind::Sprite)).map(|(n, i)| (n.clone(), *i)).collect();
     let known: HashSet<String> = portraits.keys().cloned().collect();
 
-    let data = tables::Data::read(&g, icons, by_label(passive), mods)?;
+    let data = tables::Data::read(&g, icons, passive_icons, mods)?;
     for (lang, col) in tables::LANGUAGES { save(&format!("datos-{lang}.js"), data.js(lang, col, &known, &mut want).as_bytes())?; }
     want.forget_marks();
 
@@ -113,12 +130,31 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
         }));
     }
     for (c, dir) in data.mod_classes() {
-        jobs.push(Box::new(move || match std::fs::read(dir.join(format!("{c}.png"))) { Ok(b) => save(&format!("img/clase/{c}.png"), &b), Err(_) => Ok(()) }));
+        jobs.push(Box::new(move || match std::fs::read(dir.join(format!("{c}.png"))) {
+            Ok(b) => save(&format!("img/clase/{c}.png"), &b),
+            Err(_) => { // without a picture of its own, its collar
+                let found = extra.iter().find_map(|w| { let id = w.id("_Append_ClassCollar").ok()?; Some((w, id, w.labels(id).into_iter().find(|l| l.1 == c)?.0)) });
+                let Some((w, id, f)) = found else { return Ok(()) };
+                match drawn(MOD, || picture(w, id, f, 3.0))?.and_then(|im| im.bbox().map(|b| im.crop(b))) {
+                    Some(im) => save(&format!("img/clase/{c}.png"), &im.png()),
+                    None => Ok(()),
+                }
+            }
+        }));
     }
     for f in &want.abilities {
         let f = *f;
         jobs.push(Box::new(move || {      // without the black frame the game draws around it: the panel draws its own
-            let im = picture(abi, icon, f, 4.0)?;
+            let Some(im) = drawn(f, || {
+                let (w, id, n) = from(f, icon, "_Append_AbilityIcon")?;
+                let im = picture(w, id, n, 4.0)?;
+                if f < MOD { return Ok(im) }
+                // the same piece of the card, measured on the game's: a mod's canvas is not as big
+                let (g, m) = (abi.bounds(icon, 0).unwrap_or_default(), w.bounds(id, 0).unwrap_or_default());
+                let at = |i: usize, k: f64| ((g[i] + (g[i + 2] - g[i]) * k - m[i]) * 4.0).max(0.0).round() as u32;
+                Ok(im.crop([at(0, 0.0735), at(1, 0.173), at(0, 0.9195), at(1, 0.936)]))
+            })? else { return Ok(()) };
+            if f >= MOD { return save(&format!("img/ab/{f}.png"), &im.png()) }
             let (w, h) = (im.w as f64, im.h as f64);
             let r = |v: f64| v.round_ties_even() as u32;
             save(&format!("img/ab/{f}.png"), &im.crop([r(w * 0.0735), r(h * 0.173), r(w * 0.9195), r(h * 0.936)]).png())
@@ -127,7 +163,7 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     for f in &want.passives {
         let f = *f;
         jobs.push(Box::new(move || {
-            let im = picture(abi, passive, f, 2.0)?;
+            let Some(im) = drawn(f, || { let (w, id, n) = from(f, passive, "_Append_PassiveIcon")?; picture(w, id, n, 2.0) })? else { return Ok(()) };
             save(&format!("img/pas/{f}.png"), &im.crop(im.bbox().ok_or("empty icon")?).png())
         }));
     }
@@ -154,6 +190,31 @@ pub fn make(gpak: &Path, mods: Option<&Path>, out: &Path, threads: usize, progre
     }
     run(&jobs, threads, progress)?;
     Ok(jobs.len())
+}
+
+/// Frames from here on are a mod's.
+const MOD: usize = 100_000;
+
+/// A drawing of the game has to be there; a mod's may be missing or broken, and then there is no picture.
+fn drawn(f: usize, make: impl Fn() -> Result<Image, String>) -> Result<Option<Image>, String> {
+    if f < MOD { return make().map(Some) }
+    Ok(std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)).ok().and_then(Result::ok))
+}
+
+/// Every SWF of active mods (skipping disabled `_` and hidden `.` folders) that can be read, up to 32 MB each.
+fn mod_swfs(dir: Option<&Path>) -> Vec<Swf> {
+    let inside = |d: &Path| -> Vec<std::path::PathBuf> {
+        let mut f: Vec<_> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        f.sort();
+        f
+    };
+    dir.map(inside).unwrap_or_default().iter()
+        .filter(|m| m.is_dir() && m.file_name().is_some_and(|n| { let s = n.to_string_lossy(); !s.starts_with('_') && !s.starts_with('.') }))
+        .flat_map(|m| inside(&m.join("swfs")))
+        .filter(|p| p.extension().is_some_and(|e| e == "swf") && p.metadata().is_ok_and(|m| m.len() < 32 << 20))
+        .filter_map(|p| std::fs::read(p).ok())
+        .filter_map(|b| std::panic::catch_unwind(|| Swf::new(b).ok().inspect(|w| for s in ["_Append_AbilityIcon", "_Append_PassiveIcon", "_Append_ClassCollar"] { if let Ok(id) = w.id(s) { w.labels(id); } })).ok().flatten())
+        .collect()
 }
 
 /// Do every job with `threads` threads; the first error stops the rest.

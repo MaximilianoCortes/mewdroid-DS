@@ -76,7 +76,7 @@ final class MewPanel extends Presentation {
         @Override public void run() {
             boolean active = frame();
             long activeMs = Math.max(120, Math.min(1000, pollMs));
-            long idleMs = Math.min(1600, activeMs * 2 + 160);
+            long idleMs = idleStreak >= 12 ? Math.max(2200, activeMs * 4) : Math.min(1600, activeMs * 2 + 160);
             long delay = active ? activeMs : idleMs;
             if (running) ui.postDelayed(this, delay);
         }
@@ -260,6 +260,10 @@ final class MewPanel extends Presentation {
 
     @Override protected void onStart() {
         super.onStart();
+        if (web != null) {
+            web.onResume();
+            web.resumeTimers();
+        }
         running = true;
         ui.removeCallbacks(tick);
         ui.post(tick);
@@ -268,6 +272,10 @@ final class MewPanel extends Presentation {
     @Override protected void onStop() {
         running = false;
         ui.removeCallbacks(tick);
+        if (web != null) {
+            web.onPause();
+            web.pauseTimers();
+        }
         super.onStop();
     }
 
@@ -515,6 +523,7 @@ final class MewPanel extends Presentation {
                             org.json.JSONObject item = new org.json.JSONObject();
                             item.put("id", a.getApiName());
                             item.put("n", a.getDisplayName().isEmpty() ? a.getApiName() : a.getDisplayName());
+                            item.put("d", a.getDescription());
                             item.put("t", a.getUnlockTime());
                             recent.put(item);
                         }
@@ -533,6 +542,11 @@ final class MewPanel extends Presentation {
             } catch (Throwable t) {
                 return "{\"loggedIn\":false,\"unlocked\":0,\"total\":0,\"items\":[]}";
             }
+        }
+
+        /** Shows a live preview of the top-screen bottom-right Steam achievement toast popup. */
+        @JavascriptInterface public void testAchievementToast() {
+            ch.plum.mewgenics.steam.SteamNativeBridge.triggerTestAchievementToast(act);
         }
     }
 

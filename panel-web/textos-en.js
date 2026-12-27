@@ -144,4 +144,5 @@ const TX = {
   "Todos": "All", "Usar stats base": "Use base stats",
   "Vagabundos": "Strays", "Vagabundos · fuera de la casa": "Strays · outside the house",
   "Ver 1 gato": "Show 1 cat", "Ver {0} gatos": "Show {0} cats",
+  "Probar aviso": "Test popup",
 };

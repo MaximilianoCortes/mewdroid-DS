@@ -290,6 +290,9 @@ static struct {
     int (*update_target)(void *, int64_t);
     float (*thermal_headroom)(void *, int32_t);
     uint64_t cpu_last;
+    uint64_t report_next_ns;
+    uint64_t pref_ns;
+    int64_t  work_max;
     uint64_t thermal_next_ns;
     int target_fps;
     int pending_fps;
@@ -351,11 +354,13 @@ static void hint_frame(uint64_t now_ns)
         }
         if (tm_acq && g_hint.thermal_headroom) g_hint.tm = tm_acq();
         g_hint.cur_target_ns = init_ns;
+        g_hint.pref_ns = (pref > 0 && pref < 100000000ll) ? (uint64_t)pref : 0;
         g_hint.cpu_last = ts_ns(CLOCK_THREAD_CPUTIME_ID);
+        g_hint.report_next_ns = now_ns + g_hint.pref_ns;
         g_hint.thermal_next_ns = now_ns + 30000000000ull;
         g_hint.state = 1;
-        w64_log("[hint] ADPF active on game thread: %d fps (%.2f ms target, thermal_api=%d)",
-                cap, (double)init_ns / 1e6, g_hint.tm != NULL);
+        w64_log("[hint] ADPF active on game thread: %d fps (%.2f ms target, pref=%.1f ms, thermal_api=%d)",
+                cap, (double)init_ns / 1e6, (double)g_hint.pref_ns / 1e6, g_hint.tm != NULL);
         return;
     }
     if (g_hint.pending_fps > 0 && g_hint.pending_fps != g_hint.target_fps) {
@@ -378,7 +383,14 @@ static void hint_frame(uint64_t now_ns)
     uint64_t cpu = ts_ns(CLOCK_THREAD_CPUTIME_ID);
     int64_t work = (int64_t)(cpu - g_hint.cpu_last);
     g_hint.cpu_last = cpu;
-    if (work > 0) g_hint.report(g_hint.s, work);
+    if (work > g_hint.work_max) g_hint.work_max = work;
+    /* Report immediately if work exceeds 80% of target budget, otherwise respect ADPF preferred update rate
+     * to avoid hammering PowerHAL Binder IPC on 90 Hz / 120 Hz frames. */
+    if (g_hint.work_max > 0 && (now_ns >= g_hint.report_next_ns || g_hint.work_max >= (g_hint.cur_target_ns * 4) / 5)) {
+        g_hint.report(g_hint.s, g_hint.work_max);
+        g_hint.work_max = 0;
+        g_hint.report_next_ns = now_ns + g_hint.pref_ns;
+    }
 }
 
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */

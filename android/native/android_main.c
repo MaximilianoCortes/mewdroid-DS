@@ -39,7 +39,11 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetDisplayRefres
 {
     (void)e; (void)c;
     w64_set_display_hz((int)hz);
-    w64_hint_set_target_fps((int)hz);
+}
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetFrameCap(JNIEnv *e, jclass c, jint fps)
+{
+    (void)e; (void)c;
+    w64_hint_set_target_fps((int)fps);
 }
 JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseRel(JNIEnv *e, jclass c, jfloat dx, jfloat dy) { (void)e; (void)c; w64_inject_mouse_rel((float)dx, (float)dy); }
 JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseClick(JNIEnv *e, jclass c, jint btn)           { (void)e; (void)c; w64_inject_mouse_click((int)btn); }

@@ -358,4 +358,5 @@ const TX = {
   "Vagabundos · fuera de la casa": "Randagi · fuori casa",
   "Ver 1 gato": "Mostra 1 gatto",
   "Ver {0} gatos": "Mostra {0} gatti",
+  "Probar aviso": "Prova avviso",
 };

@@ -6,6 +6,41 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.0 — 2026-12-27
+**Full Mod Manager (GameBanana + Nexus `.zip` + Second-Screen Mod Support), Steam Achievement Popups & Sync Hardening, 45/90 FPS + Refresh-Rate Matching, Earlier Saves Recovery, and Zero-Compromise Battery Optimizations**:
+
+### Full Mod Manager, Second-Screen Mod Support & Custom Cat Names (`Mods.java`, `ModLibrary.java`, `ModZip.java`, `CatNames.java`, `panelkit`, `Launcher.java`)
+- **In-App Mod Manager (Achievements Stay 100% Enabled):**
+  - Mewgenics data mods loaded via `-modpaths` do **not** disable Steam achievements.
+  - Browse and 1-tap install verified mods directly from **GameBanana** (HTTPS-only, antivirus-checked, MD5-verified, live search & preview).
+  - Import `.zip` mods from **Nexus Mods** or local storage (also supports Android **"Open with" / "Share"** intents and multi-mod pack pickers; safely strips Windows `.dll`/`.exe` files and guides on `.rar`/`.7z`).
+  - Toggle any mod ON/OFF cleanly, remove installed mods safely, and automatically back up the active SteamID's saves before launching whenever the active mod set changes.
+- **Second-Screen Mod Support (`panelkit`, `Prepare.java`):**
+  - Renders mod icons and collars from `_Append_AbilityIcon`, `_Append_PassiveIcon`, and `_Append_ClassCollar` SWFs and loads mod abilities, passives, classes, characters, status tooltips, CSV translations, and palettes on the bottom screen while skipping disabled `_` mod folders (`PANEL_FORMAT = 8`).
+- **Custom Cat Names (`CatNames.java`):**
+  - Add your own custom cat names (any / male / female) to Mewgenics's random name pool from the Mods page (empty by default).
+
+### Steam Achievements Hardening & Bottom-Right Toast Popup (`MewActivity.java`, `SteamNativeBridge.kt`, `SteamClientService.kt`, `SteamSchemaParser.kt`, `SteamSyncDb.kt`, `steam.c`, `MewPanel.java`)
+- **Steam-Style Achievement Unlock Popup (Top Screen, Bottom-Right):**
+  - Displays a sleek non-touchable Steam/Mewgenics dark-slate & gold trophy toast in the **bottom-right corner of the main (top) screen** whenever a new achievement unlocks, with localized title + description, queued slide-in/out animations, and `View.GONE` (zero GPU overhead) when idle.
+  - Includes a 1-tap **Test popup** (`🏆 Probar aviso`) button inside the bottom-screen Steam HUD and live `🏆 X/Y` achievement progress in the Launcher.
+- **Bulletproof Achievement Sync Pipeline:**
+  - Serialized all `SetAchievement` / `StoreStats` / stat writes onto a single sequential IO lane in `SteamNativeBridge.kt` to eliminate the `SetAchievement` ↔ `StoreStats` race condition.
+  - Enforced strictly monotonic unlock-only semantics (`ClearAchievement` is a safe no-op across C and Kotlin), prevented dropping queued unlocks if schema fetch fails, skipped no-op remote writes for already-unlocked achievements, added localized schema parsing (`latam`/`spanish`/etc.) + direct binary KeyValues fallback parser, and primed achievement stats right after Steam login.
+
+### Upstream `v0.6.2` Visual Fixes, 45/90 FPS + Refresh-Rate Sync & Save Recovery (`gl_es.c`, `SDLSurface.java`, `FrameRate.java`, `SaveManager.java`)
+- **Fixed Striped Light Rays (`gl_es.c`):** Added `es_glGetActiveUniform` mapping SPIRV-Cross `_noise` back to `noise` so Caves godrays and noise shaders sample the real noise texture instead of texture unit 0.
+- **Fixed Washed-Out White Screen (`SDLSurface.java`):** Disabled Android's default focus highlight on `SDLSurface` after closing the virtual keyboard with a gamepad.
+- **45 FPS & 90 FPS + Real Display Refresh-Rate Matching (`FrameRate.java`, `MewActivity.java`, `Launcher.java`):** Select `30`, `45`, `60`, or `90` FPS (on ≥90 Hz panels) with automatic `preferredDisplayModeId` + `Surface.setFrameRate()` matching (`60 Hz` for `30/60`, `90/120 Hz` for `45/90`).
+- **Earlier Saves Rollback & Stray PC Save Adoption (`SaveManager.java`, `Launcher.java`):** Browse and restore Mewgenics's own `backups/` copies (showing Day, %, Home/Adventure, and timestamp) and detect/adopt manually-copied PC saves placed outside the active SteamID folder.
+
+### Zero-Compromise Power Efficiency Pass (`android_main.c`, `gl_bridge.c`, `gl_state.c`, `gl_es.c`, `sdl_bridge.c`, `MewPanel.java`, `SteamClientService.kt`)
+- **Fixed 120 Hz ADPF Overclock Bug:** Decoupled `nativeSetFrameCap(fps)` from `nativeSetDisplayRefresh(hz)` so Android's ADPF hint always targets your chosen frame cap (30/45/60/90) instead of overclocking Snapdragon prime cores to 120 FPS.
+- **ADPF PowerHAL IPC Pacing:** Throttled routine `APerformanceHint_reportActualWorkDuration` reports to the SoC's `preferredUpdateRateNanos` while still reporting immediately on ≥80% frame-budget spikes.
+- **Expanded GLES Driver Deduplication:** Added redundant call filtering for `glDepthFunc`, `glCullFace`, `glFrontFace`, `glClearColor`, `glBlendColor`, `glLineWidth`, `glPixelStorei`, plus a 256-entry per-program `glUniform1i`/`glUniform1iv` dedup cache (invalidated on relink/delete/context reset).
+- **Tighter Idle Power:** Reduced `SDL_DelayPrecise_` busy-spin tail from `60 µs` → `40 µs`, paused bottom-screen WebView timers in `MewPanel.onStop()`, added 3-tier deep-idle polling backoff (`2200 ms` with instant `45 ms` input wake), and increased Steam CM3 idle callback wait from `5 s` → `15 s`.
+- **7-Language Translations:** Added all 60 new launcher strings across `en`, `es`, `de`, `fr`, `it`, `pt`, and `ru` + updated panel translations.
+
 ## MewDroid DS 1.1.1 — 2026-12-27
 **Compact 3×3 House Cat Grid, Unified Adventure Box List, Cohesive Non-AMOLED Wood Theme & Blueprint Map Polish**:
 

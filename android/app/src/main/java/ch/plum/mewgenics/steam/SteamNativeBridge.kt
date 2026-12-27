@@ -26,10 +26,34 @@ object SteamNativeBridge {
     private const val STEAM_CB_STATS_STORED = 1102
     private const val STEAM_CB_ACH_STORED = 1103
 
+    fun interface AchievementToastListener {
+        fun onAchievementUnlocked(apiName: String, title: String, description: String)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Single-threaded serialized lane so SetAchievement ALWAYS commits to SQLite before StoreStats reads it.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val statsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     @Volatile private var appCtx: Context? = null
     @Volatile private var nativeAttached = false
     @Volatile private var statsDebounceJob: Job? = null
+    @Volatile private var toastListener: AchievementToastListener? = null
+
+    @JvmStatic
+    fun setAchievementToastListener(listener: AchievementToastListener?) {
+        toastListener = listener
+    }
+
+    @JvmStatic
+    fun triggerTestAchievementToast(ctx: Context) {
+        val app = ctx.applicationContext
+        statsScope.launch {
+            val (unlocked, total) = SteamClientService.achievementCounts(app)
+            val title = "MewDroid DS · Steam"
+            val desc = if (total > 0) "$unlocked / $total" else "Steam Achievements OK"
+            toastListener?.onAchievementUnlocked("__test__", title, desc)
+        }
+    }
 
     @JvmStatic external fun nativeRegisterBridge()
     @JvmStatic external fun nativeSetIdentity(steamId: Long, persona: String?, lang: String?, loggedOn: Boolean)
@@ -58,7 +82,7 @@ object SteamNativeBridge {
                 nativeSetIdentity(SteamSessionStore.FALLBACK_STEAM_ID, "Player", "english", true)
             }
             // Prime cached achievements/stats asynchronously (fast local SQLite read)
-            scope.launch {
+            statsScope.launch {
                 pushCachedStatsToNative(app)
             }
         } catch (t: Throwable) {
@@ -139,8 +163,8 @@ object SteamNativeBridge {
     private fun scheduleDebouncedStatsFlush(ctx: Context) {
         if (!SteamSessionStore.isLoggedIn(ctx)) return
         statsDebounceJob?.cancel()
-        statsDebounceJob = scope.launch {
-            delay(2500L)
+        statsDebounceJob = statsScope.launch {
+            delay(1500L)
             SteamClientService.flushPendingStats(ctx)
         }
     }
@@ -151,7 +175,7 @@ object SteamNativeBridge {
     @JvmStatic
     fun onNativeInit() {
         val ctx = appCtx ?: return
-        scope.launch {
+        statsScope.launch {
             if (!SteamSessionStore.isLoggedIn(ctx)) return@launch
             if (SteamClientService.ensureLoggedIn(ctx)) {
                 SteamClientService.announcePlaying(true)
@@ -166,7 +190,7 @@ object SteamNativeBridge {
     fun onNativeShutdown() {
         val ctx = appCtx ?: return
         statsDebounceJob?.cancel()
-        scope.launch {
+        statsScope.launch {
             SteamClientService.flushPendingStats(ctx)
             SteamClientService.announcePlaying(false)
             if (!SteamCloudManager.isPushBlocked(ctx)) {
@@ -178,7 +202,7 @@ object SteamNativeBridge {
     @JvmStatic
     fun onNativeRequestStats() {
         val ctx = appCtx ?: return
-        scope.launch {
+        statsScope.launch {
             SteamClientService.requestAndMergeUserStats(ctx)
         }
     }
@@ -187,25 +211,33 @@ object SteamNativeBridge {
     fun onNativeSetAchievement(apiName: String) {
         val ctx = appCtx ?: return
         val nowSec = (System.currentTimeMillis() / 1000L).toInt()
-        scope.launch {
-            SteamSyncDb.get(ctx).queueAchievement(apiName, unlocked = true, unlockTime = nowSec)
-            scheduleDebouncedStatsFlush(ctx)
+        statsScope.launch {
+            val db = SteamSyncDb.get(ctx)
+            val prev = db.getCachedAchievement(apiName)
+            val alreadyUnlocked = prev?.unlocked == true
+            val (title, desc) = SteamClientService.getAchievementMeta(ctx, apiName)
+            if (!alreadyUnlocked) {
+                db.markCachedAchievementUnlocked(apiName, nowSec, title, desc)
+                db.queueAchievement(apiName, unlocked = true, unlockTime = nowSec)
+                Log.i(TAG, "New achievement unlocked: $apiName -> $title")
+                toastListener?.onAchievementUnlocked(apiName, title, desc)
+                scheduleDebouncedStatsFlush(ctx)
+            } else {
+                Log.i(TAG, "Achievement already unlocked on account: $apiName")
+            }
         }
     }
 
     @JvmStatic
     fun onNativeClearAchievement(apiName: String) {
-        val ctx = appCtx ?: return
-        scope.launch {
-            SteamSyncDb.get(ctx).queueAchievement(apiName, unlocked = false, unlockTime = 0)
-            scheduleDebouncedStatsFlush(ctx)
-        }
+        // Monotonic unlock-only: never clear achievements on Steam.
+        Log.d(TAG, "Ignoring ClearAchievement($apiName)")
     }
 
     @JvmStatic
     fun onNativeSetStatInt(apiName: String, value: Int) {
         val ctx = appCtx ?: return
-        scope.launch {
+        statsScope.launch {
             SteamSyncDb.get(ctx).queueStatInt(apiName, value)
             scheduleDebouncedStatsFlush(ctx)
         }
@@ -214,7 +246,7 @@ object SteamNativeBridge {
     @JvmStatic
     fun onNativeSetStatFloat(apiName: String, value: Float) {
         val ctx = appCtx ?: return
-        scope.launch {
+        statsScope.launch {
             SteamSyncDb.get(ctx).queueStatFloat(apiName, value)
             scheduleDebouncedStatsFlush(ctx)
         }
@@ -223,8 +255,8 @@ object SteamNativeBridge {
     @JvmStatic
     fun onNativeStoreStats() {
         val ctx = appCtx ?: return
-        statsDebounceJob?.cancel()
-        scope.launch {
+        statsScope.launch {
+            statsDebounceJob?.cancel()
             SteamClientService.flushPendingStats(ctx)
         }
     }

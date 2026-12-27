@@ -234,7 +234,8 @@ object SteamClientService {
         pumpJob = scope.launch {
             while (isActive && client === sc) {
                 try {
-                    mgr.runWaitCallbacks(5000L)
+                    // 15s wait cuts idle CM3 wakeup overhead 3x while waking immediately on incoming packets.
+                    mgr.runWaitCallbacks(15_000L)
                 } catch (e: Exception) {
                     if (isActive) Log.w(TAG, "Callback loop exception: ${e.message}")
                     delay(250L)
@@ -599,7 +600,8 @@ object SteamClientService {
                         unlockTime = mergedTime,
                         statId = def.statId,
                         bitId = def.bitIndex,
-                        displayName = def.displayName
+                        displayName = def.displayName,
+                        description = def.description
                     )
                     SteamNativeBridge.pushAchievementToNative(apiName, mergedUnlocked, mergedTime)
                 }
@@ -639,6 +641,58 @@ object SteamClientService {
             }
         }
     }
+
+    /**
+     * Looks up a localized display title and description for an achievement API name from the
+     * live schema, cached schema file, or SQLite cache, with a clean humanized fallback.
+     */
+    fun getAchievementMeta(ctx: Context, apiName: String): Pair<String, String> {
+        val live = schema.achievementsByName[apiName]
+        if (live != null) return live.displayName.ifBlank { prettyAchName(apiName) } to live.description
+        if (schema.isEmpty) {
+            val loaded = SteamStatsSchema.loadCached(ctx)
+            if (!loaded.isEmpty) {
+                schema = loaded
+                loaded.achievementsByName[apiName]?.let { def ->
+                    return def.displayName.ifBlank { prettyAchName(apiName) } to def.description
+                }
+            }
+        }
+        val cached = runCatching { SteamSyncDb.get(ctx).getCachedAchievement(apiName) }.getOrNull()
+        if (cached != null && cached.displayName.isNotBlank()) {
+            return cached.displayName to cached.description
+        }
+        return prettyAchName(apiName) to ""
+    }
+
+    /**
+     * Returns `(unlockedCount, totalCount)` from the local SQLite cache merged with pending unlocks.
+     */
+    fun achievementCounts(ctx: Context): Pair<Int, Int> {
+        return try {
+            val db = SteamSyncDb.get(ctx)
+            val cached = db.getCachedAchievements()
+            if (cached.isEmpty()) return 0 to 0
+            val pendingUnlocked = db.getPendingAchievements().filter { it.unlocked }.mapTo(HashSet()) { it.apiName }
+            var unlocked = 0
+            for (a in cached) {
+                if (a.unlocked || pendingUnlocked.contains(a.apiName)) unlocked++
+            }
+            unlocked to cached.size
+        } catch (_: Exception) {
+            0 to 0
+        }
+    }
+
+    private fun prettyAchName(apiName: String): String =
+        apiName.removePrefix("ACH_").removePrefix("ACHIEVEMENT_")
+            .replace('_', ' ')
+            .trim()
+            .lowercase(java.util.Locale.ROOT)
+            .split(' ')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
+            .ifEmpty { apiName }
 
     /**
      * Merges pending achievements & stats from SQLite with the last known remote bitmasks
@@ -710,17 +764,30 @@ object SteamClientService {
         try {
             for (attempt in 0 until 2) {
                 val needRefresh = attempt > 0 || schema.isEmpty ||
+                    (pendingAchs.isNotEmpty() && schema.achievementsByName.isEmpty()) ||
                     (remoteStatMasks.isEmpty() && schema.achievementsByStatId.isNotEmpty())
                 if (needRefresh) {
                     Log.i(TAG, "Fetching authoritative remote bitmasks (attempt=${attempt + 1})...")
                     if (!refreshAuthoritativeStatsLocked(ctx, sc, sid)) return false
                 }
 
+                // Never drop queued achievements if the schema failed to load — keep them for next retry.
+                if (pendingAchs.isNotEmpty() && schema.achievementsByName.isEmpty()) {
+                    Log.w(TAG, "Schema has 0 achievements after refresh — keeping ${pendingAchs.size} pending unlocks queued.")
+                    return false
+                }
+
                 val updatedMasks = LinkedHashMap<Int, Int>()
                 val flushedAchNames = mutableListOf<String>()
+                val alreadyUnlockedNames = mutableListOf<String>()
                 val skippedBetaNames = mutableListOf<String>()
 
                 for (p in pendingAchs) {
+                    // Unlock-only contract: never clear an achievement bit on Steam.
+                    if (!p.unlocked) {
+                        alreadyUnlockedNames += p.apiName
+                        continue
+                    }
                     val def = schema.achievementsByName[p.apiName]
                     if (def == null) {
                         // Unknown achievement (e.g. Beta-only achievement not yet in public Steam schema):
@@ -731,8 +798,12 @@ object SteamClientService {
                     }
                     val curMask = updatedMasks[def.statId] ?: remoteStatMasks[def.statId] ?: 0
                     val bit = 1 shl def.bitIndex
-                    val nextMask = if (p.unlocked) (curMask or bit) else (curMask and bit.inv())
-                    updatedMasks[def.statId] = nextMask
+                    if ((curMask and bit) != 0) {
+                        // Already unlocked on Steam — no remote write needed.
+                        alreadyUnlockedNames += p.apiName
+                        continue
+                    }
+                    updatedMasks[def.statId] = curMask or bit
                     flushedAchNames += p.apiName
                 }
 
@@ -751,7 +822,7 @@ object SteamClientService {
                 }
 
                 if (updatedMasks.isEmpty() && updatedStats.isEmpty()) {
-                    db.clearPendingAchievements(skippedBetaNames)
+                    db.clearPendingAchievements(alreadyUnlockedNames + skippedBetaNames)
                     db.clearPendingStats(flushedStatNames)
                     return true
                 }
@@ -789,7 +860,7 @@ object SteamClientService {
                 val waiter = CompletableDeferred<StoreUserStatsReply>()
                 storeStatsWaiter = waiter
                 sc.send(msg)
-                Log.i(TAG, "Sent CMsgClientStoreUserStats2 (crc=$lastCrcStats): ${updatedMasks.size} ach bitfields, ${updatedStats.size} stats (filtered=${skippedBetaNames.size})")
+                Log.i(TAG, "Sent CMsgClientStoreUserStats2 (crc=$lastCrcStats): ${updatedMasks.size} ach bitfields, ${updatedStats.size} stats (already=${alreadyUnlockedNames.size}, filtered=${skippedBetaNames.size})")
 
                 val reply = try {
                     withTimeout(15_000L) { waiter.await() }
@@ -805,7 +876,12 @@ object SteamClientService {
                     if (reply.crcStats != 0) lastCrcStats = reply.crcStats
                     for ((statId, mask) in updatedMasks) remoteStatMasks[statId] = mask
                     for ((statId, value) in updatedStats) remoteStatValues[statId] = value
-                    db.clearPendingAchievements(flushedAchNames + skippedBetaNames)
+                    val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+                    for (name in flushedAchNames) {
+                        val (title, desc) = getAchievementMeta(ctx, name)
+                        db.markCachedAchievementUnlocked(name, nowSec, title, desc)
+                    }
+                    db.clearPendingAchievements(flushedAchNames + alreadyUnlockedNames + skippedBetaNames)
                     db.clearPendingStats(flushedStatNames)
                     SteamNativeBridge.notifyStatsStored(ok = true)
                     for (name in flushedAchNames) {

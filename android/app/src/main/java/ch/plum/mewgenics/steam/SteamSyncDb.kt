@@ -27,7 +27,8 @@ data class CachedAchievement(
     val unlockTime: Int,
     val statId: Int,
     val bitId: Int,
-    val displayName: String
+    val displayName: String,
+    val description: String = ""
 )
 
 data class CachedStat(
@@ -97,7 +98,8 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                 unlock_time INTEGER NOT NULL,
                 stat_id INTEGER NOT NULL,
                 bit_id INTEGER NOT NULL,
-                display_name TEXT NOT NULL DEFAULT ''
+                display_name TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -128,6 +130,11 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 2) {
+            runCatching {
+                db.execSQL("ALTER TABLE cached_achievements ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            }
+        }
     }
 
     fun queueAchievement(apiName: String, unlocked: Boolean, unlockTime: Int) {
@@ -236,6 +243,7 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                     put("stat_id", a.statId)
                     put("bit_id", a.bitId)
                     put("display_name", a.displayName)
+                    put("description", a.description)
                 }
                 db.insertWithOnConflict("cached_achievements", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -248,7 +256,7 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
     fun getCachedAchievements(): List<CachedAchievement> {
         val list = mutableListOf<CachedAchievement>()
         readableDatabase.rawQuery(
-            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name FROM cached_achievements",
+            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description FROM cached_achievements",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -258,11 +266,49 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                     unlockTime = c.getInt(2),
                     statId = c.getInt(3),
                     bitId = c.getInt(4),
-                    displayName = c.getString(5) ?: ""
+                    displayName = c.getString(5) ?: "",
+                    description = c.getString(6) ?: ""
                 )
             }
         }
         return list
+    }
+
+    fun getCachedAchievement(apiName: String): CachedAchievement? {
+        readableDatabase.rawQuery(
+            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description FROM cached_achievements WHERE api_name = ?",
+            arrayOf(apiName)
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return CachedAchievement(
+                apiName = c.getString(0),
+                unlocked = c.getInt(1) != 0,
+                unlockTime = c.getInt(2),
+                statId = c.getInt(3),
+                bitId = c.getInt(4),
+                displayName = c.getString(5) ?: "",
+                description = c.getString(6) ?: ""
+            )
+        }
+    }
+
+    fun markCachedAchievementUnlocked(
+        apiName: String,
+        unlockTime: Int,
+        displayName: String = "",
+        description: String = ""
+    ) {
+        val existing = getCachedAchievement(apiName)
+        val cv = ContentValues().apply {
+            put("api_name", apiName)
+            put("unlocked", 1)
+            put("unlock_time", if (existing != null && existing.unlockTime != 0) existing.unlockTime else unlockTime)
+            put("stat_id", existing?.statId ?: 0)
+            put("bit_id", existing?.bitId ?: 0)
+            put("display_name", displayName.ifEmpty { existing?.displayName ?: apiName })
+            put("description", description.ifEmpty { existing?.description ?: "" })
+        }
+        writableDatabase.insertWithOnConflict("cached_achievements", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun replaceCachedStats(items: List<CachedStat>) {
@@ -350,7 +396,7 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         @Volatile
         private var instance: SteamSyncDb? = null
 

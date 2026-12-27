@@ -50,7 +50,16 @@ pub struct Data {
     passive_icons: HashMap<String, usize>,
 }
 
-struct Mod { dir: PathBuf, csv: Vec<String>, classes: Vec<Gon>, info: Value }
+struct Mod {
+    dir: PathBuf,
+    csv: Vec<String>,
+    classes: Vec<Gon>,
+    abilities: Vec<Gon>,
+    passives: Vec<Gon>,
+    characters: Vec<Gon>,
+    statuses: Vec<Gon>,
+    info: Value,
+}
 
 /// Drawings that the texts mention.
 #[derive(Default)]
@@ -75,19 +84,20 @@ impl Data {
         let mods = read_mods(mods);
         let (items, passives) = (plain("data/items/")?, plain("data/passives/")?);
         let mut classes = plain("data/classes/")?;
+        for m in &mods { classes.extend(m.classes.iter().cloned()) }
         let mut palettes = HashMap::new();
         for (c, v) in classes.iter().flat_map(Gon::pairs) {
             let Some(gr) = v.get("graphics") else { continue };
             let n = s(gr.get("hud_palette").or_else(|| gr.get("palette")));
             if is_int(n) && !n.starts_with('-') { palettes.insert(c.clone(), n.parse().unwrap_or(0)); }
         }
-        for m in &mods { classes.extend(m.classes.iter().cloned()) }
         let mutations = g.dir("data/mutations/", ".gon").iter()
             .map(|f| Ok((f["data/mutations/".len()..f.len() - 4].to_string(), Gon::parse(&g.text(f)?)))).collect::<Result<Vec<_>, String>>()?;
         let one = |f: &str| -> Result<Gon, String> { Ok(Gon::parse(&g.text(f)?)) };
 
         // every ability on top of its variant and its template
-        let own = last(&plain("data/abilities/")?);
+        let mut own = last(&plain("data/abilities/")?);
+        for m in &mods { own.extend(last(&m.abilities)) }
         let templates = last(&plain("data/ability_templates/")?);
         fn resolve(n: &str, own: &BTreeMap<String, Gon>, tp: &BTreeMap<String, Gon>, done: &mut BTreeMap<String, Gon>, depth: u32) -> Gon {
             if let Some(r) = done.get(n) { return r.clone() }
@@ -133,9 +143,9 @@ impl Data {
             stat_mods: stats::stat_mods(&classes, &passives, &items_all, &mutations),
             mutations,
             items: items_r,
-            passives: last(&passives),
-            characters: plain("data/characters/")?.into_iter().flat_map(|f| f.unique().pairs().to_vec()).filter(|p| p.1.is_obj()).collect(),
-            statuses: one("data/keyword_tooltips.gon")?.unique(),
+            passives: { let mut p = last(&passives); for m in &mods { p.extend(last(&m.passives)) } p },
+            characters: plain("data/characters/")?.into_iter().chain(mods.iter().flat_map(|m| m.characters.iter().cloned())).flat_map(|f| f.unique().pairs().to_vec()).filter(|p| p.1.is_obj()).collect(),
+            statuses: mods.iter().flat_map(|m| &m.statuses).fold(one("data/keyword_tooltips.gon")?.unique(), |a, m| a.merged(m)),
             cats: one("data/custom_cats.gon")?.unique(),
             palettes,
             furniture: one("data/furniture_effects.gon")?.unique(),
@@ -156,7 +166,7 @@ impl Data {
     /// The game's texts in one language, by key.
     fn texts(&self, col: &str) -> HashMap<String, String> {
         let mut loc = HashMap::new();
-        for c in &self.csv { translations(c, col, &mut loc) }
+        for c in self.csv.iter().chain(self.mods.iter().flat_map(|m| &m.csv)) { translations(c, col, &mut loc) }
         loc
     }
 
@@ -280,7 +290,7 @@ impl Data {
             for (c, v) in m.classes.iter().flat_map(Gon::pairs).filter(|p| p.1.is_obj()) {
                 if classes.contains_key(c) { continue }
                 let tint = m.info[c]["color"].as_str().unwrap_or("#909090");
-                classes.insert(c.clone(), json!([all.get(s(v.get("meta").and_then(|m| m.get("name")))).unwrap_or(c), tint, Value::Null]));
+                classes.insert(c.clone(), json!([all.get(s(v.get("meta").and_then(|m| m.get("name")))).unwrap_or(c), tint, self.palettes.get(c)]));
             }
         }
 
@@ -417,7 +427,7 @@ fn limit(d: &str) -> &'static str {
     match (c, t) { (true, false) => "c", (false, true) => "t", _ => "" }
 }
 
-/// Unpacked mods (folders with data/ and, for the panel, panel/clases.json and panel/<class>.png).
+/// Unpacked active mods (skipping disabled `_` and hidden `.` folders).
 fn read_mods(dir: Option<&Path>) -> Vec<Mod> {
     let list = |d: &Path, ext: &str| -> Vec<String> {
         let mut f: Vec<PathBuf> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect();
@@ -425,11 +435,19 @@ fn read_mods(dir: Option<&Path>) -> Vec<Mod> {
         f.iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains(ext))).filter_map(|p| std::fs::read(p).ok())
             .map(|b| String::from_utf8_lossy(&b).into_owned()).collect()
     };
-    let mut dirs: Vec<PathBuf> = dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let gons = |d: &Path, ext: &str| -> Vec<Gon> { list(d, ext).iter().map(|t| Gon::parse(t)).collect() };
+    let mut dirs: Vec<PathBuf> = dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && p.file_name().is_some_and(|n| { let s = n.to_string_lossy(); !s.starts_with('_') && !s.starts_with('.') }))
+        .collect();
     dirs.sort();
     dirs.into_iter().map(|dir| Mod {
         csv: list(&dir.join("data/text"), ".csv"),
-        classes: list(&dir.join("data/classes"), ".gon").iter().map(|t| Gon::parse(t)).collect(),
+        classes: gons(&dir.join("data/classes"), ".gon"),
+        abilities: gons(&dir.join("data/abilities"), ".gon"),
+        passives: gons(&dir.join("data/passives"), ".gon"),
+        characters: gons(&dir.join("data/characters"), ".gon"),
+        statuses: gons(&dir.join("data"), "keyword_tooltips.gon"),
         info: std::fs::read(dir.join("panel/clases.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null),
         dir,
     }).collect()

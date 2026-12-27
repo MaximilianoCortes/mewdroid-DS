@@ -81,8 +81,253 @@ class SteamStatsSchema(
                 Log.w(TAG, "Binary VDF parse error: ${e.message}")
                 false
             }
-            if (!ok) return EMPTY
-            return parseKeyValue(kv)
+            if (ok) {
+                val parsed = parseKeyValue(kv)
+                if (parsed.achievementsByName.isNotEmpty() || parsed.statsByName.isNotEmpty()) {
+                    return parsed
+                }
+            }
+            // Fallback direct binary KeyValues walker (handles Steam binary VDF quirks that KeyValue.tryReadAsBinary may reject)
+            return parseBinaryDirect(rawBytes)
+        }
+
+        private fun preferredSteamLangs(): List<String> {
+            val lang = java.util.Locale.getDefault().language.lowercase(java.util.Locale.ROOT)
+            return when (lang) {
+                "es" -> listOf("latam", "spanish", "english")
+                "de" -> listOf("german", "english")
+                "fr" -> listOf("french", "english")
+                "it" -> listOf("italian", "english")
+                "pt" -> listOf("brazilian", "portuguese", "english")
+                "ru" -> listOf("russian", "english")
+                else -> listOf("english")
+            }
+        }
+
+        /** Direct binary KeyValues walker matching Steam's UserGameStatsSchema binary format. */
+        private fun parseBinaryDirect(raw: ByteArray): SteamStatsSchema {
+            val achByName = LinkedHashMap<String, AchievementDef>()
+            val achByStat = LinkedHashMap<Int, MutableList<AchievementDef>>()
+            val stByName = LinkedHashMap<String, StatDef>()
+            val stById = LinkedHashMap<Int, StatDef>()
+            val langs = preferredSteamLangs()
+
+            var pos = 0
+            fun readCString(): String? {
+                val start = pos
+                while (pos < raw.size && raw[pos].toInt() != 0) pos++
+                if (pos >= raw.size) return null
+                val s = String(raw, start, pos - start, Charsets.UTF_8)
+                pos++
+                return s
+            }
+            fun readI32(): Int {
+                if (pos + 4 > raw.size) return 0
+                val v = (raw[pos].toInt() and 0xff) or
+                    ((raw[pos + 1].toInt() and 0xff) shl 8) or
+                    ((raw[pos + 2].toInt() and 0xff) shl 16) or
+                    ((raw[pos + 3].toInt() and 0xff) shl 24)
+                pos += 4
+                return v
+            }
+            fun skipNode(depth: Int) {
+                if (depth > 16) { pos = raw.size; return }
+                while (pos < raw.size) {
+                    val t = raw[pos++].toInt() and 0xff
+                    if (t == 8) break
+                    if (readCString() == null) { pos = raw.size; break }
+                    when (t) {
+                        0 -> skipNode(depth + 1)
+                        1 -> if (readCString() == null) { pos = raw.size; break }
+                        2, 3, 4, 6 -> pos += 4
+                        7, 10 -> pos += 8
+                        else -> { pos = raw.size; break }
+                    }
+                }
+            }
+            fun readLangMap(): Map<String, String> {
+                val out = LinkedHashMap<String, String>()
+                while (pos < raw.size) {
+                    val t = raw[pos++].toInt() and 0xff
+                    if (t == 8) break
+                    val k = readCString() ?: break
+                    when (t) {
+                        0 -> { skipNode(1) }
+                        1 -> {
+                            val v = readCString() ?: break
+                            out[k.lowercase(java.util.Locale.ROOT)] = v
+                        }
+                        2, 3, 4, 6 -> pos += 4
+                        7, 10 -> pos += 8
+                        else -> return out
+                    }
+                }
+                return out
+            }
+            fun pickMap(m: Map<String, String>): String? {
+                for (l in langs) {
+                    val v = m[l]
+                    if (!v.isNullOrEmpty()) return v
+                }
+                return m.values.firstOrNull { it.isNotEmpty() }
+            }
+            fun readBit(statId: Int, bitIdx: Int) {
+                var apiName = ""
+                var dispName = ""
+                var dispDesc = ""
+                var hidden = false
+                while (pos < raw.size) {
+                    val t = raw[pos++].toInt() and 0xff
+                    if (t == 8) break
+                    val k = readCString() ?: break
+                    val kl = k.lowercase(java.util.Locale.ROOT)
+                    when (t) {
+                        0 -> if (kl == "display") {
+                            while (pos < raw.size) {
+                                val dt = raw[pos++].toInt() and 0xff
+                                if (dt == 8) break
+                                val dk = readCString() ?: break
+                                val dkl = dk.lowercase(java.util.Locale.ROOT)
+                                when (dt) {
+                                    0 -> when (dkl) {
+                                        "name" -> dispName = pickMap(readLangMap()) ?: dispName
+                                        "desc" -> dispDesc = pickMap(readLangMap()) ?: dispDesc
+                                        else -> skipNode(1)
+                                    }
+                                    1 -> {
+                                        val v = readCString() ?: break
+                                        when (dkl) {
+                                            "name" -> if (dispName.isEmpty()) dispName = v
+                                            "desc" -> if (dispDesc.isEmpty()) dispDesc = v
+                                            "hidden" -> hidden = v != "0" && v.isNotEmpty()
+                                        }
+                                    }
+                                    2, 3, 4, 6 -> {
+                                        val iv = readI32()
+                                        if (dkl == "hidden") hidden = iv != 0
+                                    }
+                                    7, 10 -> pos += 8
+                                    else -> { pos = raw.size; break }
+                                }
+                            }
+                        } else skipNode(1)
+                        1 -> {
+                            val v = readCString() ?: break
+                            if (kl == "name") apiName = v.trim()
+                        }
+                        2, 3, 4, 6 -> pos += 4
+                        7, 10 -> pos += 8
+                        else -> { pos = raw.size; break }
+                    }
+                }
+                if (apiName.isNotEmpty() && bitIdx in 0..31) {
+                    val def = AchievementDef(
+                        apiName = apiName,
+                        statId = statId,
+                        bitIndex = bitIdx,
+                        displayName = dispName.ifEmpty { apiName },
+                        description = dispDesc,
+                        hidden = hidden
+                    )
+                    achByName[apiName] = def
+                    achByStat.getOrPut(statId) { mutableListOf() } += def
+                }
+            }
+            fun readStat(statId: Int) {
+                var apiName = ""
+                var typeInt = -1
+                var hasBits = false
+                var defInt = 0
+                var defFloat = 0f
+                while (pos < raw.size) {
+                    val t = raw[pos++].toInt() and 0xff
+                    if (t == 8) break
+                    val k = readCString() ?: break
+                    val kl = k.lowercase(java.util.Locale.ROOT)
+                    when (t) {
+                        0 -> if (kl == "bits") {
+                            hasBits = true
+                            while (pos < raw.size) {
+                                val bt = raw[pos++].toInt() and 0xff
+                                if (bt == 8) break
+                                val bk = readCString() ?: break
+                                val bIdx = bk.toIntOrNull()
+                                if (bt == 0 && bIdx != null) readBit(statId, bIdx)
+                                else if (bt == 0) skipNode(1)
+                                else if (bt == 1) readCString()
+                                else if (bt == 2 || bt == 3 || bt == 4 || bt == 6) pos += 4
+                                else if (bt == 7 || bt == 10) pos += 8
+                                else { pos = raw.size; break }
+                            }
+                        } else skipNode(1)
+                        1 -> {
+                            val v = readCString() ?: break
+                            when (kl) {
+                                "name" -> apiName = v.trim()
+                                "type" -> typeInt = v.trim().toIntOrNull() ?: if (v.equals("BITS", true)) 4 else if (v.equals("FLOAT", true)) 2 else typeInt
+                                "default" -> {
+                                    defInt = v.toIntOrNull() ?: 0
+                                    defFloat = v.toFloatOrNull() ?: 0f
+                                }
+                            }
+                        }
+                        2 -> {
+                            val iv = readI32()
+                            if (kl == "type") typeInt = iv
+                            else if (kl == "default") defInt = iv
+                        }
+                        3 -> {
+                            val iv = readI32()
+                            if (kl == "default") defFloat = java.lang.Float.intBitsToFloat(iv)
+                        }
+                        4, 6 -> pos += 4
+                        7, 10 -> pos += 8
+                        else -> { pos = raw.size; break }
+                    }
+                }
+                if (!hasBits && typeInt != 4 && apiName.isNotEmpty()) {
+                    val isFloat = typeInt == 2 || typeInt == 3
+                    val def = StatDef(apiName, statId, isFloat, if (isFloat) 0 else defInt, if (isFloat) defFloat else 0f)
+                    stByName[apiName] = def
+                    stById[statId] = def
+                }
+            }
+            fun walkTop(depth: Int) {
+                if (depth > 4) { skipNode(depth); return }
+                while (pos < raw.size) {
+                    val t = raw[pos++].toInt() and 0xff
+                    if (t == 8) break
+                    val k = readCString() ?: break
+                    if (t == 0) {
+                        if (k.equals("stats", ignoreCase = true)) {
+                            while (pos < raw.size) {
+                                val st = raw[pos++].toInt() and 0xff
+                                if (st == 8) break
+                                val sk = readCString() ?: break
+                                val sId = sk.toIntOrNull()
+                                if (st == 0 && sId != null) readStat(sId)
+                                else if (st == 0) skipNode(1)
+                                else if (st == 1) readCString()
+                                else if (st == 2 || st == 3 || st == 4 || st == 6) pos += 4
+                                else if (st == 7 || st == 10) pos += 8
+                                else { pos = raw.size; break }
+                            }
+                        } else {
+                            walkTop(depth + 1)
+                        }
+                    } else if (t == 1) readCString()
+                    else if (t == 2 || t == 3 || t == 4 || t == 6) pos += 4
+                    else if (t == 7 || t == 10) pos += 8
+                    else break
+                }
+            }
+            try {
+                walkTop(0)
+            } catch (e: Exception) {
+                Log.w(TAG, "Direct binary VDF fallback error: ${e.message}")
+            }
+            Log.i(TAG, "Direct binary VDF parsed: ${achByName.size} achievements across ${achByStat.size} bitfields, ${stByName.size} stats")
+            return SteamStatsSchema(achByName, achByStat, stByName, stById)
         }
 
         fun parseKeyValue(root: KeyValue?): SteamStatsSchema {
@@ -165,8 +410,10 @@ class SteamStatsSchema(
         private fun pickLocalized(node: KeyValue?): String? {
             if (node == null) return null
             if (!node.value.isNullOrEmpty()) return node.value
-            val eng = findChildIgnoreCase(node, "english")?.value
-            if (!eng.isNullOrEmpty()) return eng
+            for (lang in preferredSteamLangs()) {
+                val v = findChildIgnoreCase(node, lang)?.value
+                if (!v.isNullOrEmpty()) return v
+            }
             return node.children.firstOrNull { !it.value.isNullOrEmpty() }?.value
         }
     }

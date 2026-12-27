@@ -2513,7 +2513,12 @@ aplicarAjustes(); despertar(); fuera();
     if (badge) badge.textContent = data.loggedIn ? (data.cloud || "Conectado") : "Modo offline";
     if (stats) {
       stats.innerHTML = `<span>Logros: <b>${data.unlocked || 0}</b> / ${data.total || 0}</span>`
-        + (data.beta ? `<span class="beta-pill">BETA · Cloud push bloqueado</span>` : "");
+        + (data.beta ? `<span class="beta-pill">BETA · Cloud push bloqueado</span>` : "")
+        + `<button class="cfg-btn accent" id="shTest" type="button" style="margin-left:auto;padding:4px 10px;font-size:12px">🏆 ${T`Probar aviso`}</button>`;
+      $("#shTest")?.addEventListener("click", () => {
+        vibrar(12);
+        try { if (MEW.testAchievementToast) MEW.testAchievementToast(); } catch (e) {}
+      });
     }
     if (list) {
       const items = data.items || [];
@@ -2522,7 +2527,8 @@ aplicarAjustes(); despertar(); fuera();
       } else {
         list.innerHTML = items.map(a => {
           const dt = a.t ? new Date(a.t * 1000).toLocaleDateString() : "";
-          return `<div class="sh-item"><b>${String(a.n || a.id).replace(/</g, "&lt;")}</b><small>${a.id}${dt ? " · " + dt : ""}</small></div>`;
+          const sub = [a.d ? String(a.d).replace(/</g, "&lt;") : "", dt].filter(Boolean).join(" · ") || a.id;
+          return `<div class="sh-item"><b>${String(a.n || a.id).replace(/</g, "&lt;")}</b><small>${sub}</small></div>`;
         }).join("");
       }
     }

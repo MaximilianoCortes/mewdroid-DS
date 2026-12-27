@@ -703,7 +703,7 @@ static uint64_t mono_ns(void)
 }
 static void SDL_DelayPrecise_(CPU *c)
 {
-    const uint64_t spin = 60000;
+    const uint64_t spin = 40000;
     uint64_t ns = A(0), target = mono_ns() + ns;
     if (ns > spin) {
         uint64_t w = target - spin;

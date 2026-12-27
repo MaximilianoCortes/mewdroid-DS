@@ -32,6 +32,7 @@ public class MewActivity extends SDLActivity {
     static native void nativeSetMiddleHold(boolean on);
     static native boolean nativeGetMiddleHold();
     static native void nativeSetDisplayRefresh(int hz);
+    static native void nativeSetFrameCap(int fps);
     static native void nativeSetCleanTopHud(boolean hide);
     static native void nativeInjectMouseRel(float dx, float dy);
     static native void nativeInjectMouseClick(int btn);
@@ -42,6 +43,27 @@ public class MewActivity extends SDLActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView btnRight, btnMid, btnFold;
     private LinearLayout pill;
+    private LinearLayout achToastBox;
+    private TextView achToastTitle, achToastDesc;
+    private final java.util.ArrayDeque<String[]> achToastQueue = new java.util.ArrayDeque<>();
+    private boolean achToastShowing = false;
+    private final Runnable achToastHideTask = this::hideAchievementToast;
+    private float requestedSurfaceRate = 0f;
+    private boolean rateCallbackAttached = false;
+    private final android.view.SurfaceHolder.Callback rateCallback = new android.view.SurfaceHolder.Callback() {
+        @Override public void surfaceCreated(android.view.SurfaceHolder h) { }
+        @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { }
+        @Override public void surfaceChanged(android.view.SurfaceHolder h, int f, int w, int t) {
+            if (android.os.Build.VERSION.SDK_INT >= 30 && requestedSurfaceRate > 0f) {
+                try {
+                    h.getSurface().setFrameRate(requestedSurfaceRate,
+                            android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                } catch (RuntimeException e) {
+                    Log.w("Mewgenics", "screen rate", e);
+                }
+            }
+        }
+    };
     private boolean folded;
     private int lastPillRm = -1;
     private boolean lastPillMh = false;
@@ -181,6 +203,9 @@ public class MewActivity extends SDLActivity {
         }
         if (mLayout != null && gameFrames() == 0) mLayout.addView(new LoadingView(this), new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        installAchievementToastOverlay();
+        ch.plum.mewgenics.steam.SteamNativeBridge.setAchievementToastListener((apiName, title, desc) ->
+                showAchievementToast(title, desc));
     }
 
     private void initLidMonitoring() {
@@ -593,34 +618,196 @@ public class MewActivity extends SDLActivity {
     }
 
     /**
-     * AYN Thor display sync: lock top AMOLED display to 60 Hz whenever the 60 Hz bottom panel is
-     * active (prevents dual-screen compositor judder); unlock up to 120 Hz in single-screen mode.
+     * Display refresh rate & ADPF pacing:
+     * - Always notifies the native ADPF hint of the true frame cap (30/45/60/90) — never 120 Hz —
+     *   so Snapdragon prime cores don't overclock at 30/45/60 FPS.
+     * - For 45 and 90 FPS, picks an exact harmonic display mode (90/120 Hz) via FrameRate.pick()
+     *   and requests it via preferredDisplayModeId + Surface.setFrameRate().
+     * - For 30 and 60 FPS, requests 60 Hz when available (avoids dual-screen judder on AYN Thor
+     *   and cuts AMOLED DDIC power vs 120 Hz with zero visual difference).
      */
     private void syncDisplayRefreshRate(boolean dualScreenActive) {
-        int desiredCap = 60;
+        int desiredCap = 30;
         try {
             String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
             String capStr = GameSettings.get(Launcher.userDir(this), sid, GameSettings.FRAME_CAP);
             if (capStr != null) desiredCap = Integer.parseInt(capStr.trim());
         } catch (Exception ignored) { }
-        int targetHz = dualScreenActive ? Math.min(desiredCap, 60) : desiredCap;
-        if (targetHz < 30) targetHz = 30;
-        if (targetHz > 120) targetHz = 120;
+        if (desiredCap < 30) desiredCap = 30;
+        if (desiredCap > 120) desiredCap = 120;
+
         try {
+            nativeSetFrameCap(desiredCap);
+        } catch (Throwable ignored) { }
+
+        try {
+            android.view.Display d = getWindowManager().getDefaultDisplay();
+            java.util.List<android.view.Display.Mode> same = FrameRate.sameSizeModes(d);
+            float[] rates = FrameRate.rates(same);
+            int modeIdx = (desiredCap == 30 || desiredCap == 60)
+                    ? FrameRate.pick60(rates)
+                    : FrameRate.pick(desiredCap, rates);
+            float targetRate = modeIdx >= 0 ? same.get(modeIdx).getRefreshRate()
+                    : (dualScreenActive ? Math.min(desiredCap, 60) : desiredCap);
+
             android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.preferredRefreshRate = (float) targetHz;
+            if (modeIdx >= 0) {
+                lp.preferredDisplayModeId = same.get(modeIdx).getModeId();
+                lp.preferredRefreshRate = targetRate;
+            } else {
+                lp.preferredDisplayModeId = 0;
+                lp.preferredRefreshRate = targetRate;
+            }
             getWindow().setAttributes(lp);
+
+            requestedSurfaceRate = targetRate;
             if (android.os.Build.VERSION.SDK_INT >= 30 && mSurface != null && mSurface.getHolder() != null) {
+                if (!rateCallbackAttached) {
+                    mSurface.getHolder().addCallback(rateCallback);
+                    rateCallbackAttached = true;
+                }
                 android.view.Surface surf = mSurface.getHolder().getSurface();
                 if (surf != null && surf.isValid()) {
-                    surf.setFrameRate((float) targetHz, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                    surf.setFrameRate(targetRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
                 }
             }
-            nativeSetDisplayRefresh(targetHz);
-            Log.i("Mewgenics", "display sync: " + targetHz + " Hz (dual=" + dualScreenActive + ", cap=" + desiredCap + ")");
+            int reportedHz = Math.max(30, Math.min(120, Math.round(targetRate)));
+            nativeSetDisplayRefresh(reportedHz);
+            Log.i("Mewgenics", "display sync: cap=" + desiredCap + " fps, display=" + targetRate
+                    + " Hz (dual=" + dualScreenActive + ", modeIdx=" + modeIdx + ")");
         } catch (Throwable t) {
             Log.w("Mewgenics", "syncDisplayRefreshRate: " + t);
         }
+    }
+
+    // ---- Top-screen bottom-right Steam-style Achievement Toast Overlay (0 cost when GONE) -------
+
+    private void installAchievementToastOverlay() {
+        if (mLayout == null || achToastBox != null) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(11), dp(9), dp(14), dp(9));
+        box.setClickable(false);
+        box.setFocusable(false);
+        box.setFocusableInTouchMode(false);
+        box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        box.setElevation(dp(10));
+
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.argb(238, 22, 28, 38));
+        cardBg.setCornerRadius(dp(10));
+        cardBg.setStroke(Math.max(2, dp(1)), Color.argb(220, 214, 168, 72));
+        box.setBackground(cardBg);
+
+        TextView icon = new TextView(this);
+        icon.setText("\uD83C\uDFC6");
+        icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        icon.setGravity(Gravity.CENTER);
+        GradientDrawable iconBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { Color.rgb(54, 43, 24), Color.rgb(28, 24, 32) });
+        iconBg.setCornerRadius(dp(8));
+        iconBg.setStroke(Math.max(1, dp(1)), Color.argb(175, 229, 184, 75));
+        icon.setBackground(iconBg);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        iconLp.rightMargin = dp(10);
+        box.addView(icon, iconLp);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+
+        TextView kicker = new TextView(this);
+        kicker.setText(getString(R.string.steam_ach_unlocked));
+        kicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        kicker.setTypeface(Typeface.DEFAULT_BOLD);
+        kicker.setTextColor(Color.rgb(232, 188, 84));
+        kicker.setAllCaps(true);
+        kicker.setLetterSpacing(0.08f);
+        col.addView(kicker);
+
+        achToastTitle = new TextView(this);
+        achToastTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        achToastTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        achToastTitle.setTextColor(Color.rgb(246, 242, 233));
+        achToastTitle.setMaxLines(2);
+        achToastTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        achToastTitle.setMaxWidth(dp(235));
+        col.addView(achToastTitle);
+
+        achToastDesc = new TextView(this);
+        achToastDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        achToastDesc.setTextColor(Color.rgb(184, 198, 214));
+        achToastDesc.setMaxLines(2);
+        achToastDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        achToastDesc.setMaxWidth(dp(235));
+        col.addView(achToastDesc);
+
+        box.addView(col);
+        box.setVisibility(View.GONE);
+
+        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        lp.rightMargin = dp(18);
+        lp.bottomMargin = dp(16);
+        mLayout.addView(box, lp);
+        achToastBox = box;
+    }
+
+    private void showAchievementToast(String title, String desc) {
+        if (title == null || title.trim().isEmpty()) return;
+        ui.post(() -> {
+            if (isFinishing() || achToastBox == null) return;
+            achToastQueue.addLast(new String[] { title.trim(), desc != null ? desc.trim() : "" });
+            if (!achToastShowing) pumpAchievementToast();
+        });
+    }
+
+    private void pumpAchievementToast() {
+        if (achToastBox == null) return;
+        String[] next = achToastQueue.pollFirst();
+        if (next == null) {
+            achToastShowing = false;
+            achToastBox.setVisibility(View.GONE);
+            return;
+        }
+        achToastShowing = true;
+        achToastTitle.setText(next[0]);
+        if (next[1].isEmpty()) {
+            achToastDesc.setVisibility(View.GONE);
+        } else {
+            achToastDesc.setText(next[1]);
+            achToastDesc.setVisibility(View.VISIBLE);
+        }
+        achToastBox.animate().cancel();
+        achToastBox.setVisibility(View.VISIBLE);
+        achToastBox.bringToFront();
+        achToastBox.setAlpha(0f);
+        achToastBox.setTranslationY(dp(26));
+        achToastBox.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(260)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .start();
+        ui.removeCallbacks(achToastHideTask);
+        ui.postDelayed(achToastHideTask, 4200);
+    }
+
+    private void hideAchievementToast() {
+        if (achToastBox == null) return;
+        achToastBox.animate().cancel();
+        achToastBox.animate()
+                .alpha(0f)
+                .translationY(dp(18))
+                .setDuration(300)
+                .withEndAction(() -> {
+                    if (achToastBox != null) achToastBox.setVisibility(View.GONE);
+                    pumpAchievementToast();
+                })
+                .start();
     }
 
     private boolean panelDpadActive() {
@@ -893,6 +1080,12 @@ public class MewActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        ch.plum.mewgenics.steam.SteamNativeBridge.setAchievementToastListener(null);
+        ui.removeCallbacks(achToastHideTask);
+        if (rateCallbackAttached && mSurface != null && mSurface.getHolder() != null) {
+            try { mSurface.getHolder().removeCallback(rateCallback); } catch (Throwable ignored) { }
+            rateCallbackAttached = false;
+        }
         org.libsdl.app.SDLControllerManager.swapSticksForAim = false;
         org.libsdl.app.SDLControllerManager.suppressHatToGame = false;
         if (screenReceiverRegistered) {

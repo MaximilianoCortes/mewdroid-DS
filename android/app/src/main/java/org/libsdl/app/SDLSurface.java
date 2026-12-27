@@ -47,6 +47,9 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         super(context);
         getHolder().addCallback(this);
 
+        // Android tints whatever view has focus with translucent white; this one is the whole screen,
+        // so closing the text keyboard with a button left the picture washed out.
+        setDefaultFocusHighlightEnabled(false);
         setFocusable(true);
         setFocusableInTouchMode(true);
         requestFocus();

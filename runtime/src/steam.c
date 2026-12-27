@@ -485,20 +485,19 @@ static uint64_t handle_user_stats(CPU *c, const char *ifn, int k, int *handled)
     case 7: { /* SetAchievement(const char *name) */
         const char *nm = A(1) ? AS(1) : "";
         if (*nm) {
+            pthread_mutex_lock(&g_cache_mu);
+            ach_ent_t *prev = find_or_add_ach_locked(nm, 0);
+            int was = prev ? prev->unlocked : 0;
+            pthread_mutex_unlock(&g_cache_mu);
             steam_cache_put_achievement(nm, 1, (uint32_t)time(NULL), 1);
+            w64_log("[steam] SetAchievement(%.96s) (cached_before=%d)", nm, was);
             if (be && be->set_achievement_async) be->set_achievement_async(nm);
         }
         return 1;
     }
-    case 8: { /* ClearAchievement(const char *name) */
-        const char *nm = A(1) ? AS(1) : "";
-        if (*nm) {
-            steam_cache_put_achievement(nm, 0, 0, 1);
-            if (be && be->clear_achievement_async) be->clear_achievement_async(nm);
-        }
+    case 8: /* ClearAchievement(const char *name): never allow wiping a Steam achievement */
         return 1;
-    }
-    case 9: { /* GetAchievementAndUnlockTime(const char *name, bool *pb, uint32 *pTime) */
+    case 9: { /* GetAchievementAndUnlockTime(const char *name, bool *pb, uint32_t *pTime) */
         const char *nm = A(1) ? AS(1) : "";
         uint8_t *out_b = (uint8_t *)AP(2);
         uint32_t *out_t = (uint32_t *)AP(3);
@@ -510,6 +509,7 @@ static uint64_t handle_user_stats(CPU *c, const char *ifn, int k, int *handled)
         return 1;
     }
     case 10: /* StoreStats() -> bool */
+        w64_log("[steam] StoreStats()");
         if (be && be->store_stats_async) be->store_stats_async();
         return 1;
     case 12: /* GetAchievementDisplayAttribute */

@@ -695,7 +695,7 @@ void w64_gles_discard_default_ds(void)
     p_inv(0x8D40u /* GL_FRAMEBUFFER */, 2, att);
 }
 
-/* Direct-mapped uniform location cache (invalidated on glLinkProgram / glDeleteProgram). */
+/* Direct-mapped uniform location cache and glUniform1i value cache (invalidated on glLinkProgram / glDeleteProgram). */
 #define UNIF_CACHE_SZ 256
 typedef struct {
     uint32_t prog;
@@ -704,10 +704,23 @@ typedef struct {
 } unif_ent_t;
 static unif_ent_t g_unif_cache[UNIF_CACHE_SZ];
 
+#define U1I_CACHE_SZ 256
+typedef struct {
+    uint32_t prog;
+    int32_t  loc;
+    int32_t  val;
+} u1i_ent_t;
+static u1i_ent_t g_u1i_cache[U1I_CACHE_SZ];
+
+uint32_t w64_glstate_cur_prog(void);
+static int es_bind_cache_on(void);
+
 static void unif_cache_invalidate(uint32_t prog)
 {
     for (int i = 0; i < UNIF_CACHE_SZ; i++)
-        if (g_unif_cache[i].prog == prog) g_unif_cache[i].prog = 0;
+        if (prog == 0 || g_unif_cache[i].prog == prog) g_unif_cache[i].prog = 0;
+    for (int i = 0; i < U1I_CACHE_SZ; i++)
+        if (prog == 0 || g_u1i_cache[i].prog == prog) g_u1i_cache[i].prog = 0;
 }
 
 static uint32_t unif_hash(uint32_t prog, const char *s)
@@ -716,6 +729,12 @@ static uint32_t unif_hash(uint32_t prog, const char *s)
     h *= 16777619u;
     for (; *s; s++) { h ^= (uint8_t)*s; h *= 16777619u; }
     return h;
+}
+
+static uint32_t u1i_hash(uint32_t prog, int32_t loc)
+{
+    uint32_t h = (prog * 2654435761u) ^ ((uint32_t)loc * 2246822519u);
+    return (h ^ (h >> 16)) & (U1I_CACHE_SZ - 1u);
 }
 
 /* SPIRV-Cross renames `uniform sampler2D noise` -> `_noise` in 6 shaders (including Caves godrays
@@ -743,6 +762,65 @@ static void es_glGetUniformLocation(CPU *c)
     int32_t loc = p(prog, name);
     if (loc < 0 && name && !strcmp(name, "noise")) loc = p(prog, "_noise");
     RET((uint32_t)loc);
+}
+
+/* The game does not ask for `noise` by name: it enumerates uniforms via glGetActiveUniform and keeps what it knows.
+ * `_noise` is unrecognized, so the sampler stayed on unit 0 and light rays rendered striped with whatever texture was there. */
+static void es_glGetActiveUniform(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glGetActiveUniform");
+    HOST(p, "glGetActiveUniform", void (*)(uint32_t, uint32_t, int32_t, int32_t *, int32_t *, uint32_t *, char *));
+    int32_t *len = (int32_t *)(uintptr_t)A(3);
+    char *name = (char *)(uintptr_t)A(6);
+    p(AU(0), AU(1), AI(2), len, (int32_t *)(uintptr_t)A(4), (uint32_t *)(uintptr_t)A(5), name);
+    if (name && AI(2) >= 7 && !strcmp(name, "_noise")) {
+        memcpy(name, "noise", 6);
+        if (len) *len = 5;
+    }
+    RETV();
+}
+
+/* Deduplicate redundant glUniform1i(sampler, unit) calls on the currently bound program. */
+static void es_glUniform1i(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glUniform1i");
+    int32_t loc = AI(0), val = AI(1);
+    uint32_t prog = es_bind_cache_on() ? w64_glstate_cur_prog() : 0;
+    if (prog && loc >= 0) {
+        u1i_ent_t *e = &g_u1i_cache[u1i_hash(prog, loc)];
+        if (e->prog == prog && e->loc == loc && e->val == val) RETV();
+        e->prog = prog;
+        e->loc = loc;
+        e->val = val;
+    }
+    HOST(p, "glUniform1i", void (*)(int32_t, int32_t));
+    if (p) p(loc, val);
+    RETV();
+}
+
+static void es_glUniform1iv(CPU *c)
+{
+    if (!w64_gles) DESKTOP("glUniform1iv");
+    int32_t loc = AI(0), cnt = AI(1);
+    const int32_t *v = (const int32_t *)AP(2);
+    uint32_t prog = es_bind_cache_on() ? w64_glstate_cur_prog() : 0;
+    if (prog && loc >= 0 && cnt > 0) {
+        if (cnt == 1 && v) {
+            u1i_ent_t *e = &g_u1i_cache[u1i_hash(prog, loc)];
+            if (e->prog == prog && e->loc == loc && e->val == v[0]) RETV();
+            e->prog = prog;
+            e->loc = loc;
+            e->val = v[0];
+        } else {
+            for (int32_t i = 0; i < cnt && i < 32; i++) {
+                u1i_ent_t *e = &g_u1i_cache[u1i_hash(prog, loc + i)];
+                if (e->prog == prog && e->loc == loc + i) e->prog = 0;
+            }
+        }
+    }
+    HOST(p, "glUniform1iv", void (*)(int32_t, int32_t, const int32_t *));
+    if (p) p(loc, cnt, v);
+    RETV();
 }
 
 static uint32_t es_rb_fmt(uint32_t ifmt)
@@ -1146,6 +1224,7 @@ static void es_glBindBuffer(CPU *c)
 void w64_gl_es_on_context(void)
 {
     g_active_tex_unit = 0;
+    unif_cache_invalidate(0);
     w64_gl_es_forget();
 }
 
@@ -1438,6 +1517,9 @@ static const w64_export_t es_exports[] = {
     { "OPENGL32.dll", "glDeleteFramebuffers", es_glDeleteFramebuffers },
     { "OPENGL32.dll", "glDeleteFramebuffersEXT", es_glDeleteFramebuffers },
     { "OPENGL32.dll", "glGetUniformLocation", es_glGetUniformLocation },
+    { "OPENGL32.dll", "glGetActiveUniform", es_glGetActiveUniform },
+    { "OPENGL32.dll", "glUniform1i", es_glUniform1i },
+    { "OPENGL32.dll", "glUniform1iv", es_glUniform1iv },
     { "OPENGL32.dll", "glRenderbufferStorage", es_glRenderbufferStorage },
     { "OPENGL32.dll", "glRenderbufferStorageMultisample", es_glRenderbufferStorageMultisample },
     { "OPENGL32.dll", "glCopyTexSubImage2D", es_glCopyTexSubImage2D },

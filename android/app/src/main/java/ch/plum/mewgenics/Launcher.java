@@ -49,6 +49,7 @@ public class Launcher extends Activity {
     private static final int PICK_EXPORT_LOG = 4;
     private static final int PICK_ZIP_EXPORT = 5;
     private static final int PICK_ZIP_IMPORT = 6;
+    private static final int PICK_MOD_ZIP = 7;
 
     static final String PREFS = "mewgenics";
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
@@ -82,7 +83,7 @@ public class Launcher extends Activity {
     static final int DOOR = 0xFFDCD2BC, PANEL = 0xFFF3ECDC, LINE = 0xFFC5B99E, BRASS = 0xFFE5B84B,
             BRASS_DARK = 0xFFC6962C, SMOKE = 0xFF564B40, PAPER = 0xFF1A1614, ALERT = 0xFFB03A2E,
             INK = 0xFF1A1614, MOSS = 0xFF4F7B55;
-    private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2;
+    private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2, PAGE_MODS = 3;
 
     private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus, verView;
     private View sheetWrap, titleLogoView, emblemView;
@@ -92,6 +93,7 @@ public class Launcher extends Activity {
     private Typeface display, body, strong;
     private GameImporter importer;
     private boolean depotDownloading = false;
+    private boolean modBusy = false;
     private int pendingExportSlot = 0;
     private boolean gameLaunched = false;
     private boolean launching = false;
@@ -194,7 +196,8 @@ public class Launcher extends Activity {
         userDir(this).mkdirs();
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        if (b == null && prefs.getBoolean(PREF_SKIP_MENU, false) && !ACTION_OPTIONS.equals(getIntent().getAction())
+        boolean incomingMod = modUriFrom(getIntent()) != null;
+        if (b == null && !incomingMod && prefs.getBoolean(PREF_SKIP_MENU, false) && !ACTION_OPTIONS.equals(getIntent().getAction())
                 && GameImporter.installed(gameDir(this)) && !Prepare.running() && !Prepare.needed(this)) {
             launchMewActivity();
             finish();
@@ -235,9 +238,16 @@ public class Launcher extends Activity {
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
-        show(b == null ? PAGE_MAIN : b.getInt("page", PAGE_MAIN));
+        show(b == null ? (incomingMod ? PAGE_MODS : PAGE_MAIN) : b.getInt("page", PAGE_MAIN));
         refresh();
+        if (b == null && incomingMod) handleIncomingModIntent(getIntent());
         if (play.isEnabled()) play.requestFocus();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingModIntent(intent);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -357,7 +367,10 @@ public class Launcher extends Activity {
     private void show(int which) {
         page = which;
         saveStatus = dataInfo = clearJitBtn = steamStatus = null;
-        LinearLayout p = which == PAGE_LANGUAGE ? languagePage() : which == PAGE_MORE ? morePage() : mainPage();
+        LinearLayout p = which == PAGE_LANGUAGE ? languagePage()
+                : which == PAGE_MORE ? morePage()
+                : which == PAGE_MODS ? modsPage()
+                : mainPage();
         pages.removeAllViews();
         pages.addView(p);
         pages.scrollTo(0, 0);
@@ -417,27 +430,23 @@ public class Launcher extends Activity {
         langRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(langRow);
 
-        // 4. FPS: 🐾 60 🐾 (cycles 30 / 60 / 120 cleanly with left/right paw prints!)
-        final int[] caps = { 30, 60, 120 };
+        // 4. FPS: 🐾 60 🐾 (cycles 30 / 45 / 60 / 90 matching the display's supported refresh modes)
+        final int[] caps = FrameRate.caps(FrameRate.rates(FrameRate.sameSizeModes(getWindowManager().getDefaultDisplay())));
         final TextView fpsVal = text(frameCap(), 17, strong, INK);
         fpsVal.setGravity(Gravity.CENTER);
         fpsVal.setMinWidth(dp(86));
-        Runnable stepPrevFps = () -> {
+        java.util.function.IntConsumer stepFps = delta -> {
             String cur = frameCap();
-            int idx = cur.equals("120") ? 1 : (cur.equals("60") ? 0 : 2);
-            String nv = String.valueOf(caps[idx]);
-            GameSettings.putAll(userDir(this), ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this), GameSettings.FRAME_CAP, nv);
-            fpsVal.setText(nv);
-        };
-        Runnable stepNextFps = () -> {
-            String cur = frameCap();
-            int idx = cur.equals("30") ? 1 : (cur.equals("60") ? 2 : 0);
-            String nv = String.valueOf(caps[idx]);
+            int idx = 0;
+            for (int i = 0; i < caps.length; i++) {
+                if (String.valueOf(caps[i]).equals(cur)) { idx = i; break; }
+            }
+            String nv = String.valueOf(caps[(idx + delta + caps.length) % caps.length]);
             GameSettings.putAll(userDir(this), ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this), GameSettings.FRAME_CAP, nv);
             fpsVal.setText(nv);
         };
         LinearLayout fpsRow = row(getString(R.string.row_fps), getString(R.string.row_fps_help),
-                pawStepperView(fpsVal, stepPrevFps, stepNextFps), v -> stepNextFps.run());
+                pawStepperView(fpsVal, () -> stepFps.accept(-1), () -> stepFps.accept(1)), v -> stepFps.accept(1));
         fpsRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(fpsRow);
 
@@ -458,10 +467,79 @@ public class Launcher extends Activity {
         r5.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(r5);
 
-        // 7. More options
+        // 7. Mods (GameBanana, Nexus .zip & Custom Cat Names)
+        java.util.List<Mods.Mod> installedMods = Mods.all(this);
+        int activeMods = 0;
+        for (Mods.Mod m : installedMods) if (m.on()) activeMods++;
+        int customNames = CatNames.count(this);
+        String modsHelp = activeMods > 0
+                ? getString(R.string.row_mods_active, activeMods, installedMods.size())
+                : (customNames > 0 ? getString(R.string.row_mods_names_count, customNames) : getString(R.string.row_mods_help));
+        LinearLayout modsRow = row(getString(R.string.row_mods), modsHelp, pawIcon(), v -> show(PAGE_MODS));
+        modsRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        p.addView(modsRow);
+
+        // 8. More options
         LinearLayout moreRow = row(getString(R.string.row_more), getString(R.string.row_more_help), pawIcon(), v -> show(PAGE_MORE));
-        moreRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        moreRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(moreRow);
+        return p;
+    }
+
+    private LinearLayout modsPage() {
+        LinearLayout p = subPage(R.string.row_mods);
+        final int STRIP_LIGHT = 0xD8FFFFFF;
+        final int STRIP_CLEAR = 0x00000000;
+
+        p.addView(note(getString(R.string.mods_achievements_note)));
+        p.addView(buttons(
+                button(R.string.btn_mod_library, v -> openModLibrary()),
+                button(R.string.btn_mod_zip, v -> pickModZip())));
+
+        p.addView(heading(R.string.hdr_mods_installed));
+        java.util.List<Mods.Mod> list = Mods.all(this);
+        if (list.isEmpty()) {
+            p.addView(note(getString(R.string.mods_none)));
+        } else {
+            for (int i = 0; i < list.size(); i++) {
+                final Mods.Mod mod = list.get(i);
+                LinearLayout controls = new LinearLayout(this);
+                controls.setGravity(Gravity.CENTER_VERTICAL);
+
+                MewCheckbox box = new MewCheckbox(this);
+                box.setChecked(mod.on());
+                controls.addView(box);
+
+                TextView del = text("✕", 16, strong, ALERT);
+                del.setGravity(Gravity.CENTER);
+                del.setPadding(dp(8), dp(4), dp(8), dp(4));
+                del.setOnClickListener(v -> confirmRemoveMod(mod));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(34));
+                dlp.leftMargin = dp(6);
+                controls.addView(del, dlp);
+
+                String mark = mod.mark();
+                String sub = (mod.on() ? getString(R.string.mod_state_on) : getString(R.string.mod_state_off))
+                        + (mark.startsWith("gb") ? " · GameBanana" : ("zip".equals(mark) ? " · ZIP" : ""));
+                LinearLayout mr = row(mod.name, sub, controls, v -> {
+                    boolean next = !mod.on();
+                    if (Mods.turn(mod, next)) {
+                        show(PAGE_MODS);
+                    }
+                });
+                mr.setBackground(stripedRowStates(i % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+                p.addView(mr);
+            }
+        }
+
+        p.addView(heading(R.string.hdr_cat_names));
+        int nameCount = CatNames.count(this);
+        String nameSub = nameCount > 0
+                ? getString(R.string.cat_names_summary, nameCount)
+                : getString(R.string.cat_names_help);
+        LinearLayout cnRow = row(getString(R.string.cat_names_title), nameSub, pawIcon(), v -> openCatNamesDialog());
+        cnRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        p.addView(cnRow);
         return p;
     }
 
@@ -696,7 +774,14 @@ public class Launcher extends Activity {
         p.addView(saveStatus);
         p.addView(buttons(button(R.string.btn_import_save, v -> pickSaveImport()), button(R.string.btn_export_save, v -> pickSaveExportSlot())));
         p.addView(buttons(button(R.string.btn_export_zip, v -> pickZipExport()), button(R.string.btn_import_zip, v -> pickZipImportOrRestore())));
-        p.addView(buttons(button(R.string.steam_btn_sync_now, v -> ch.plum.mewgenics.steam.SteamUiController.syncCloudNow(this, this::refresh))));
+        p.addView(buttons(
+                button(R.string.steam_btn_sync_now, v -> ch.plum.mewgenics.steam.SteamUiController.syncCloudNow(this, this::refresh)),
+                button(R.string.btn_earlier_saves, v -> showEarlierSavesDialog())));
+        java.util.List<SaveManager.Copy> strays = SaveManager.strays(this, getExternalFilesDir(null));
+        if (!strays.isEmpty()) {
+            p.addView(note(getString(R.string.stray_saves_found, strays.size())));
+            p.addView(buttons(button(R.string.btn_adopt_strays, v -> showStraySavesDialog(strays))));
+        }
 
         p.addView(heading(R.string.hdr_game_data));
         dataInfo = note("");
@@ -1365,6 +1450,12 @@ public class Launcher extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String steamId = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
         GameSettings.prepare(userDir(this), frameCap(), steamId);
+        try {
+            Mods.keepSaves(this);
+            CatNames.syncToGame(this, Mods.folder(this), GameSettings.language(userDir(this), steamId));
+        } catch (Exception e) {
+            android.util.Log.w("Mewgenics", "pre-launch mod/name prep: " + e);
+        }
         Intent i = new Intent(this, MewActivity.class);
         i.putExtra(PREF_RENDER_MODE, getRenderMode(prefs));
         i.putExtra(PREF_TOUCH_PILL, prefs.getBoolean(PREF_TOUCH_PILL, false));
@@ -1663,6 +1754,10 @@ public class Launcher extends Activity {
             }, "zip-import").start();
             return;
         }
+        if (req == PICK_MOD_ZIP) {
+            importModZipUri(uri);
+            return;
+        }
         if (req != PICK_FOLDER) return;
         play.setEnabled(false);
         importBtn.setEnabled(false);
@@ -1684,5 +1779,418 @@ public class Launcher extends Activity {
                 else say(r.message + getString(R.string.status_ready_suffix), false);
             });
         }, "import").start();
+    }
+
+    // ---- Earlier saves (backups/) & manually-copied stray PC saves ------------------------------
+
+    private void showEarlierSavesDialog() {
+        say(getString(R.string.earlier_saves_loading), false);
+        new Thread(() -> {
+            java.util.List<SaveManager.Copy> all = SaveManager.copies(this, userDir(this));
+            int limit = Math.min(all.size(), 24);
+            java.util.List<SaveManager.Copy> copies = new java.util.ArrayList<>(limit);
+            for (int i = 0; i < limit; i++) {
+                SaveManager.Copy c = all.get(i);
+                SaveManager.look(this, c);
+                copies.add(c);
+            }
+            ui.post(() -> {
+                if (isFinishing()) return;
+                say("", false);
+                if (copies.isEmpty()) {
+                    new AlertDialog.Builder(this)
+                            .setTitle(R.string.earlier_saves_title)
+                            .setMessage(R.string.earlier_saves_none)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
+                    return;
+                }
+                java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
+                String[] labels = new String[copies.size()];
+                for (int i = 0; i < copies.size(); i++) {
+                    SaveManager.Copy c = copies.get(i);
+                    String when = fmt.format(new java.util.Date(c.when));
+                    String why = c.why != 0 ? " · " + getString(c.why) : "";
+                    if (c.readable()) {
+                        String place = getString(c.away ? R.string.earlier_saves_away : R.string.earlier_saves_home);
+                        labels[i] = getString(R.string.earlier_saves_row, c.slot + 1, c.day, c.percent, when)
+                                + " (" + place + ")" + why;
+                    } else {
+                        labels[i] = (c.slot + 1) + " · " + c.file.getName() + " · " + when + why;
+                    }
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.earlier_saves_title)
+                        .setItems(labels, (d, which) -> confirmRestoreCopy(copies.get(which), "before_return"))
+                        .setNegativeButton(R.string.btn_cancel, null)
+                        .show();
+            });
+        }, "earlier-saves").start();
+    }
+
+    private void showStraySavesDialog(java.util.List<SaveManager.Copy> strays) {
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault());
+        String[] labels = new String[strays.size()];
+        File root = getExternalFilesDir(null);
+        String base = root != null ? root.getAbsolutePath() : "";
+        for (int i = 0; i < strays.size(); i++) {
+            SaveManager.Copy c = strays.get(i);
+            String rel = c.file.getAbsolutePath();
+            if (!base.isEmpty() && rel.startsWith(base)) rel = rel.substring(base.length());
+            long kb = Math.max(1L, (c.file.length() + 1023L) / 1024L);
+            labels[i] = c.file.getName() + " (" + kb + " KB · " + fmt.format(new java.util.Date(c.when)) + ")\n" + rel;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.stray_saves_title)
+                .setItems(labels, (d, which) -> confirmRestoreCopy(strays.get(which), "pre_import"))
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void confirmRestoreCopy(SaveManager.Copy copy, String backupTag) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.earlier_saves_title)
+                .setMessage(getString(R.string.earlier_saves_confirm, copy.slot + 1))
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    say(getString(R.string.status_importing_slot, copy.slot + 1), false);
+                    new Thread(() -> {
+                        SaveManager.Result r = SaveManager.restoreCopy(this, copy.file, userDir(this), copy.slot, backupTag);
+                        ui.post(() -> {
+                            refresh();
+                            if (page == PAGE_MORE) show(PAGE_MORE);
+                            say(r.message, !r.ok);
+                        });
+                    }, "restore-copy").start();
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    // ---- Mods: GameBanana catalog, Nexus .zip / Share / Open-with, pack picker & Custom Cat Names
+
+    @SuppressWarnings("deprecation")
+    private static Uri modUriFrom(Intent intent) {
+        if (intent == null) return null;
+        String act = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(act)) return intent.getData();
+        if (Intent.ACTION_SEND.equals(act)) return intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        return null;
+    }
+
+    private void handleIncomingModIntent(Intent intent) {
+        Uri uri = modUriFrom(intent);
+        if (uri == null) return;
+        show(PAGE_MODS);
+        importModZipUri(uri);
+    }
+
+    private void pickModZip() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/zip", "application/x-zip", "application/x-zip-compressed",
+                "application/octet-stream", "*/*"
+        });
+        try {
+            startActivityForResult(i, PICK_MOD_ZIP);
+        } catch (Exception e) {
+            say(getString(R.string.mod_broken), true);
+        }
+    }
+
+    private void importModZipUri(Uri uri) {
+        if (modBusy) return;
+        modBusy = true;
+        bar.setVisibility(View.VISIBLE);
+        bar.setProgress(0);
+        say(getString(R.string.mod_installing, "ZIP", 0), false);
+        new Thread(() -> {
+            Mods.Result r = Mods.fromZip(this, uri, (name, pct) -> ui.post(() -> {
+                bar.setProgress(pct * 10);
+                say(getString(R.string.mod_installing, name, pct), false);
+            }));
+            ui.post(() -> {
+                modBusy = false;
+                bar.setVisibility(View.GONE);
+                if (isFinishing()) return;
+                if (r.pack != null) {
+                    say("", false);
+                    showModPackPicker(r.pack);
+                } else {
+                    if (page == PAGE_MODS || page == PAGE_MAIN) show(PAGE_MODS);
+                    refresh();
+                    say(r.message, !r.ok);
+                }
+            });
+        }, "mod-zip").start();
+    }
+
+    private void showModPackPicker(Mods.Pack pack) {
+        String[] labels = new String[pack.in.size()];
+        boolean[] checked = new boolean[pack.in.size()];
+        for (int i = 0; i < pack.in.size(); i++) {
+            labels[i] = Mods.title(pack.in.get(i));
+            checked[i] = true;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.mod_pack_title)
+                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton(R.string.btn_install, (d, w) -> {
+                    java.util.List<File> chosen = new java.util.ArrayList<>();
+                    for (int i = 0; i < checked.length; i++) if (checked[i]) chosen.add(pack.in.get(i));
+                    if (chosen.isEmpty()) {
+                        Mods.forget(this);
+                        return;
+                    }
+                    new Thread(() -> {
+                        Mods.Result r = Mods.keep(this, pack, chosen);
+                        ui.post(() -> {
+                            show(PAGE_MODS);
+                            refresh();
+                            say(r.message, !r.ok);
+                        });
+                    }, "mod-pack").start();
+                })
+                .setNegativeButton(R.string.btn_cancel, (d, w) -> Mods.forget(this))
+                .setOnCancelListener(d -> Mods.forget(this))
+                .show();
+    }
+
+    private void confirmRemoveMod(Mods.Mod mod) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.mod_remove_title)
+                .setMessage(getString(R.string.mod_remove_msg, mod.name))
+                .setPositiveButton(R.string.btn_remove, (d, w) -> {
+                    Mods.Result r = Mods.remove(this, mod);
+                    show(PAGE_MODS);
+                    refresh();
+                    say(r.message, !r.ok);
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void openModLibrary() {
+        AlertDialog loading = new AlertDialog.Builder(this)
+                .setTitle(R.string.btn_mod_library)
+                .setMessage(R.string.mod_lib_loading)
+                .setCancelable(true)
+                .show();
+        new Thread(() -> {
+            try {
+                java.util.List<ModLibrary.Item> items = ModLibrary.list();
+                ui.post(() -> {
+                    if (loading.isShowing()) loading.dismiss();
+                    if (isFinishing()) return;
+                    if (items.isEmpty()) {
+                        new AlertDialog.Builder(this)
+                                .setTitle(R.string.btn_mod_library)
+                                .setMessage(R.string.mod_lib_empty)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                        return;
+                    }
+                    showModLibraryDialog(items);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    if (loading.isShowing()) loading.dismiss();
+                    if (isFinishing()) return;
+                    say(getString(R.string.mod_no_net), true);
+                });
+            }
+        }, "mod-library-list").start();
+    }
+
+    private void showModLibraryDialog(java.util.List<ModLibrary.Item> allItems) {
+        LinearLayout box = column();
+        box.setPadding(dp(16), dp(10), dp(16), dp(8));
+
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint(R.string.mod_lib_search_hint);
+        search.setSingleLine(true);
+        box.addView(search);
+
+        android.widget.ListView lv = new android.widget.ListView(this);
+        java.util.List<ModLibrary.Item> shown = new java.util.ArrayList<>(allItems);
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.Set<String> installedMarks = new java.util.HashSet<>();
+        for (Mods.Mod m : Mods.all(this)) installedMarks.add(m.mark());
+
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                this, android.R.layout.simple_list_item_1, labels);
+        lv.setAdapter(adapter);
+
+        Runnable rebuild = () -> {
+            String q = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            shown.clear();
+            labels.clear();
+            for (ModLibrary.Item it : allItems) {
+                if (!q.isEmpty() && !it.name.toLowerCase(java.util.Locale.ROOT).contains(q)
+                        && !it.author.toLowerCase(java.util.Locale.ROOT).contains(q)) continue;
+                shown.add(it);
+                String tag = installedMarks.contains("gb" + it.id) ? " ✓" : "";
+                labels.add(it.name + tag + (it.author.isEmpty() ? "" : "\n— " + it.author));
+            }
+            adapter.notifyDataSetChanged();
+        };
+        rebuild.run();
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
+            @Override public void onTextChanged(CharSequence s, int st, int b, int c) { rebuild.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320));
+        llp.topMargin = dp(8);
+        box.addView(lv, llp);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(R.string.btn_mod_library)
+                .setView(box)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+
+        lv.setOnItemClickListener((parent, view, pos, id) -> {
+            if (pos < 0 || pos >= shown.size()) return;
+            ModLibrary.Item picked = shown.get(pos);
+            dlg.dismiss();
+            openModOffer(picked);
+        });
+    }
+
+    private void openModOffer(ModLibrary.Item item) {
+        AlertDialog loading = new AlertDialog.Builder(this)
+                .setTitle(item.name)
+                .setMessage(R.string.mod_lib_checking)
+                .setCancelable(true)
+                .show();
+        new Thread(() -> {
+            try {
+                ModLibrary.Offer offer = ModLibrary.offer(item);
+                android.graphics.Bitmap pic = ModLibrary.picture(item);
+                ui.post(() -> {
+                    if (loading.isShowing()) loading.dismiss();
+                    if (isFinishing()) return;
+                    LinearLayout box = column();
+                    box.setPadding(dp(18), dp(12), dp(18), dp(8));
+                    if (pic != null) {
+                        ImageView iv = new ImageView(this);
+                        iv.setImageBitmap(pic);
+                        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        iv.setAdjustViewBounds(true);
+                        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(120));
+                        ilp.bottomMargin = dp(8);
+                        box.addView(iv, ilp);
+                    }
+                    StringBuilder info = new StringBuilder();
+                    if (!item.author.isEmpty()) info.append(item.author).append("\n");
+                    if (offer.text != null && !offer.text.isEmpty()) info.append(offer.text).append("\n\n");
+                    if (offer.file != null) {
+                        double mb = Math.max(0.01, offer.size / 1_048_576.0);
+                        info.append(String.format(java.util.Locale.US, "%s (%.2f MB)", offer.file, mb));
+                    } else {
+                        info.append(getString(R.string.mod_lib_no_zip));
+                    }
+                    TextView tv = new TextView(this);
+                    tv.setText(info.toString().trim());
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    box.addView(tv);
+
+                    AlertDialog.Builder b = new AlertDialog.Builder(this)
+                            .setTitle(item.name)
+                            .setView(box)
+                            .setNeutralButton(R.string.mod_lib_open_web, (d, w) -> {
+                                try {
+                                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(item.page)));
+                                } catch (Exception ignored) { }
+                            })
+                            .setNegativeButton(R.string.btn_cancel, null);
+                    if (offer.file != null) {
+                        b.setPositiveButton(R.string.btn_install, (d, w) -> installFromLibrary(item, offer));
+                    }
+                    b.show();
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    if (loading.isShowing()) loading.dismiss();
+                    if (isFinishing()) return;
+                    say(getString(R.string.mod_no_net), true);
+                });
+            }
+        }, "mod-offer").start();
+    }
+
+    private void installFromLibrary(ModLibrary.Item item, ModLibrary.Offer offer) {
+        if (modBusy) return;
+        modBusy = true;
+        bar.setVisibility(View.VISIBLE);
+        bar.setProgress(0);
+        say(getString(R.string.mod_installing, item.name, 0), false);
+        new Thread(() -> {
+            Mods.Result r = Mods.fromLibrary(this, item, offer, (name, pct) -> ui.post(() -> {
+                bar.setProgress(pct * 10);
+                say(getString(R.string.mod_installing, name, pct), false);
+            }));
+            ui.post(() -> {
+                modBusy = false;
+                bar.setVisibility(View.GONE);
+                if (isFinishing()) return;
+                show(PAGE_MODS);
+                refresh();
+                say(r.message, !r.ok);
+            });
+        }, "mod-install").start();
+    }
+
+    private void openCatNamesDialog() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        LinearLayout box = column();
+        box.setPadding(dp(18), dp(10), dp(18), dp(8));
+
+        android.widget.EditText edAny = new android.widget.EditText(this);
+        edAny.setHint(R.string.cat_names_hint_any);
+        edAny.setText(p.getString(CatNames.PREF_ANY, ""));
+        edAny.setMinLines(2);
+        edAny.setMaxLines(4);
+        box.addView(edAny);
+
+        android.widget.EditText edMale = new android.widget.EditText(this);
+        edMale.setHint(R.string.cat_names_hint_male);
+        edMale.setText(p.getString(CatNames.PREF_MALE, ""));
+        edMale.setMaxLines(3);
+        box.addView(edMale, below(8));
+
+        android.widget.EditText edFemale = new android.widget.EditText(this);
+        edFemale.setHint(R.string.cat_names_hint_female);
+        edFemale.setText(p.getString(CatNames.PREF_FEMALE, ""));
+        edFemale.setMaxLines(3);
+        box.addView(edFemale, below(8));
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.cat_names_title)
+                .setView(box)
+                .setPositiveButton(R.string.btn_save, (d, w) -> {
+                    String sid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
+                    String lang = GameSettings.language(userDir(this), sid);
+                    try {
+                        CatNames.saveAndApply(this,
+                                edAny.getText().toString(),
+                                edMale.getText().toString(),
+                                edFemale.getText().toString(),
+                                Mods.folder(this), lang);
+                        int cnt = CatNames.count(this);
+                        show(PAGE_MODS);
+                        say(getString(R.string.cat_names_saved, cnt), false);
+                    } catch (Exception e) {
+                        say(String.valueOf(e.getMessage()), true);
+                    }
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
     }
 }

@@ -42,11 +42,13 @@ object SteamUiController {
         val betaLock = if (GameProfile.isCloudPushBlocked(activity)) {
             " · " + activity.getString(R.string.steam_beta_cloud_locked)
         } else ""
+        val (achUnlocked, achTotal) = SteamClientService.achievementCounts(activity)
+        val achStr = if (achTotal > 0) " · \uD83C\uDFC6 $achUnlocked/$achTotal" else ""
         val cloud = if (s.lastCloudSyncMs > 0L) {
             val fmt = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
             " · Cloud ${fmt.format(Date(s.lastCloudSyncMs))}"
         } else ""
-        return "$name (${s.steamId64})$cloud$betaLock"
+        return "$name (${s.steamId64})$achStr$cloud$betaLock"
     }
 
     @JvmStatic
@@ -283,12 +285,16 @@ object SteamUiController {
     private fun showSignedInDialog(activity: Activity, session: SteamSession, onChanged: Runnable) {
         val isBeta = GameProfile.isCloudPushBlocked(activity)
         val legacySaves = SteamCloudManager.listMigratableLegacySaves(activity)
+        val (achUnlocked, achTotal) = SteamClientService.achievementCounts(activity)
         val msg = StringBuilder()
             .append(session.personaName.ifBlank { session.accountName })
             .append(" (").append(session.accountName).append(")\n")
             .append("SteamID64: ").append(session.steamId64).append("\n")
             .append(activity.getString(R.string.steam_auto_cloud_state,
                 if (session.autoCloudEnabled) "ON" else "OFF"))
+        if (achTotal > 0) {
+            msg.append("\n").append(activity.getString(R.string.steam_ach_progress, achUnlocked, achTotal))
+        }
         if (session.lastCloudSummary.isNotEmpty()) {
             msg.append("\n").append(session.lastCloudSummary)
         }
@@ -489,6 +495,12 @@ object SteamUiController {
             if (!activity.isFinishing) {
                 if (res.ok) {
                     onChanged.run()
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            SteamClientService.requestAndMergeUserStats(activity.applicationContext)
+                        }
+                        if (!activity.isFinishing) onChanged.run()
+                    }
                 } else {
                     AlertDialog.Builder(activity)
                         .setTitle(R.string.steam_dialog_title)
@@ -572,6 +584,12 @@ object SteamUiController {
             if (!activity.isFinishing) {
                 if (res.ok) {
                     onChanged.run()
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            SteamClientService.requestAndMergeUserStats(activity.applicationContext)
+                        }
+                        if (!activity.isFinishing) onChanged.run()
+                    }
                 } else {
                     AlertDialog.Builder(activity)
                         .setTitle(R.string.steam_dialog_title)

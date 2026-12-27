@@ -20,7 +20,7 @@ import java.util.Arrays;
  */
 final class Prepare {
     /** Raise it when panelkit writes something different. */
-    private static final int PANEL_FORMAT = 7;
+    private static final int PANEL_FORMAT = 8;
     private static final String PREF_PANEL_FAILED = "panel_failed";
 
     private static volatile Thread thread;
@@ -44,11 +44,18 @@ final class Prepare {
         return BuildConfig.JIT_CACHE + " " + sha;
     }
 
-    /** Names the drawings go with: the game's data, the mods and the format. */
+    /** Names the drawings go with: the game's data, the active mods, and the format. */
     private static String panelStamp(Context a) {
         StringBuilder s = new StringBuilder(PANEL_FORMAT + " " + id(new File(Launcher.gameDir(a), "resources.gpak")));
         File[] mods = new File(Launcher.gameDir(a), "mods").listFiles(File::isDirectory);
-        if (mods != null) { Arrays.sort(mods); for (File m : mods) s.append(' ').append(m.getName()).append(' ').append(m.lastModified()); }
+        if (mods != null) {
+            Arrays.sort(mods);
+            for (File m : mods) {
+                String n = m.getName();
+                if (n.equals(CatNames.FOLDER) || n.startsWith("_") || n.startsWith(".")) continue;
+                s.append(' ').append(n).append(' ').append(m.lastModified());
+            }
+        }
         return s.toString();
     }
 
