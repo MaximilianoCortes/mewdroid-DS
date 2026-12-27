@@ -38,6 +38,7 @@ final class MewPanel extends Presentation {
     static native byte[] nativePollLog();
     static native String nativeLive(boolean force);
     static native void nativeCaja(long id);
+    static native void nativeMoverSala(long id, String hab);
     static native String nativeCajaEstado();
     static native String nativeGatos(boolean todo);
     static native String nativePartida();
@@ -388,6 +389,16 @@ final class MewPanel extends Presentation {
         /** Mete en la caja de aventura al gato con esta clave (la de la tabla cats de la partida); con «-clave», lo saca. */
         @JavascriptInterface public void caja(String id) {
             try { nativeCaja(Long.parseLong(id)); wakeSoon(); } catch (Throwable t) { Log.w("Mewgenics", "panel caja: " + t); }
+        }
+
+        /** Mueve un gato de la casa directamente a la habitación indicada (p. ej. "Attic", "Floor1_Large"). */
+        @JavascriptInterface public void moverSala(String id, String hab) {
+            try {
+                if (hab != null && !hab.isEmpty()) {
+                    nativeMoverSala(Long.parseLong(id), hab);
+                    wakeSoon();
+                }
+            } catch (Throwable t) { Log.w("Mewgenics", "panel moverSala: " + t); }
         }
 
         /** El siguiente toque arriba es clic derecho (examinar). Devuelve si queda puesto. */

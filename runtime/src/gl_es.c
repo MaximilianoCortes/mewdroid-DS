@@ -121,12 +121,15 @@ static void es_glCreateProgram(CPU *c)
     RET(id);
 }
 
+static void unif_cache_invalidate(uint32_t prog);
+
 static void es_glDeleteProgram(CPU *c)
 {
     if (!w64_gles) DESKTOP("glDeleteProgram");
     w64_glstate_forget();
     HOST(p, "glDeleteProgram", void (*)(uint32_t));
     uint32_t id = AU(0);
+    unif_cache_invalidate(id);
     if (id < MAX_PR) g_pr_sh_n[id] = 0;
     if (p) p(id);
     RETV();
@@ -253,6 +256,7 @@ static void es_glLinkProgram(CPU *c)
     w64_glstate_forget();
     HOST(lp, "glLinkProgram", void (*)(uint32_t));
     uint32_t prog = AU(0);
+    unif_cache_invalidate(prog);
     shcache_init_once();
 
     if (!g_shcache_on || !g_progbin_ok || prog >= MAX_PR || g_pr_sh_n[prog] == 0) {
@@ -691,6 +695,29 @@ void w64_gles_discard_default_ds(void)
     p_inv(0x8D40u /* GL_FRAMEBUFFER */, 2, att);
 }
 
+/* Direct-mapped uniform location cache (invalidated on glLinkProgram / glDeleteProgram). */
+#define UNIF_CACHE_SZ 256
+typedef struct {
+    uint32_t prog;
+    int32_t  loc;
+    char     name[64];
+} unif_ent_t;
+static unif_ent_t g_unif_cache[UNIF_CACHE_SZ];
+
+static void unif_cache_invalidate(uint32_t prog)
+{
+    for (int i = 0; i < UNIF_CACHE_SZ; i++)
+        if (g_unif_cache[i].prog == prog) g_unif_cache[i].prog = 0;
+}
+
+static uint32_t unif_hash(uint32_t prog, const char *s)
+{
+    uint32_t h = 2166136261u ^ prog;
+    h *= 16777619u;
+    for (; *s; s++) { h ^= (uint8_t)*s; h *= 16777619u; }
+    return h;
+}
+
 /* SPIRV-Cross renames `uniform sampler2D noise` -> `_noise` in 6 shaders (including Caves godrays
  * and global noise_and_vignette) to avoid colliding with legacy GLSL/local `noise`. */
 static void es_glGetUniformLocation(CPU *c)
@@ -699,6 +726,20 @@ static void es_glGetUniformLocation(CPU *c)
     HOST(p, "glGetUniformLocation", int32_t (*)(uint32_t, const char *));
     uint32_t prog = AU(0);
     const char *name = AS(1);
+    if (prog && name && name[0]) {
+        size_t nlen = strlen(name);
+        if (nlen < sizeof g_unif_cache[0].name) {
+            uint32_t idx = unif_hash(prog, name) & (UNIF_CACHE_SZ - 1);
+            unif_ent_t *e = &g_unif_cache[idx];
+            if (e->prog == prog && !strcmp(e->name, name)) RET((uint32_t)e->loc);
+            int32_t loc = p(prog, name);
+            if (loc < 0 && !strcmp(name, "noise")) loc = p(prog, "_noise");
+            e->prog = prog;
+            e->loc = loc;
+            memcpy(e->name, name, nlen + 1);
+            RET((uint32_t)loc);
+        }
+    }
     int32_t loc = p(prog, name);
     if (loc < 0 && name && !strcmp(name, "noise")) loc = p(prog, "_noise");
     RET((uint32_t)loc);

@@ -78,23 +78,35 @@ KEPT(glDepthMask, S_DEPTHMASK, !!B(0), 0, 0, 0)
 KEPT(glStencilFunc, S_STENCILFUNC, AU(0), AU(1), AU(2), 0)
 KEPT(glStencilOp, S_STENCILOP, AU(0), AU(1), AU(2), 0)
 KEPT(glBlendFuncSeparate, S_BLENDFUNC, AU(0), AU(1), AU(2), AU(3))
+KEPT(glBlendFunc, S_BLENDFUNC, AU(0), AU(1), AU(0), AU(1))
 KEPT(glBlendEquationSeparate, S_BLENDEQ, AU(0), AU(1), 0, 0)
+KEPT(glBlendEquation, S_BLENDEQ, AU(0), AU(0), 0, 0)
 KEPT(glBindVertexArray, S_VAO, AU(0), 0, 0, 0)
 KEPT(glUseProgram, S_PROG, AU(0), 0, 0, 0)
 KEPT(glViewport, S_VIEWPORT, AU(0), AU(1), AU(2), AU(3))
 KEPT(glScissor, S_SCISSOR, AU(0), AU(1), AU(2), AU(3))
 
-#define OTHER(name) static void st_##name(CPU *c) { static w64_fn f; g_known = 0; if (!f) f = thunk(#name); f(c); }
-#define OTHERS(X) X(glStencilMaskSeparate) X(glColorMaski) X(glStencilFuncSeparate) X(glStencilOpSeparate) X(glBlendFunc) \
-    X(glBlendFunci) X(glBlendFuncSeparatei) X(glBlendEquation) X(glBlendEquationi) X(glBlendEquationSeparatei) X(glEnablei) \
-    X(glDisablei) X(glDeleteVertexArrays)
-OTHERS(OTHER)
+#define INVAL_MASK(name, mask) static void st_##name(CPU *c) { static w64_fn f; g_known &= ~(uint32_t)(mask); if (!f) f = thunk(#name); f(c); }
+INVAL_MASK(glStencilMaskSeparate, 1u << S_STENCILMASK)
+INVAL_MASK(glColorMaski, 1u << S_COLORMASK)
+INVAL_MASK(glStencilFuncSeparate, 1u << S_STENCILFUNC)
+INVAL_MASK(glStencilOpSeparate, 1u << S_STENCILOP)
+INVAL_MASK(glBlendFunci, 1u << S_BLENDFUNC)
+INVAL_MASK(glBlendFuncSeparatei, 1u << S_BLENDFUNC)
+INVAL_MASK(glBlendEquationi, 1u << S_BLENDEQ)
+INVAL_MASK(glBlendEquationSeparatei, 1u << S_BLENDEQ)
+INVAL_MASK(glEnablei, 0x1Fu << S_CAP)
+INVAL_MASK(glDisablei, 0x1Fu << S_CAP)
+INVAL_MASK(glDeleteVertexArrays, 1u << S_VAO)
 
 #define ROW(name) { "OPENGL32.dll", #name, st_##name },
 static const w64_export_t st_exports[] = {
-    ROW(glStencilMask) ROW(glColorMask) ROW(glDepthMask) ROW(glStencilFunc) ROW(glStencilOp) ROW(glBlendFuncSeparate)
-    ROW(glBlendEquationSeparate) ROW(glBindVertexArray) ROW(glUseProgram) ROW(glViewport) ROW(glScissor)
-    OTHERS(ROW)
+    ROW(glStencilMask) ROW(glColorMask) ROW(glDepthMask) ROW(glStencilFunc) ROW(glStencilOp)
+    ROW(glBlendFuncSeparate) ROW(glBlendFunc) ROW(glBlendEquationSeparate) ROW(glBlendEquation)
+    ROW(glBindVertexArray) ROW(glUseProgram) ROW(glViewport) ROW(glScissor)
+    ROW(glStencilMaskSeparate) ROW(glColorMaski) ROW(glStencilFuncSeparate) ROW(glStencilOpSeparate)
+    ROW(glBlendFunci) ROW(glBlendFuncSeparatei) ROW(glBlendEquationi) ROW(glBlendEquationSeparatei)
+    ROW(glEnablei) ROW(glDisablei) ROW(glDeleteVertexArrays)
     { 0 }
 };
 __attribute__((constructor(101))) static void gl_state_init(void) { w64_register(st_exports); }

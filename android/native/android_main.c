@@ -720,10 +720,13 @@ int mew_box_take2(uint64_t box, uint64_t *cat, uint64_t *dest)
     return 0;
 }
 
+static volatile int g_gr_urgent = 0;
+
 void mew_box_done(uint64_t dest, uint64_t cat, int ok)
 {
     (void)cat;
     g_caja_res = ok ? 1 : 2;
+    if (ok) g_gr_urgent = 1;
     panel_bump();
     if (g_caja_op == 2)
         w64_log("[caja] gato %lld: %s (%s)", (long long)g_caja_res_id, ok ? "fuera de la caja" : "no ha salido", rtti(dest & 0x00FFFFFFFFFFFFFFull));
@@ -737,6 +740,32 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCaja(JNIEnv *e, jcl
     g_caja_op = id < 0 ? 2 : 1;                 /* negativo = sacar de la caja */
     if (id < 0) id = -id;
     g_caja_res = 4; g_caja_res_id = id; g_caja_ms = vol_now_ms(); g_caja_id = id;
+}
+
+/* ---- Mover cualquier gato de la casa a cualquier habitación (FurnitureGrid) ---- */
+static pthread_mutex_t g_mov_mx = PTHREAD_MUTEX_INITIALIZER;
+static volatile int64_t g_mov_id = -1;
+static char g_mov_hab[48];
+static volatile int g_mov_res = 0;              /* 0 nada · 1 movido · 2 rechazado · 3 no encontrado · 4 pendiente · 5 caducado */
+static volatile int64_t g_mov_res_id = -1;
+static char g_mov_res_hab[48];
+static volatile uint64_t g_mov_ms;
+
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewPanel_nativeMoverSala(JNIEnv *e, jclass c, jlong id, jstring jhab)
+{
+    (void)c;
+    if (id <= 0 || !jhab) return;
+    const char *s = (*e)->GetStringUTFChars(e, jhab, NULL);
+    if (!s) return;
+    pthread_mutex_lock(&g_mov_mx);
+    snprintf(g_mov_hab, sizeof g_mov_hab, "%s", s);
+    snprintf(g_mov_res_hab, sizeof g_mov_res_hab, "%s", s);
+    g_mov_res_id = id;
+    g_mov_res = 4;
+    g_mov_ms = vol_now_ms();
+    g_mov_id = id;
+    pthread_mutex_unlock(&g_mov_mx);
+    (*e)->ReleaseStringUTFChars(e, jhab, s);
 }
 
 /* Protecciones contra punteros nulos del juego (tools/mew_box_patch.py): la función fn recibió un objeto vacío y,
@@ -793,8 +822,10 @@ static int ev_nombre(char *out, int max)
  * juego para ponerle [img:retired] delante del nombre, 0x1401faf3c). Día actual: [0x1413dac30]+0x580. */
 typedef struct { int64_t id; int st[7], mx, hp; uint8_t ab, nino, jub, ultra; } gato_real;
 typedef struct { uint64_t p; char hab[32]; int gatos, comodidad, n; struct { char k[24]; double v; } e[16]; } sala_real;
+typedef struct { int64_t id; int si; } gato_sala;
 static pthread_mutex_t g_gr_mx = PTHREAD_MUTEX_INITIALIZER;
 static gato_real g_gr[2][512]; static sala_real g_sr[2][16];
+static gato_sala g_hs[2][256]; static int g_nhs[2];
 static int g_ngr, g_nsr, g_nfu[2], g_dia = -1; static uint64_t g_gr_ver; static int64_t g_fu[2][64];
 static volatile uint64_t g_gr_pide;                 /* cuándo los pidió el panel por última vez */
 
@@ -808,12 +839,98 @@ static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, 
     dispatch(&c2, fn);
     return c2.rax;
 }
+
+static void serve_room_move(CPU *c)
+{
+    if (g_mov_id < 0) return;
+    if (g_saliendo || !mew_syms.panel_mem_ok || !asa_viva(&g_casa) || asa_viva(&g_nivel)) {
+        if (vol_now_ms() - g_mov_ms > 2500) {
+            pthread_mutex_lock(&g_mov_mx);
+            g_mov_id = -1; g_mov_res = 5;
+            pthread_mutex_unlock(&g_mov_mx);
+            panel_bump();
+        }
+        return;
+    }
+    uint64_t place_va = mew_build && mew_build->place_cat ? mew_build->place_cat : mew_syms.va_box_move;
+    if (!place_va || !mew_syms.vt_furniture_grid) {
+        pthread_mutex_lock(&g_mov_mx);
+        g_mov_id = -1; g_mov_res = 2;
+        pthread_mutex_unlock(&g_mov_mx);
+        panel_bump();
+        return;
+    }
+
+    int64_t id;
+    char hab[48];
+    pthread_mutex_lock(&g_mov_mx);
+    id = g_mov_id;
+    snprintf(hab, sizeof hab, "%s", g_mov_hab);
+    g_mov_id = -1;
+    pthread_mutex_unlock(&g_mov_mx);
+    if (id <= 0 || !hab[0]) return;
+
+    uint64_t mundo = mundo_de(g_casa.p);
+    uint64_t dest = 0;
+    int nk = 0;
+    uint64_t grids = lista_de(mundo, T_FURNITUREGRID, &nk);
+    for (int q = 0; q < nk && !dest; q++) {
+        uint64_t h = rd_q(grids + 8 * (uint64_t)q);
+        if (!h || rd_q(h) != mew_syms.vt_furniture_grid) continue;
+        char nm[48] = "";
+        if (rd_str(h + 0x40, nm, sizeof nm) && !strcmp(nm, hab)) dest = h;
+    }
+
+    uint64_t cat = 0;
+    int nc = 0;
+    uint64_t cats = lista_de(mundo, T_HOUSECAT, &nc);
+    for (int q = 0; q < nc && !cat; q++) {
+        uint64_t h = rd_q(cats + 8 * (uint64_t)q);
+        uint8_t vivo = 0; int64_t cid = 0;
+        if (!h || !vol_read(h + 0x88, &vivo, 1) || !vivo || !vol_read(h + 0x80, &cid, 8)) continue;
+        if (cid == id) cat = h;
+    }
+
+    int res = 3;
+    if (dest && cat) {
+        uint64_t dest_c = dest & 0x00FFFFFFFFFFFFFFull;
+        uint64_t cur_cont = rd_q(cat + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+        if (cur_cont == dest_c) {
+            res = 1;
+        } else {
+            llamar(c, place_va, dest, cat, 0, 0);
+            uint64_t after = rd_q(cat + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+            res = (after == dest_c) ? 1 : 2;
+        }
+        if (res == 1) {
+            for (int i = 0; i < g_nhc; i++) {
+                if (g_hc[i].id == (uint64_t)id) { g_hc[i].cont = dest; break; }
+            }
+            g_gr_urgent = 1;
+        }
+    }
+    pthread_mutex_lock(&g_mov_mx);
+    g_mov_res_id = id;
+    snprintf(g_mov_res_hab, sizeof g_mov_res_hab, "%s", hab);
+    g_mov_res = res;
+    pthread_mutex_unlock(&g_mov_mx);
+    panel_bump();
+    w64_log("[sala] gato %lld -> %s: res=%d (cat=%#llx dest=%#llx)",
+            (long long)id, hab, res, (unsigned long long)cat, (unsigned long long)dest);
+}
+
 void mew_frame_hook(CPU *c)
 {
     static int cur, n, ns; static uint64_t espera;
+    /* Service any pending cat-to-room move immediately on the game thread (works with or without adventure box). */
+    serve_room_move(c);
+
     if (g_saliendo || !g_gr_pide || !mew_syms.panel_mem_ok || !mew_syms.va_director) { cur = n = 0; espera = 0; return; }
+    /* Pause full-roster background guest calls during active combat: nativeLive() handles combat directly. */
+    if (asa_viva(&g_nivel)) { cur = n = 0; return; }
     uint64_t ya = vol_now_ms();
-    if (ya - g_gr_pide > 1500) { cur = n = 0; espera = 0; return; }
+    if (g_gr_urgent) { g_gr_urgent = 0; espera = 0; cur = n = 0; }
+    if (ya - g_gr_pide > 2500) { cur = n = 0; espera = 0; return; }
     if (ya < espera) return;
     asa dir; dir.p = rd_q(mew_syms.va_director); dir.s = 0; vol_read(mew_syms.va_director + 8, (void *)&dir.s, 8);
     uint64_t db = asa_viva(&dir) ? rd_q(dir.p + 0x598) : 0, fin = db ? rd_q(db + 0xf0) : 0;
@@ -840,7 +957,7 @@ void mew_frame_hook(CPU *c)
         /* jubiladísimo: lo que mira 0x1400aec00 para defender la casa, algún byte < 9 en la lista CatData+0x8 ({cap, n, datos}) */
         { int nl = 0; uint64_t dl = rd_q(g + 0x10); uint8_t v[64];
           if (rd_i(g + 0xc, &nl) && nl > 0 && dl && vol_read(dl, v, (size_t)(nl < 64 ? nl : 64)))
-              for (int i = 0; i < nl && i < 64; i++) if (v[i] < 9) { r->ultra = 1; break; } }
+              for (int j = 0; j < nl && j < 64; j++) if (v[j] < 9) { r->ultra = 1; break; } }
     }
     if (x && x != fin && n < 512) return;                   /* quedan gatos para el siguiente fotograma */
     ns = 0;
@@ -849,7 +966,7 @@ void mew_frame_hook(CPU *c)
         for (int q = 0; q < k && ns < 16; q++) {
             uint64_t h = rd_q(d + 8 * (uint64_t)q);
             if (!h || rd_q(h) != mew_syms.vt_furniture_grid) continue;
-            sala_real *s = &g_sr[1][ns++]; memset(s, 0, sizeof *s); s->p = h;
+            sala_real *s = &g_sr[1][ns++]; memset(s, 0, sizeof *s); s->p = h & 0x00FFFFFFFFFFFFFFull;
             uint64_t v = llamar(c, mew_syms.va_room_effects, h, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull;
             for (uint64_t e = v ? rd_q(v) : 0, z = v ? rd_q(v + 8) : 0; e && e < z && s->n < 16; e += 0x28)
                 if (rd_str(e, s->e[s->n].k, sizeof s->e[0].k) && vol_read(e + 0x20, &s->e[s->n].v, 8)) s->n++;
@@ -860,35 +977,47 @@ void mew_frame_hook(CPU *c)
         }
     }
     g_nfu[1] = 0;
+    g_nhs[1] = 0;
     if (asa_viva(&g_casa)) {
         int k; uint64_t d = lista_de(mundo_de(g_casa.p), T_HOUSECAT, &k);
-        for (int q = 0; q < k && g_nfu[1] < 64; q++) {
+        for (int q = 0; q < k; q++) {
             uint64_t h = rd_q(d + 8 * (uint64_t)q); uint8_t vivo = 0; int64_t num = 0;
             if (!h || !vol_read(h + 0x88, &vivo, 1) || !vivo || !vol_read(h + 0x80, &num, 8)) continue;
-            uint64_t donde = rd_q(h + 0xe8), vt = donde ? rd_q(donde) : 0, f = vt ? rd_q(vt + 0x18) : 0;
+            uint64_t donde = rd_q(h + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+            int si = -1;
+            for (int r = 0; r < ns; r++) if (g_sr[1][r].p == donde) { si = r; break; }
+            if (si >= 0) {
+                if (g_nhs[1] < 256) { g_hs[1][g_nhs[1]].id = num; g_hs[1][g_nhs[1]].si = si; g_nhs[1]++; }
+                continue;
+            }
+            uint64_t vt = donde ? rd_q(donde) : 0, f = vt ? rd_q(vt + 0x18) : 0;
             int dentro = 0;
             if (f) {
                 uint64_t s = llamar(c, f, donde, 0, 0, 0) & 0x00FFFFFFFFFFFFFFull; int64_t cu = 0;
                 if (s && vol_read(s + 0x40, &cu, 8) && cu > 0 && cu <= 64)
-                    for (int64_t i = 0; i < cu && !dentro; i++) { int ti = 0; dentro = rd_i(s + 4 * (uint64_t)i, &ti) && ti == T_FURNITUREGRID; }
+                    for (int64_t j = 0; j < cu && !dentro; j++) { int ti = 0; dentro = rd_i(s + 4 * (uint64_t)j, &ti) && ti == T_FURNITUREGRID; }
             }
-            if (!dentro) g_fu[1][g_nfu[1]++] = num;
+            if (!dentro && g_nfu[1] < 64) g_fu[1][g_nfu[1]++] = num;
         }
     }
     int dia = -1; rd_i(dir.p + 0x580, &dia);
     pthread_mutex_lock(&g_gr_mx);
-    if (n != g_ngr || ns != g_nsr || dia != g_dia || g_nfu[1] != g_nfu[0] || memcmp(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1])
-        || memcmp(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n) || memcmp(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns)) {
+    if (n != g_ngr || ns != g_nsr || dia != g_dia || g_nfu[1] != g_nfu[0] || g_nhs[1] != g_nhs[0]
+        || memcmp(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1])
+        || memcmp(g_hs[0], g_hs[1], sizeof(gato_sala) * (size_t)g_nhs[1])
+        || memcmp(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n)
+        || memcmp(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns)) {
         memcpy(g_gr[0], g_gr[1], sizeof(gato_real) * (size_t)n); memcpy(g_sr[0], g_sr[1], sizeof(sala_real) * (size_t)ns);
         memcpy(g_fu[0], g_fu[1], sizeof(int64_t) * (size_t)g_nfu[1]); g_nfu[0] = g_nfu[1];
+        memcpy(g_hs[0], g_hs[1], sizeof(gato_sala) * (size_t)g_nhs[1]); g_nhs[0] = g_nhs[1];
         g_ngr = n; g_nsr = ns; g_dia = dia; g_gr_ver++;
         panel_bump();
         w64_log("[panel] números del juego: %d gatos, %d habitaciones, día %d, %d fuera de casa", n, ns, dia, g_nfu[0]);
     }
     pthread_mutex_unlock(&g_gr_mx);
-    memset(g_gr[1], 0, sizeof g_gr[1]); cur = n = 0; espera = ya + 1000;
+    memset(g_gr[1], 0, sizeof g_gr[1]); cur = n = 0; espera = ya + 2500;
 }
-/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito,jubilado,jubiladísimo]},"f":[vagabundos fuera de casa],"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
+/* {"dia":N,"g":{"id":[fue,des,con,int,vel,car,sue,vida máx,vida,caído,gatito,jubilado,jubiladísimo]},"f":[vagabundos fuera de casa],"h":{"id":"RoomKey"},"s":[{"hab","n":gatos,"c":comodidad,"e":{efecto:valor}}]};
  * null si no ha cambiado desde la versión que ya tiene el panel */
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e, jclass c, jboolean todo)
 {
@@ -906,7 +1035,16 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeGatos(JNIEnv *e,
         }
         jb(&b, "},\"f\":[");
         for (int i = 0; i < g_nfu[0]; i++) jb(&b, "%s%lld", i ? "," : "", (long long)g_fu[0][i]);
-        jb(&b, "],\"s\":[");
+        jb(&b, "],\"h\":{");
+        int hfirst = 1;
+        for (int i = 0; i < g_nhs[0]; i++) {
+            int si = g_hs[0][i].si;
+            if (si >= 0 && si < g_nsr) {
+                jb(&b, "%s\"%lld\":\"%s\"", hfirst ? "" : ",", (long long)g_hs[0][i].id, g_sr[0][si].hab);
+                hfirst = 0;
+            }
+        }
+        jb(&b, "},\"s\":[");
         for (int i = 0; i < g_nsr; i++) {
             const sala_real *s = &g_sr[0][i];
             jb(&b, "%s{\"hab\":\"%s\",\"n\":%d,\"c\":%d,\"e\":{", i ? "," : "", s->hab, s->gatos, s->comodidad);
@@ -956,7 +1094,7 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetCleanTopHud(J
     if (ref) apply_clean_hud_native(ref);
 }
 
-/* {"casa":bool,"menu":veces que se ha abierto el título,"res":N,"id":ID,"caja":[ids de los gatos que hay en la caja] | null si no hay caja a la vista} */
+/* {"casa":bool,"menu":veces que se ha abierto el título,"res":N,"id":ID,"mres":N,"mid":ID,"mhab":"...","caja":[ids] | null} */
 JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEnv *e, jclass c)
 {
     (void)c;
@@ -966,8 +1104,15 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEn
     if (g_ev_obj && !asa_viva(&g_evento)) { g_ev_obj = 0; w64_log("[evento] su objeto ya no existe"); }
     if (g_caja_id >= 0 && caja_caducada()) { g_caja_res_id = g_caja_id; g_caja_id = -1; g_caja_res = 5; }   /* nadie la ha atendido */
     if (casa) g_ev_obj = 0;   /* el último evento de la aventura anterior ya no cuenta */
-    char out[384], ev[96] = "";
-    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"hay\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,", casa ? "true" : "false", hay_caja() ? "true" : "false", pausa ? "true" : "false", (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id);
+    int mres; int64_t mid; char mhab[48];
+    pthread_mutex_lock(&g_mov_mx);
+    mres = g_mov_res; mid = g_mov_res_id; snprintf(mhab, sizeof mhab, "%s", g_mov_res_hab);
+    pthread_mutex_unlock(&g_mov_mx);
+    char out[512], ev[96] = "";
+    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"hay\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,\"mres\":%d,\"mid\":%lld,\"mhab\":\"%s\",",
+                     casa ? "true" : "false", hay_caja() ? "true" : "false", pausa ? "true" : "false",
+                     (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id,
+                     mres, (long long)mid, mhab);
     if (g_ev_n && ev_nombre(ev, sizeof ev)) {
         n += snprintf(out + n, sizeof out - n, "\"ev\":\"%s\",\"evn\":%llu,", ev, (unsigned long long)g_ev_n);
         /* el gato que hace el evento: el evento guarda una copia de sus datos; su número de gato está en +0xd78

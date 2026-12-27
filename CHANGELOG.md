@@ -6,6 +6,30 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.9 — 2026-12-27
+**Dual-Screen Move Mode & Breeding Room Manager** + **Zero-Compromise GL & Hook Efficiency Upgrades**:
+
+### Dual-Screen Room Management & Breeding (`android_main.c`, `MewPanel.java`, `panel.js`, `panel.css`, `textos-*.js`)
+- **One-Tap Move Mode (`Modo Mover`):**
+  - Added a dedicated **Move** toggle button right next to **Rooms** in the house header (plus a **Move to room** action inside every cat's detail sheet).
+  - With Move Mode active, tapping any cat immediately grabs it (`dragging` pose) and switches the bottom screen into the **Room Picker** showing all live rooms (with automatic `(large)`/`(small)` disambiguation when Floor 1/2 have both sizes).
+  - Tapping a destination room moves the cat directly inside Mewgenics via `place_cat()` (works even when the adventure box is absent) and returns straight back to the cat list while preserving Move Mode, active sort order, class filter, and scroll position.
+- **Breeding-First House Info & Sorting:**
+  - Added a **`Cría` / `Breed`** sort button to the house toolbar (ranking cats by base stat sum minus inbreeding penalty) and overlaid each cat's **Base Σ** and **inbreeding badge** directly on house shelf cards.
+  - Every room card in the Room Picker displays live occupancy (`♂`/`♀` breakdown), live room stats with projected **`−1 comfort` overcrowding warnings** when going over 4 cats, and **live breeding compatibility previews** against the cats currently in that room (`Best mate: Name · Σ`, `Mate: Name · Σ`, `Inbreeding risk with Name`, or `No mate here`).
+- **Complete 7-Language Panel Localization:**
+  - Translated all Move Mode, breeding, Trackpad, DS Settings Hub, and Steam HUD strings across `de`, `en`, `es`, `fr`, `it`, `pt`, and `ru` (`check_panel_texts.py` 0 missing / 0 mismatched gaps).
+
+### Performance & Power Efficiency (Zero Visual/FPS Compromise)
+- **OpenGL ES State Deduplication Fix (`runtime/src/gl_state.c`):**
+  - Deduplicated `glBlendFunc()` (`S_BLENDFUNC`) and `glBlendEquation()` (`S_BLENDEQ`) instead of clearing the entire 16-slot GL state cache (`g_known = 0`) on every call.
+  - Replaced global cache wipes on `*Separate` / `*i` / `glDeleteVertexArrays` calls with per-bit `INVAL_MASK` invalidations, dramatically increasing GL call skipping and reducing Adreno driver CPU overhead.
+- **Direct-Mapped `glGetUniformLocation` Cache (`runtime/src/gl_es.c`):**
+  - Added a 256-slot FNV-1a uniform location cache (invalidated on `glLinkProgram` / `glDeleteProgram`) to eliminate repeated driver string lookups.
+- **Smarter House/Combat Native Hook (`android/native/android_main.c`):**
+  - Paused background full-roster house stat scanning during active combat (`asa_viva(&g_nivel)`) where `nativeLive()` already drives the UI.
+  - Skipped redundant guest RTTI virtual calls for cats already inside known `FurnitureGrid` rooms, exported live cat-to-room mappings (`"h": {...}`) in `nativeGatos()`, and increased idle house poll interval from `1.0 s` to `2.5 s` with instant `g_gr_urgent` wake-up after any box or room move.
+
 ## MewDroid DS 1.0.8 — 2026-12-26
 Fixed **bottom-screen language desync** when changing language in the Launcher or inside the game's menu:
 

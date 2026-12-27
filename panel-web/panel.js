@@ -136,7 +136,13 @@ window.mew = {
     }
   },
   // lo que calcula el propio juego fuera de combate: características, vida, gatitos y habitaciones (ver nativeGatos)
-  reales(r) { reales = r; if (panel.classList.contains("equipando")) pintarFuera(); },
+  reales(r) {
+    reales = r;
+    if (r && r.h) {
+      for (const k of Object.keys(habOverride)) if (r.h[k] === habOverride[k]) delete habOverride[k];
+    }
+    if (panel.classList.contains("equipando")) pintarFuera();
+  },
   toggles(ex, tac) { $("#uExaminar").classList.toggle("on", ex); $("#uExaminar").setAttribute("aria-pressed", ex); $("#uTactica").classList.toggle("on", tac); $("#uTactica").setAttribute("aria-pressed", tac); },
 };
 
@@ -756,14 +762,26 @@ let partida = null, vista = [];
 // cargada: en esta sesión ya se ha visto la casa o un combate (si no, aún no has elegido partida).
 // enMapa: desde la última vez en casa se ha visto un mapa, un evento o un combate (estás de aventura).
 let hayCaja = true, casaViva = false, cargada = false, enMapa = false, enCaja = new Set(), cajaPedida = null;
+let modoMover = false, moviendoGato = null, salaPedida = null, listaScrollGuardado = 0;
+const habOverride = {};
 const EQ = Object.assign({ gatos: {}, casa: false }, JSON.parse(localStorage.getItem("mewEquipo") || "{}"));
 const guardarEq = () => { try { localStorage.setItem("mewEquipo", JSON.stringify(EQ)); } catch (e) { } };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const SALA = { Attic: T`Desván`, Floor1_Large: T`Planta baja`, Floor1_Small: T`Planta baja`, Floor2_Large: T`Primera planta`, Floor2_Small: T`Primera planta`, Basement: T`Sótano` };
+function nombreSala(hab, ss) {
+  if (!hab) return "";
+  const base = SALA[hab] || bonito(hab);
+  const lista = ss || salas();
+  if (hab === "Floor1_Large" && lista.some(s => s.hab === "Floor1_Small")) return `${base} (${T`grande`})`;
+  if (hab === "Floor1_Small" && lista.some(s => s.hab === "Floor1_Large")) return `${base} (${T`pequeña`})`;
+  if (hab === "Floor2_Large" && lista.some(s => s.hab === "Floor2_Small")) return `${base} (${T`grande`})`;
+  if (hab === "Floor2_Small" && lista.some(s => s.hab === "Floor2_Large")) return `${base} (${T`pequeña`})`;
+  return base;
+}
 const deAventura = () => partida ? !!partida.p.on_adventure : null;
 const suma = a => a.reduce((x, y) => x + y, 0);
 
-// ----- la caja de aventura (meter y sacar), el evento de ahora y la cola de «Sugerir equipo» -----
+// ----- la caja de aventura (meter y sacar), mover entre habitaciones, el evento de ahora y la cola de «Sugerir equipo» -----
 // MewPanel.java llama a mew.caja() cuando cambia algo: ¿casa cargada?, quién hay en la caja, la respuesta a la última
 // petición (res: 1 hecho · 2 el juego no deja · 3 no está en casa · 4 pendiente · 5 no hay caja; hay: ¿está puesta?; op: 1 meter · 2 sacar) y, de
 // aventura, el evento que acaba de empezar (ev = su nombre en data/events, evn = cuántos van).
@@ -775,13 +793,14 @@ mew.caja = e => {
   enPausa = !!e.pausa;
   if (e.menu && e.menu !== titulos) {
     titulos = e.menu; casaViva = cargada = enMapa = enCombate = false; preparando = []; evento = null; cajaCola = []; cajaPedida = null;
+    modoMover = false; moviendoGato = null; salaPedida = null;
     clearTimeout(finT); finT = null; cerrar(); cerrarAjustes(); despertar(); fuera();
   }
   cajaAhora(e);
 };
 const cajaAhora = e => {
   const antes = casaViva + "|" + hayCaja + "|" + [...enCaja].join();
-  if (!!e.casa !== casaViva) { despertar(); cerrar(); }   // la casa acaba de cargarse (o de cerrarse): que se vea, sin fichas de la escena anterior
+  if (!!e.casa !== casaViva) { despertar(); cerrar(); if (!e.casa) { modoMover = false; moviendoGato = null; } }   // la casa acaba de cargarse (o de cerrarse): que se vea, sin fichas de la escena anterior
   if (e.casa && !casaViva) {
     enMapa = false;
     if (enCombate) { enCombate = false; elegida = armada = -1; clearTimeout(finT); finT = null; cerrar(); fuera(); }   // derrota o huida: de vuelta en casa
@@ -799,6 +818,18 @@ const cajaAhora = e => {
     else if (e.res === 2) aviso(op === 2 ? T`No ha salido` : T`No ha entrado`, op === 2 ? T`El juego no deja sacar a ${n}` : T`El juego no deja meter a ${n}`, "caida");
     else if (e.res === 5) aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida");
     else aviso(T`No lo encuentro`, T`${n} no está ahora en casa`, "caida");
+  }
+  if (salaPedida && String(e.mid) === salaPedida.k && e.mres !== 4 && e.mres !== 0) {
+    const { k, nombre: n, hab } = salaPedida; salaPedida = null;
+    if (e.mres === 1) {
+      const salaNom = nombreSala(hab);
+      aviso(T`Movido`, T`${n} ahora está en ${salaNom}`);
+    } else {
+      delete habOverride[k];
+      if (e.mres === 2) aviso(T`No se ha movido`, T`El juego no dejó mover a ${n}`, "caida");
+      else aviso(T`No lo encuentro`, T`${n} no está ahora en casa`, "caida");
+      if (panel.classList.contains("equipando")) pintarFuera();
+    }
   }
   if (evento && !e.ev) {   // el evento ya no existe en el juego
     evento = null;
@@ -819,6 +850,13 @@ function pedirCaja(m, op) {
   if (!m.k) return;
   cajaPedida = { k: String(m.k), nombre: m.nombre, op };
   try { MEW.caja(op === 2 ? "-" + m.k : String(m.k)); } catch (e) { cajaPedida = null; cajaCola = []; }
+}
+function moverCatASala(m, hab) {
+  if (!m || !m.k || !hab) return;
+  const k = String(m.k);
+  habOverride[k] = hab;
+  salaPedida = { k, nombre: m.nombre, hab };
+  try { MEW.moverSala(k, hab); } catch (e) { delete habOverride[k]; salaPedida = null; }
 }
 function meterEnCaja(m, op = 1) { vibrar(20); cerrar(); pedirCaja(m, op); }
 function siguienteCaja() {
@@ -908,13 +946,16 @@ function modelo(g, r) {
     if (max) vida = [g.hp >= 0 ? Math.min(g.hp, max) : max, max];
     else if (!q && g.hp >= 0) vida = [g.hp, g.hp];
   }
+  const habKey = !r && g ? ((g.k != null && habOverride[String(g.k)]) || (reales && reales.h && g.k != null && reales.h[g.k]) || g.hab || "") : "";
+  const ped = g && g.k != null && partida && partida.ped ? partida.ped[g.k] : null;
+  const endoN = ped ? nivelEndo(ped[2]) : 0;
   return { ...m, nombre: g ? g.n : r.nombre, cl: claseDe(r && r.clase ? r.clase : g.cl), st, base, g,
-    vida, sala: !r && g && g.hab ? SALA[g.hab] || bonito(g.hab) : "", caido: !!(vida && vida[0] <= 0),   // con la vida de ahora: la del combate anterior (en el que cayó) ya no vale
+    vida, habKey, endoN, sala: habKey ? nombreSala(habKey) : "", caido: !!(vida && vida[0] <= 0),   // con la vida de ahora: la del combate anterior (en el que cayó) ya no vale
     // jubilado: ya ha ido de aventura y no puede volver a salir · jubiladísimo: ya ha defendido la casa y no lucha más
     les: lesiones(g),
     nv: g && g.nv ? g.nv : null,
     // vagabundo: aún fuera de las habitaciones (el juego lo cuenta así, ver «f» en android_main.c); sin eso, la partida lo guarda sin habitación
-    fuera: !!(g && g.k != null && (reales && reales.f ? reales.f.some(x => String(x) === String(g.k)) : g.hab === "")),
+    fuera: !!(g && g.k != null && !habOverride[String(g.k)] && (reales && reales.f ? reales.f.some(x => String(x) === String(g.k)) : habKey === "")),
     jub: realDe(g) && realDe(g)[11] != null ? !!realDe(g)[11] : !!(g && g.jub > 0), ultra: realDe(g) && realDe(g)[12] != null ? !!realDe(g)[12] : !!(g && g.def > 0), k: g ? g.k : null, sx: g ? g.sx : null, nac: g ? g.nac : null, muerto: !!(g && g.mue > 0),
     gatito: realDe(g) ? !!realDe(g)[10] : !!(g && g.nac != null && partida && partida.p.current_day != null && partida.p.current_day - g.nac <= 1) };
 }
@@ -936,10 +977,16 @@ const mini = m => gatoHtml(m.g, m.cl, 104, 96, .64, "data-busto") || `<span clas
 const iconoSt = (m, top, marca) => (k, j) => {
   const les = m.les && m.les[1] && m.les[1][j] < 0;   // la característica que bajó la lesión (ya restada)
   return `<span class="${[top && top[j] === m.st[j] ? "top" : "", marca === k ? "marca" : "", les ? "les" : ""].join(" ").trim()}"><img src="img/st-${k}.png" alt="${esc(stNombre(k))}">${m.st[j]}</span>`; };
-// en casa: cada gato en su balda
+// en casa: cada gato en su balda (con base total e indicador de endogamia para breeding)
 function balda(m, i, top, marca) {
   const sub = [m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, m.nv > 1 ? T`Nv. ${m.nv}` : "", m.fuera ? T`Vagabundo, fuera de casa` : m.sala].filter(Boolean).join(" · ");
-  return `<button class="balda${m.ultra || m.muerto ? " gastado" : ""}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(sub)}">${gatoHtml(m.g, null, 236, 200, 1.02, `data-pose="${postura(m)}"`)}
+  const bSum = m.base ? suma(m.base) : 0;
+  const tags = [];
+  if (bSum > 0) tags.push(`<span class="btag${ORD.k === "cria" ? " oro" : ""}">${T`Base ${bSum}`}</span>`);
+  if (m.endoN >= 2 && ENDO[m.endoN]) tags.push(`<span class="btag mal">${esc(ENDO[m.endoN])}</span>`);
+  const movCls = modoMover && casaViva && m.k && !m.muerto ? " movible" : "";
+  return `<button class="balda${m.ultra || m.muerto ? " gastado" : ""}${movCls}" data-i="${i}" aria-label="${esc(m.nombre)}, ${esc(sub)}">${gatoHtml(m.g, null, 236, 200, 1.02, `data-pose="${postura(m)}"`)}
+    ${tags.length ? `<span class="cria-tags">${tags.join("")}</span>` : ""}
     <span class="sts">${CLAVE_ST.map(iconoSt(m, top, marca)).join("")}</span>${chapa(m.cl)}<span class="nm"><b>${sexo(m)}${esc(m.nombre)}</b><small>${esc(sub)}</small></span></button>`;
 }
 // de aventura: un cartel del color de su clase
@@ -1023,7 +1070,7 @@ function salas() {
 }
 const atractivo = ss => suma(ss.map(s => s.v[2]));
 function leerSalas() {
-  const ss = salas(), nom = s => esc(SALA[s.hab] || bonito(s.hab));
+  const ss = salas(), nom = s => esc(nombreSala(s.hab, ss));
   const fila = i => i === 2 ? `<em>${T`Toda la casa`} <b>${atractivo(ss)}</b></em>`
     : ss.map(s => `<em>${nom(s)} <b>${s.v[i]}</b>${i === 0 && s.gatos > 4 ? ` <small>${T`(${s.muebles} de muebles − ${s.gatos - 4} por gatos de más)`}</small>` : ""}</em>`).join("");
   abrirHoja({ nombre: T`Tu casa`, completa: true, sub: T`Los números de los carteles del juego · toca para cerrar`,
@@ -1035,9 +1082,14 @@ function leerSalas() {
 // ----- orden y filtro de la lista de casa (se recuerdan) -----
 const ORD = Object.assign({ k: "total", cl: "" }, JSON.parse(localStorage.getItem("mewOrden") || "{}"));
 const guardarOrd = () => { try { localStorage.setItem("mewOrden", JSON.stringify(ORD)); } catch (e) { } };
+function puntCria(m) {
+  if (!m.base) return 0;
+  return suma(m.base) - 5 * Math.max(0, (m.endoN || 0) - 1) - (m.gatito ? 20 : 0) - (m.muerto ? 100 : 0);
+}
 function ordenar(ms) {
   const j = CLAVE_ST.indexOf(ORD.k);
-  const f = ORD.k === "edad" ? (a, b) => (b.nac || 0) - (a.nac || 0) || suma(b.st) - suma(a.st)
+  const f = ORD.k === "cria" ? (a, b) => puntCria(b) - puntCria(a) || suma(b.st) - suma(a.st)
+    : ORD.k === "edad" ? (a, b) => (b.nac || 0) - (a.nac || 0) || suma(b.st) - suma(a.st)
     : j >= 0 ? (a, b) => b.st[j] - a.st[j] || suma(b.st) - suma(a.st) : (a, b) => suma(b.st) - suma(a.st);
   return ms.sort(f);
 }
@@ -1047,6 +1099,7 @@ function htmlHerramientas() {
     <div class="ord" role="group" aria-label="${T`Ordenar la lista`}">
       <button data-o="total" aria-pressed="${ORD.k === "total"}">${T`Total`}</button>
       ${CLAVE_ST.map(k => `<button class="ic" data-o="${k}" aria-pressed="${ORD.k === k}" aria-label="${T`Ordenar por ${esc(stNombre(k))}`}"><img src="img/st-${k}.png" alt=""></button>`).join("")}
+      <button data-o="cria" aria-pressed="${ORD.k === "cria"}">${T`Cría`}</button>
       <button data-o="edad" aria-pressed="${ORD.k === "edad"}">${T`Jóvenes`}</button>
     </div>
     <button class="fcl${cl ? " on" : ""}" id="bClase">${cl ? `${chapa(cl)}${esc(cl.nombre)} <i aria-label="${T`quitar filtro`}">×</i>` : T`Clases`}</button>
@@ -1156,6 +1209,75 @@ $("#equipo").addEventListener("pointerdown", e => {
 });
 setInterval(() => { if (!panel.classList.contains("atenuado")) mudarGato(); }, 17000);
 
+// ----- Modo Mover: selector de habitación con info de breeding y comodidad en vivo -----
+function htmlSelectorSala(m, todosCasa, ss, datos) {
+  const bSum = m.base ? suma(m.base) : 0;
+  const topIds = new Set((m.gatito || m.muerto ? [] : parejas(m)).map(x => String(x.o.k)));
+  const dentroCaja = m.k && enCaja.has(String(m.k));
+  const cards = ss.map(s => {
+    const esActual = m.habKey === s.hab;
+    const ocup = todosCasa.filter(o => !o.muerto && o.habKey === s.hab);
+    const nActual = ocup.length;
+    const nMachos = ocup.filter(o => o.sx === 0).length;
+    const nHembras = ocup.filter(o => o.sx === 1).length;
+    const nTras = esActual ? nActual : nActual + 1;
+    const penAhora = Math.max(0, nActual - 4), penTras = Math.max(0, nTras - 4);
+    const comTras = s.v[0] - (penTras - penAhora);
+    const comCambia = !esActual && comTras !== s.v[0];
+    const cuentaTxt = nActual === 0 ? T`Sin gatos` : nActual === 1 ? T`1 gato` : T`${nActual} gatos`;
+    const sexosTxt = (nMachos || nHembras) ? ` · ${nMachos}♂ ${nHembras}♀` : "";
+
+    // Compatibilidad de cría con los gatos que YA están en esta habitación
+    let criaHtml = "";
+    if (m.gatito) {
+      criaHtml = `<div class="sc-cria neutro">${T`Gatito`}</div>`;
+    } else if (!m.muerto && partida && partida.ped && m.base) {
+      const mates = ocup
+        .filter(o => o.k !== m.k && !o.gatito && !o.muerto && o.base && (m.sx === 2 || o.sx === 2 || m.sx !== o.sx))
+        .map(o => {
+          const f = kin(m.k, o.k), n = nivelEndo(f);
+          const mx = CLAVE_ST.map((k, j) => Math.max(m.base[j], o.base[j]));
+          return { o, f, n, pot: suma(mx) };
+        });
+      const bad = mates.filter(x => x.n >= 2).sort((a, b) => b.f - a.f)[0];
+      const best = mates.sort((a, b) => (b.pot - 6 * Math.max(0, b.n - 1)) - (a.pot - 6 * Math.max(0, a.n - 1)) || a.f - b.f)[0];
+      if (bad) {
+        criaHtml = `<div class="sc-cria mal">${T`Riesgo de endogamia con ${esc(bad.o.nombre)}`} (${esc(ENDO[bad.n] || "")})</div>`;
+      } else if (best) {
+        const ideal = topIds.has(String(best.o.k));
+        criaHtml = `<div class="sc-cria ${ideal ? "ideal" : "bien"}">${ideal ? T`Pareja ideal: ${esc(best.o.nombre)} · Σ${best.pot}` : T`Pareja: ${esc(best.o.nombre)} · Σ${best.pot}`}</div>`;
+      } else {
+        criaHtml = `<div class="sc-cria neutro">${T`Sin pareja aquí`}</div>`;
+      }
+    }
+
+    return `<button class="sala-card${esActual ? " actual" : ""}${comCambia && comTras < s.v[0] ? " llena" : ""}" data-hab="${esc(s.hab)}">
+      <div class="sc-top"><b>${esc(nombreSala(s.hab, ss))}</b>${esActual ? `<span class="sc-pill">${T`Actual`}</span>` : ""}</div>
+      <div class="sc-occ">${cuentaTxt}${sexosTxt}${comCambia && comTras < s.v[0] ? ` <span class="sc-warn">${T`−1 comodidad al pasar de 4`}</span>` : ""}</div>
+      <div class="sc-stats">
+        <span class="${comCambia ? (comTras < s.v[0] ? "baja" : "sube") : ""}">${CASA_IC(CASA[0][0])}${s.v[0]}${comCambia ? `→${comTras}` : ""}</span>
+        <span class="est">${CASA_IC(CASA[1][0])}${s.v[1]}</span>
+        <span>${CASA_IC(CASA[4][0])}${s.v[4]}</span>
+        <span>${CASA_IC(CASA[3][0])}${s.v[3]}</span>
+      </div>
+      ${criaHtml}
+    </button>`;
+  }).join("");
+
+  const puedeCaja = !m.jub && !m.ultra && !m.gatito && !m.muerto && hayCaja && (dentroCaja || enCaja.size < 4);
+  return `<div class="cabecera"><div class="cinta"><h2>${T`Llevando a ${esc(m.nombre)}`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
+    <div class="mover-barra">
+      ${gatoHtml(m.g, null, 180, 156, .82, 'data-pose="dragging" data-suelo="24"')}
+      <div class="mb-info">
+        <div class="mb-nom"><b>${sexo(m)}${esc(m.nombre)}</b><span>${esc([m.g && m.g.cl === "Colorless" ? "" : m.cl.nombre, m.fuera ? T`Vagabundo, fuera de casa` : m.sala].filter(Boolean).join(" · "))}</span>${m.endoN >= 2 && ENDO[m.endoN] ? `<em class="endo e${m.endoN}">${esc(ENDO[m.endoN])}</em>` : ""}</div>
+        ${m.base ? `<div class="mb-sts"><span class="mb-bsum">${T`Base ${bSum}`}</span>${CLAVE_ST.map((k, j) => `<span><img src="img/st-${k}.png" alt="">${m.base[j]}</span>`).join("")}</div>` : ""}
+      </div>
+      <button class="mb-cancel" id="bCancelarMover">${T`Cancelar`}</button>
+    </div>
+    <div class="salas-pick">${cards}</div>
+    ${puedeCaja ? `<div class="salas-pie"><button class="a-caja${dentroCaja ? " sacar" : ""}" id="bMoverCaja">${dentroCaja ? T`Sacar de la caja de aventura` : T`Meter en la caja de aventura`}</button></div>` : ""}`;
+}
+
 // ----- pintar fuera de combate -----
 function pintarFuera() {
   const p = partida ? partida.p : {}, el = $("#equipo"), datos = [];
@@ -1173,39 +1295,51 @@ function pintarFuera() {
   if (av && evento && !evento.oculto && EVENTOS[evento.id]) { pintarEvento(); return; }
   if (p.current_day) datos.push(`<span class="dato">${T`Día ${p.current_day}`}</span>`);
   const jefe = p.next_house_boss && p.house_boss_countdown > 0 ? `<span class="dato jefe">${p.house_boss_countdown > 1 ? T`Jefe en ${p.house_boss_countdown} días` : T`Jefe en 1 día`}</span>` : "";
-  let html, todosCasa = [], arriba = el.querySelector(".lista") ? el.querySelector(".lista").scrollTop : 0;
+  let html, todosCasa = [], arriba = el.querySelector(".lista") ? el.querySelector(".lista").scrollTop : listaScrollGuardado;
   if (!el.classList.contains(av ? "aventura" : "casa")) arriba = 0;
+  let enSelectorSala = false;
   if (av === false) {
     // grupos: los que pueden salir de aventura, los gatitos, los jubilados (defienden la casa) y los jubiladísimos
     const dentro = m => m.k && enCaja.has(String(m.k)) ? 1 : 0;
     todosCasa = (partida.casa || []).map(g => modelo(g, null));
-    const filtro = ORD.cl ? todosCasa.filter(m => m.g && m.g.cl === ORD.cl) : todosCasa;
-    const todos = ordenar(filtro.slice());
-    const vivos = todos.filter(m => !m.muerto);
-    // los vagabundos que siguen fuera también pueden salir de aventura (0x1400aec00 no mira si está en casa): van con los demás
-    const grupos = [[T`Pueden ir de aventura`, vivos.filter(m => !m.jub && !m.ultra && !m.gatito && !dentro(m)), true],
-                    [T`Gatitos · aún no pueden salir de aventura`, vivos.filter(m => m.gatito && !m.jub && !m.ultra), false],
-                    [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, vivos.filter(m => m.jub && !m.ultra), true],
-                    [T`Jubiladísimos · ya defendieron la casa y no vuelven a luchar`, vivos.filter(m => m.ultra), false],
-                    [T`Muertos · su cuerpo sigue en casa`, todos.filter(m => m.muerto), false]].filter(gr => gr[1].length);
-    const caja = todosCasa.filter(dentro).slice(0, 4);
-    vista = [...grupos.flatMap(gr => gr[1]), ...caja];
+    const ss = salas();
     if (p.house_gold != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.house_gold}</span>`);
     if (p.house_food != null) datos.push(`<span class="dato rec">${ICO_COMIDA}${p.house_food}</span>`);
     datos.push(jefe);
-    const marca = CLAVE_ST.includes(ORD.k) ? ORD.k : null;
-    // la caja de aventura: cuatro cajas de cartón; los elegidos, dentro
-    const cajas = [0, 1, 2, 3].map(i => { const m = caja[i];
-      return m ? `<button class="cajon" data-i="${vista.indexOf(m)}" aria-label="${T`${esc(m.nombre)}, en la caja`}"><span class="carton-c"></span>${gatoHtml(m.g, m.cl, 210, 176, .92, 'data-pose="in_box_center" data-suelo="4"')}<span class="carton-c tapa"></span><b>${esc(m.nombre)}</b></button>`
-        : `<span class="cajon libre"><span class="carton-c"></span>${hayCaja ? `<span class="hueco">${T`libre`}</span>` : ""}</span>`; }).join("");
-    html = `<div class="cabecera"><div class="cinta"><h2>${T`En casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
-      <div class="caseta"><span class="suelo"></span><div class="cajones${hayCaja ? "" : " cerradas"}">${cajas}</div><div class="mandos"><button class="cartel sugerir" id="bSugerir">${T`Sugerir equipo`}</button>
-        ${salas().length ? `<button class="cartel salas" id="bSalas">${T`Habitaciones`}<span>${CASA_IC("appeal")}${atractivo(salas())}</span></button>` : ""}</div></div>
-      ${htmlHerramientas()}
-      <div class="lista">${vista.length > caja.length ? grupos.map(([titulo, ms, oro]) =>
-          `<h3 class="grupo">${titulo.replace(/ · (.+)/, "")} <b>${ms.length}</b>${/ · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms) : null, marca)).join("")}</div>`).join("")
-        : ORD.cl ? `<div class="vacio"><b>${T`No hay ${esc(claseDe(ORD.cl).nombre)} en casa`}</b>${T`Toca la clase de arriba para quitar el filtro.`}</div>`
-        : caja.length ? "" : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
+
+    const catMov = moviendoGato ? todosCasa.find(m => String(m.k) === moviendoGato) : null;
+    if (catMov && ss.length && casaViva) {
+      enSelectorSala = true;
+      vista = [catMov];
+      html = htmlSelectorSala(catMov, todosCasa, ss, datos);
+    } else {
+      moviendoGato = null;
+      const filtro = ORD.cl ? todosCasa.filter(m => m.g && m.g.cl === ORD.cl) : todosCasa;
+      const todos = ordenar(filtro.slice());
+      const vivos = todos.filter(m => !m.muerto);
+      // los vagabundos que siguen fuera también pueden salir de aventura (0x1400aec00 no mira si está en casa): van con los demás
+      const grupos = [[T`Pueden ir de aventura`, vivos.filter(m => !m.jub && !m.ultra && !m.gatito && !dentro(m)), true],
+                      [T`Gatitos · aún no pueden salir de aventura`, vivos.filter(m => m.gatito && !m.jub && !m.ultra), false],
+                      [T`Jubilados · ya no salen de aventura, pero pueden defender la casa`, vivos.filter(m => m.jub && !m.ultra), true],
+                      [T`Jubiladísimos · ya defendieron la casa y no vuelven a luchar`, vivos.filter(m => m.ultra), false],
+                      [T`Muertos · su cuerpo sigue en casa`, todos.filter(m => m.muerto), false]].filter(gr => gr[1].length);
+      const caja = todosCasa.filter(dentro).slice(0, 4);
+      vista = [...grupos.flatMap(gr => gr[1]), ...caja];
+      const marca = CLAVE_ST.includes(ORD.k) ? ORD.k : null;
+      // la caja de aventura: cuatro cajas de cartón; los elegidos, dentro
+      const cajas = [0, 1, 2, 3].map(i => { const m = caja[i];
+        return m ? `<button class="cajon" data-i="${vista.indexOf(m)}" aria-label="${T`${esc(m.nombre)}, en la caja`}"><span class="carton-c"></span>${gatoHtml(m.g, m.cl, 210, 176, .92, 'data-pose="in_box_center" data-suelo="4"')}<span class="carton-c tapa"></span><b>${esc(m.nombre)}</b></button>`
+          : `<span class="cajon libre"><span class="carton-c"></span>${hayCaja ? `<span class="hueco">${T`libre`}</span>` : ""}</span>`; }).join("");
+      const avisoMover = modoMover ? `<div class="mover-aviso"><span>${T`Modo mover · toca un gato para elegir habitación`}</span><button id="bSalirMover">${T`Salir`}</button></div>` : "";
+      html = `<div class="cabecera"><div class="cinta"><h2>${T`En casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
+        <div class="caseta"><span class="suelo"></span><div class="cajones${hayCaja ? "" : " cerradas"}">${cajas}</div><div class="mandos"><button class="cartel sugerir" id="bSugerir">${T`Sugerir equipo`}</button>
+          <div class="mandos-fila">${ss.length ? `<button class="cartel mover-btn${modoMover ? " on" : ""}" id="bMover" aria-pressed="${modoMover}">${T`Mover`}</button><button class="cartel salas" id="bSalas">${T`Habitaciones`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : ""}</div></div></div>
+        ${htmlHerramientas()}
+        <div class="lista">${avisoMover}${vista.length > caja.length ? grupos.map(([titulo, ms, oro]) =>
+            `<h3 class="grupo">${titulo.replace(/ · (.+)/, "")} <b>${ms.length}</b>${/ · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms) : null, marca)).join("")}</div>`).join("")
+          : ORD.cl ? `<div class="vacio"><b>${T`No hay ${esc(claseDe(ORD.cl).nombre)} en casa`}</b>${T`Toca la clase de arriba para quitar el filtro.`}</div>`
+          : caja.length ? "" : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
+    }
   } else {
     vista = equipoAventura();
     if (p.on_adventure) {
@@ -1219,12 +1353,54 @@ function pintarFuera() {
         : `<div class="vacio"><b>${T`Aún no conozco a tu equipo`}</b>${T`Aparecerá aquí en cuanto el juego guarde o cada gato juegue su primer turno.`}</div>`}</div>`;
   }
   el.classList.toggle("aventura", av !== false); el.classList.toggle("casa", av === false);
+  el.classList.toggle("moviendo-sala", enSelectorSala);
   el.innerHTML = html;
   const li = el.querySelector(".lista"); if (li) li.scrollTop = arriba;
-  el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { if (Date.now() < noTocar) return; vibrar(8); leerGato(vista[+b.dataset.i]); });
-  el.querySelectorAll(".balda").forEach(b => cogible(b, vista[+b.dataset.i]));
   el.querySelectorAll(".dato.aj").forEach(b => b.onclick = () => abrirAjustes());
   ajustarTitulo(); ajustarNombres(); vestirGatos(el);
+
+  if (enSelectorSala) {
+    const m = vista[0];
+    const bc = $("#bCancelarMover");
+    if (bc) bc.onclick = () => { vibrar(8); moviendoGato = null; pintarFuera(); };
+    el.querySelectorAll(".sala-card").forEach(b => b.onclick = () => {
+      const hab = b.dataset.hab;
+      if (!hab) return;
+      if (hab === m.habKey) { vibrar(8); moviendoGato = null; pintarFuera(); return; }
+      vibrar(20);
+      moverCatASala(m, hab);
+      moviendoGato = null;
+      pintarFuera();
+    });
+    const bmc = $("#bMoverCaja");
+    if (bmc) bmc.onclick = () => {
+      const dentro = m.k && enCaja.has(String(m.k));
+      moviendoGato = null;
+      meterEnCaja(m, dentro ? 2 : 1);
+      pintarFuera();
+    };
+    return;
+  }
+
+  el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
+    if (Date.now() < noTocar) return;
+    const m = vista[+b.dataset.i];
+    if (modoMover && casaViva && m && m.k && !m.muerto && salas().length) {
+      vibrar(16);
+      const l = el.querySelector(".lista");
+      listaScrollGuardado = l ? l.scrollTop : 0;
+      moviendoGato = String(m.k);
+      pintarFuera();
+      return;
+    }
+    vibrar(8);
+    leerGato(m);
+  });
+  if (!modoMover) el.querySelectorAll(".balda").forEach(b => cogible(b, vista[+b.dataset.i]));
+  const bm = $("#bMover");
+  if (bm) bm.onclick = () => { vibrar(12); modoMover = !modoMover; moviendoGato = null; pintarFuera(); };
+  const bsm = $("#bSalirMover");
+  if (bsm) bsm.onclick = () => { vibrar(8); modoMover = false; moviendoGato = null; pintarFuera(); };
   const bs = $("#bSalas"); if (bs) bs.onclick = () => { vibrar(8); leerSalas(); };
   el.querySelectorAll(".ord button").forEach(b => b.onclick = () => { ORD.k = b.dataset.o; guardarOrd(); vibrar(8); pintarFuera(); });
   const bc = $("#bClase"); if (bc) bc.onclick = () => { vibrar(8); if (ORD.cl) { ORD.cl = ""; guardarOrd(); pintarFuera(); } else elegirClase(todosCasa); };
@@ -1306,6 +1482,7 @@ function leerGato(m) {
     return `<button class="it${x.mal ? " mal" : ""}${x.ic ? "" : " sin"}" data-l="${i}">${/img\/pas\//.test(x.ic || "") ? casillaPas(x) : x.ic ? `<img class="${/img\/ab\//.test(x.ic) ? "sobre" : ""}" src="${x.ic}" alt="">` : ""}<span>${esc(x.nombre)}<small>${esc(sub)}</small></span></button>`; };
   const coste = c => c.mana === "X" ? T`Todo el maná` : c.mana ? T`${c.mana} de maná` : T`Gratis`;
   const dentro = m.k && enCaja.has(String(m.k));
+  const puedeMoverSala = casaViva && m.k && !m.muerto && !m.vida && salas().length > 0;
   const html = `<div class="sts7">${CLAVE_ST.map((k, j) => { const d = m.st[j] - m.base[j];
       return `<span><img src="img/st-${k}.png" alt="">${m.st[j]}<small class="${d < 0 ? "menos" : ""}">${d ? `${d > 0 ? "+" : ""}${d}` : "&nbsp;"}</small></span>`; }).join("")}</div>
     ${m.les ? `<div class="lesion"><b>${m.les[2] ? T`Lesiones:` : T`Lesión:`}</b> ${esc(!m.les[2] ? m.les[0] : m.les[3] ? T`${m.les[0]} y otras` : "")}${m.les[1].some(x => x) ? `${m.les[2] && !m.les[3] ? "" : " · "}${CLAVE_ST.map((k, j) => m.les[1][j]
@@ -1314,6 +1491,7 @@ function leerGato(m) {
         ? `<button class="a-caja sacar" id="aSacar">${T`Sacar de la caja de aventura`}</button>`
         : enCaja.size >= 4 ? `<div class="encaja llena">${T`La caja de aventura ya está llena`}</div>`
         : hayCaja ? `<button class="a-caja" id="aCaja">${T`Meter en la caja de aventura`}</button>` : "") : ""}
+    ${puedeMoverSala ? `<button class="a-caja mover-sala" id="aMoverSala">${T`Mover de habitación`}</button>` : ""}
     ${m.cartas.length ? `<h3>${T`Cartas`}</h3><div class="lst">${m.cartas.map(c => item(c, coste(c))).join("")}</div>` : ""}
     ${m.pasivas.length ? `<h3>${T`Pasivas`}</h3><div class="lst">${m.pasivas.map(x => item(x, x.sub)).join("")}</div>` : ""}
     ${m.objs.length ? `<h3>${T`Lleva`}</h3><div class="lst">${m.objs.map(o => item(o, o.sub || T`Objeto`)).join("")}</div>` : ""}
@@ -1325,6 +1503,13 @@ function leerGato(m) {
   acariciar();
   const bc = $("#aCaja"); if (bc) bc.onclick = e => { e.stopPropagation(); meterEnCaja(m, 1); };
   const bs = $("#aSacar"); if (bs) bs.onclick = e => { e.stopPropagation(); meterEnCaja(m, 2); };
+  const bm = $("#aMoverSala"); if (bm) bm.onclick = e => {
+    e.stopPropagation(); vibrar(14); cerrar();
+    const l = $("#equipo").querySelector(".lista");
+    listaScrollGuardado = l ? l.scrollTop : 0;
+    moviendoGato = String(m.k);
+    pintarFuera();
+  };
   $("#hDesc").querySelectorAll(".it").forEach(b => b.onclick = e => { e.stopPropagation(); vibrar(8);
     const x = lista[+b.dataset.l];
     leer({ ...x, sub: x.mana === undefined ? esc(x.sub || "") : undefined, desc: x.desc || T`El juego no trae descripción.` }); });
