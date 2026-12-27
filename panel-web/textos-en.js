@@ -105,4 +105,10 @@ const TX = {
   "Perfil panel: AMOLED": "Panel profile: AMOLED", "Tema AMOLED (#000000)": "AMOLED theme (#000000)",
   "Ajustes visuales del panel": "Panel visual settings", "Logros y Steam Cloud": "Achievements & Steam Cloud",
   "Steam Logros y Cloud": "Steam Achievements & Cloud", "Steam & Cloud": "Steam & Cloud", "Offline": "Offline",
+  // House cutaway map & outside zone
+  "Mapa": "Map", "Mapa de la casa": "House map", "Afuera": "Outside", "Aquí": "Here", "Caja": "Box",
+  "Dejar fuera": "Leave outside", "Sacar de caja": "Take from box", "Detalles": "Details", "Lista": "List",
+  "Mutación": "Mutation", "Pelea": "Fight", "Sin gatos aquí": "No cats here", "Sin vagabundos": "No strays",
+  "Toca para sacar fuera": "Tap to leave outside", "Toca una habitación para ver sus gatos": "Tap a room to see its cats",
+  "Toca «Ver todas» para volver a la lista completa.": "Tap “Show all” to return to the full list.", "Ver todas": "Show all",
 };

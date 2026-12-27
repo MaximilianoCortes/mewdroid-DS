@@ -840,6 +840,8 @@ static uint64_t llamar(CPU *c, uint64_t fn, uint64_t a, uint64_t b, uint64_t d, 
     return c2.rax;
 }
 
+static volatile uint64_t g_outside_cont;
+
 static void serve_room_move(CPU *c)
 {
     if (g_mov_id < 0) return;
@@ -870,15 +872,22 @@ static void serve_room_move(CPU *c)
     pthread_mutex_unlock(&g_mov_mx);
     if (id <= 0 || !hab[0]) return;
 
+    int to_outside = !strcmp(hab, "__OUTSIDE__");
     uint64_t mundo = mundo_de(g_casa.p);
     uint64_t dest = 0;
-    int nk = 0;
-    uint64_t grids = lista_de(mundo, T_FURNITUREGRID, &nk);
-    for (int q = 0; q < nk && !dest; q++) {
-        uint64_t h = rd_q(grids + 8 * (uint64_t)q);
-        if (!h || rd_q(h) != mew_syms.vt_furniture_grid) continue;
-        char nm[48] = "";
-        if (rd_str(h + 0x40, nm, sizeof nm) && !strcmp(nm, hab)) dest = h;
+    if (to_outside) {
+        uint64_t cand = g_outside_cont;
+        uint64_t vt = 0;
+        if (cand && vol_read(cand & 0x00FFFFFFFFFFFFFFull, &vt, 8) && vt) dest = cand;
+    } else {
+        int nk = 0;
+        uint64_t grids = lista_de(mundo, T_FURNITUREGRID, &nk);
+        for (int q = 0; q < nk && !dest; q++) {
+            uint64_t h = rd_q(grids + 8 * (uint64_t)q);
+            if (!h || rd_q(h) != mew_syms.vt_furniture_grid) continue;
+            char nm[48] = "";
+            if (rd_str(h + 0x40, nm, sizeof nm) && !strcmp(nm, hab)) dest = h;
+        }
     }
 
     uint64_t cat = 0;
@@ -903,11 +912,15 @@ static void serve_room_move(CPU *c)
             res = (after == dest_c) ? 1 : 2;
         }
         if (res == 1) {
-            for (int i = 0; i < g_nhc; i++) {
-                if (g_hc[i].id == (uint64_t)id) { g_hc[i].cont = dest; break; }
+            if (!to_outside) {
+                for (int i = 0; i < g_nhc; i++) {
+                    if (g_hc[i].id == (uint64_t)id) { g_hc[i].cont = dest; break; }
+                }
             }
             g_gr_urgent = 1;
         }
+    } else if (to_outside && !dest) {
+        res = 2;
     }
     pthread_mutex_lock(&g_mov_mx);
     g_mov_res_id = id;
@@ -983,7 +996,8 @@ void mew_frame_hook(CPU *c)
         for (int q = 0; q < k; q++) {
             uint64_t h = rd_q(d + 8 * (uint64_t)q); uint8_t vivo = 0; int64_t num = 0;
             if (!h || !vol_read(h + 0x88, &vivo, 1) || !vivo || !vol_read(h + 0x80, &num, 8)) continue;
-            uint64_t donde = rd_q(h + 0xe8) & 0x00FFFFFFFFFFFFFFull;
+            uint64_t donde_raw = rd_q(h + 0xe8);
+            uint64_t donde = donde_raw & 0x00FFFFFFFFFFFFFFull;
             int si = -1;
             for (int r = 0; r < ns; r++) if (g_sr[1][r].p == donde) { si = r; break; }
             if (si >= 0) {
@@ -997,8 +1011,16 @@ void mew_frame_hook(CPU *c)
                 if (s && vol_read(s + 0x40, &cu, 8) && cu > 0 && cu <= 64)
                     for (int64_t j = 0; j < cu && !dentro; j++) { int ti = 0; dentro = rd_i(s + 4 * (uint64_t)j, &ti) && ti == T_FURNITUREGRID; }
             }
-            if (!dentro && g_nfu[1] < 64) g_fu[1][g_nfu[1]++] = num;
+            if (!dentro) {
+                if (donde && donde != g_box_ptr && g_outside_cont != donde_raw) {
+                    g_outside_cont = donde_raw;
+                    w64_log("[casa] contenedor exterior: %#llx (%s)", (unsigned long long)donde_raw, rtti(donde));
+                }
+                if (g_nfu[1] < 64) g_fu[1][g_nfu[1]++] = num;
+            }
         }
+    } else {
+        g_outside_cont = 0;
     }
     int dia = -1; rd_i(dir.p + 0x580, &dia);
     pthread_mutex_lock(&g_gr_mx);
@@ -1104,13 +1126,14 @@ JNIEXPORT jstring JNICALL Java_ch_plum_mewgenics_MewPanel_nativeCajaEstado(JNIEn
     if (g_ev_obj && !asa_viva(&g_evento)) { g_ev_obj = 0; w64_log("[evento] su objeto ya no existe"); }
     if (g_caja_id >= 0 && caja_caducada()) { g_caja_res_id = g_caja_id; g_caja_id = -1; g_caja_res = 5; }   /* nadie la ha atendido */
     if (casa) g_ev_obj = 0;   /* el último evento de la aventura anterior ya no cuenta */
+    else g_outside_cont = 0;
     int mres; int64_t mid; char mhab[48];
     pthread_mutex_lock(&g_mov_mx);
     mres = g_mov_res; mid = g_mov_res_id; snprintf(mhab, sizeof mhab, "%s", g_mov_res_hab);
     pthread_mutex_unlock(&g_mov_mx);
     char out[512], ev[96] = "";
-    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"hay\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,\"mres\":%d,\"mid\":%lld,\"mhab\":\"%s\",",
-                     casa ? "true" : "false", hay_caja() ? "true" : "false", pausa ? "true" : "false",
+    int n = snprintf(out, sizeof out, "{\"casa\":%s,\"hay\":%s,\"out\":%s,\"pausa\":%s,\"menu\":%llu,\"res\":%d,\"op\":%d,\"id\":%lld,\"mres\":%d,\"mid\":%lld,\"mhab\":\"%s\",",
+                     casa ? "true" : "false", hay_caja() ? "true" : "false", (casa && g_outside_cont) ? "true" : "false", pausa ? "true" : "false",
                      (unsigned long long)g_titulo_n, g_caja_res, g_caja_op, (long long)g_caja_res_id,
                      mres, (long long)mid, mhab);
     if (g_ev_n && ev_nombre(ev, sizeof ev)) {

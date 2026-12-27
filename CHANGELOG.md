@@ -6,6 +6,20 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.0.10 — 2026-12-27
+**Native Interactive House Cutaway Map (Zones + Outside Yard + Adventure Box + Room Filter)**:
+
+### Dual-Screen House Map (`panel.js`, `panel.css`, `android_main.c`, `textos-*.js`)
+- **Literal Mewgenics House Cross-Section Instead of Generic Buttons:**
+  - Replaced the card-grid room list with a hand-inked **interactive cutaway of Mewgenics's house** matching the game's actual architecture: pitched **Attic** roof with chimney, **Floor 2 (Left Small / Right Large)**, **Floor 1 (Left Large / Right Small)**, optional **Basement/extra rooms**, and locked/unbuilt rooms boarded up with nailed wooden planks.
+  - Each room zone displays chunky outlined **TikaFont** cat counts (`N` or `N→N+1` with `♂`/`♀` split), **live mini cat busts** peeking inside the room (`+N` when >3), room stats with the game's own icons (`Comfort`, `Stimulation`, `Health`, `Mutation`), and room role / live breeding badges (`Pareja ideal`, `Pareja`, `Riesgo de endogamia`, `Cría`, `Mutación`, `Pelea`, `Salud`).
+- **Front Yard (`Afuera`) & Adventure Box (`Caja`) Outside the Front Door:**
+  - Added the outdoor yard zone right next to the house showing strays waiting outside and the cardboard **Adventure Box** (`X/4` with live faces of packed cats) — tap to drop/pull cats straight from the box, or tap **Leave outside** (`Dejar fuera`) whenever the game's live outside container (`g_outside_cont`) is active in `android_main.c`.
+- **Two-Way Player Flow (Browse/Filter + Move Mode):**
+  - Tapping **Map** (`Mapa`) in the house opens the cutaway map in Browse Mode: see your entire house at a glance, check detailed furniture stats, jump straight into **Move Mode**, or tap any room (or **Outside**) to filter the cat list to just that zone with a quick `Map` / `Show all` bar.
+  - With **Move Mode** active, tapping any cat grabs it (`dragging` pose + Base Σ & stats) and opens the exact same house cutaway with green/red wall highlights showing the best breeding match, inbreeding warnings, and comfort drops before you tap the target zone and snap straight back to your sorted list.
+- **Full 7-Language Localization:** Updated all 6 translation files (`de`, `en`, `fr`, `it`, `pt`, `ru`) with zero missing keys.
+
 ## MewDroid DS 1.0.9 — 2026-12-27
 **Dual-Screen Move Mode & Breeding Room Manager** + **Zero-Compromise GL & Hook Efficiency Upgrades**:
 
