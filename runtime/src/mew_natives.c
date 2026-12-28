@@ -13,7 +13,11 @@
 
 uint32_t mew_memcmp(const void *a, const void *b, size_t n)
 {
-    int r = memcmp(a, b, n);
+    if (!n || a == b) return 0;
+    const uint8_t *pa = (const uint8_t *)a, *pb = (const uint8_t *)b;
+    if (pa[0] != pb[0]) return pa[0] < pb[0] ? 0xFFFFFFFFu : 1u;
+    if (n == 1) return 0;
+    int r = memcmp(pa + 1, pb + 1, n - 1);
     return r < 0 ? 0xFFFFFFFFu : r > 0;
 }
 
@@ -30,17 +34,37 @@ uint32_t mew_memcmp(const void *a, const void *b, size_t n)
  */
 
 static inline uint64_t ld64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
+static inline uint32_t ld32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint16_t ld16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 static inline const uint8_t *str_bytes(const uint8_t *s)
 {
     return ld64(s + 0x18) > 15 ? (const uint8_t *)(uintptr_t)ld64(s) : s;
 }
 
+static inline int bytes_eq(const uint8_t *a, const uint8_t *b, size_t n)
+{
+    if (n == 0) return 1;
+    if (n <= 16) {
+        if (n >= 8) {
+            return ld64(a) == ld64(b) && ld64(a + n - 8) == ld64(b + n - 8);
+        }
+        if (n >= 4) {
+            return ld32(a) == ld32(b) && ld32(a + n - 4) == ld32(b + n - 4);
+        }
+        if (n >= 2) {
+            return ld16(a) == ld16(b) && a[n - 1] == b[n - 1];
+        }
+        return a[0] == b[0];
+    }
+    return memcmp(a, b, n) == 0;
+}
+
 /* One bit per byte of the group that is `v` (x86), or four (NEON has no movemask; narrowing by 4 bits gives a nibble each). */
 #if defined(__aarch64__)
 #define GROUP_BITS 4
-static inline uint64_t group_is(const uint8_t *g, uint8_t v)
+static inline uint64_t group_mask(uint8x16_t gv, uint8x16_t target)
 {
-    uint8x16_t e = vceqq_u8(vld1q_u8(g), vdupq_n_u8(v));
+    uint8x16_t e = vceqq_u8(gv, target);
     return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(e), 4)), 0) & 0x1111111111111111ull;
 }
 #else
@@ -61,18 +85,32 @@ uint64_t *mew_strmap_find(const uint8_t *map, uint64_t *ret, const uint8_t *key,
     uint8_t h2 = (uint8_t)(hash & 0x7f);
     uint64_t ksize = ld64(key + 0x10);
     const uint8_t *kbytes = str_bytes(key);
+#if defined(__aarch64__)
+    const uint8x16_t vh2 = vdupq_n_u8(h2);
+    const uint8x16_t vempty = vdupq_n_u8(0x80);
+#endif
     for (;;) {
         const uint8_t *g = ctrl + pos;
-        for (uint64_t hit = group_is(g, h2); hit; hit &= hit - 1) {
+#if defined(__aarch64__)
+        uint8x16_t gv = vld1q_u8(g);
+        uint64_t hit = group_mask(gv, vh2);
+#else
+        uint64_t hit = group_is(g, h2);
+#endif
+        for (; hit; hit &= hit - 1) {
             uint64_t i = (pos + (uint64_t)(__builtin_ctzll(hit) / GROUP_BITS)) & mask;
             const uint8_t *s = slots + 40 * i;
             if (ld64(s + 0x10) != ksize) continue;
-            if (ksize && memcmp(str_bytes(s), kbytes, ksize) != 0) continue;
+            if (!bytes_eq(str_bytes(s), kbytes, ksize)) continue;
             ret[0] = (uint64_t)(uintptr_t)(ctrl + i);
             ret[1] = (uint64_t)(uintptr_t)s;
             return ret;
         }
+#if defined(__aarch64__)
+        if (group_mask(gv, vempty)) {
+#else
         if (group_is(g, 0x80)) {
+#endif
             ret[0] = (uint64_t)(uintptr_t)(ctrl + mask);
             return ret;
         }
@@ -94,6 +132,16 @@ static inline f4 ldf4(const float *p) { f4 v; memcpy(&v, p, 16); return v; }
 static inline void stf4(float *p, f4 v) { memcpy(p, &v, 16); }
 /* Nearly all the game hands over is silence: in a fight, 99 of 100 samples of the first and 97 of the second are +0 in blocks.
  * Those are only read: +0 times a gain that is neither negative nor infinite is +0, and adding nothing changes nothing. */
+#if defined(__aarch64__)
+static inline int quiet16(const float *p)
+{
+    uint32x4_t a = vld1q_u32((const uint32_t *)p);
+    uint32x4_t b = vld1q_u32((const uint32_t *)(p + 4));
+    uint32x4_t c = vld1q_u32((const uint32_t *)(p + 8));
+    uint32x4_t d = vld1q_u32((const uint32_t *)(p + 12));
+    return vmaxvq_u32(vorrq_u32(vorrq_u32(a, b), vorrq_u32(c, d))) == 0;
+}
+#else
 typedef uint64_t u2 __attribute__((vector_size(16)));
 static inline int quiet16(const float *p)
 {
@@ -102,6 +150,7 @@ static inline int quiet16(const float *p)
     a |= b | c | d;
     return !(a[0] | a[1]);
 }
+#endif
 
 void mew_snd_gain(float *p, uint32_t n, float g)
 {

@@ -30,8 +30,15 @@ void w64_inject_mouse_rel(float dx, float dy);
 void w64_inject_mouse_click(int btn);
 void w64_inject_mouse_wheel(float dy);
 
+extern void w64_frameskip_wake(void) __attribute__((weak));
+extern size_t w64_arena_trim(int aggressive) __attribute__((weak));
+
 static volatile uint64_t g_panel_epoch = 1;
-static inline void panel_bump(void) { __atomic_fetch_add(&g_panel_epoch, 1, __ATOMIC_RELEASE); }
+static inline void panel_bump(void)
+{
+    __atomic_fetch_add(&g_panel_epoch, 1, __ATOMIC_RELEASE);
+    if (w64_frameskip_wake) w64_frameskip_wake();
+}
 
 JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMouseMode(JNIEnv *e, jclass c, jint m) { (void)e; (void)c; w64_set_mouse_mode((int)m); panel_bump(); }
 JNIEXPORT jint JNICALL Java_ch_plum_mewgenics_MewActivity_nativeGetMouseMode(JNIEnv *e, jclass c)         { (void)e; (void)c; return (jint)w64_get_mouse_mode(); }
@@ -45,9 +52,16 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetFrameCap(JNIE
     (void)e; (void)c;
     w64_hint_set_target_fps((int)fps);
 }
-JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseRel(JNIEnv *e, jclass c, jfloat dx, jfloat dy) { (void)e; (void)c; w64_inject_mouse_rel((float)dx, (float)dy); }
-JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseClick(JNIEnv *e, jclass c, jint btn)           { (void)e; (void)c; w64_inject_mouse_click((int)btn); }
-JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseWheel(JNIEnv *e, jclass c, jfloat dy)          { (void)e; (void)c; w64_inject_mouse_wheel((float)dy); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeTrimMemory(JNIEnv *e, jclass c, jint level)
+{
+    (void)e; (void)c;
+    extern void w64_request_gl_trim(void) __attribute__((weak));
+    if (w64_arena_trim) w64_arena_trim(level >= 15 ? 1 : 0);
+    if (w64_request_gl_trim) w64_request_gl_trim();
+}
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseRel(JNIEnv *e, jclass c, jfloat dx, jfloat dy) { (void)e; (void)c; w64_inject_mouse_rel((float)dx, (float)dy); if (w64_frameskip_wake) w64_frameskip_wake(); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseClick(JNIEnv *e, jclass c, jint btn)           { (void)e; (void)c; w64_inject_mouse_click((int)btn); if (w64_frameskip_wake) w64_frameskip_wake(); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeInjectMouseWheel(JNIEnv *e, jclass c, jfloat dy)          { (void)e; (void)c; w64_inject_mouse_wheel((float)dy); if (w64_frameskip_wake) w64_frameskip_wake(); }
 JNIEXPORT jlong JNICALL Java_ch_plum_mewgenics_MewPanel_nativePanelEpoch(JNIEnv *e, jclass c)
 {
     (void)e; (void)c;
@@ -62,7 +76,7 @@ JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeDiag(JNIEnv *e, 
     const char *s = (*e)->GetStringUTFChars(e, line, NULL);
     if (s) { w64_log("[diag] %s", s); (*e)->ReleaseStringUTFChars(e, line, s); }
 }
-JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMiddleHold(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; w64_set_middle_hold(on ? 1 : 0); }
+JNIEXPORT void JNICALL Java_ch_plum_mewgenics_MewActivity_nativeSetMiddleHold(JNIEnv *e, jclass c, jboolean on) { (void)e; (void)c; w64_set_middle_hold(on ? 1 : 0); if (w64_frameskip_wake) w64_frameskip_wake(); }
 JNIEXPORT jboolean JNICALL Java_ch_plum_mewgenics_MewActivity_nativeGetMiddleHold(JNIEnv *e, jclass c)    { (void)e; (void)c; return w64_get_middle_hold() ? JNI_TRUE : JNI_FALSE; }
 
 /* ---- Panel de la pantalla de abajo: líneas del registro del juego en directo ----------------

@@ -6,6 +6,35 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.2 — 2026-12-28
+**Steam-Native Full Achievements Screen (with Official Progress Bars), Always-On GL/RAM/NEON Efficiency Optimizations, and Optional Eco Toggles (`FP16` Shaders + `Skip Identical Frames`)**:
+
+### Full Steam-Native Achievements Experience (Launcher + Bottom Screen)
+- **Official Schema Progress & Hidden Achievement Support (`SteamSchemaParser.kt`, `SteamSyncDb.kt`, `SteamClientService.kt`, `SteamNativeBridge.kt`):**
+  - Parses official Steam schema metadata (`hidden`, `icon`, `icon_gray`, and `progress` stat bindings with `min_val`/`max_val`) from both KeyValues and binary `UserGameStatsSchema_686060.bin`, migrating the local cache DB cleanly to v3.
+  - Updates cached Steam stats live as the game reports `SetStatInt`/`SetStatFloat` and primes user stats automatically on sign-in so official achievement progress bars (`X / Y`) stay accurate without adding any non-vanilla game info.
+- **Steam-Styled Achievements Screen in Launcher & Bottom-Screen `#steamHud` (`SteamUiController.kt`, `Launcher.java`, `MewPanel.java`, `panel-web/`):**
+  - New **Logros de Steam** row right on the Launcher main page (with live `X / Y (Z%)` completion summary) opening a dark Steam-styled modal with overall completion bar, **Perfect Game** gold badge, **All / Unlocked / Locked** filter tabs, live **Refresh**, per-achievement official progress bars, unlock dates, and tap-to-reveal hidden achievements.
+  - Upgraded the in-game bottom-screen **Steam HUD** with the exact same dark Steam Deck / Big Picture layout, 2-column achievement cards, progress bars, tap-to-reveal hidden cards, live refresh button, and D-Pad Up/Down scrolling + Left/Right filter tab switching.
+
+### Always-On Efficiency & Memory Optimizations (Zero Visual or Fluidity Tradeoff)
+- **Full GL Uniform Deduplication & Driver-Query Elimination (`gl_es.c`, `gl_state.c`):**
+  - Expanded per-program uniform deduplication from `glUniform1i` alone to full scalar/vector (`glUniform1i..4i`, `glUniform1iv`, `glUniform1f..4f`, `glUniform1fv..4fv`) and matrix (`glUniformMatrix3fv`, `glUniformMatrix4fv`, `glUniformMatrix2x4fv`) caches.
+  - Cached `GL_ARRAY_BUFFER` sizes and `GL_COPY_READ_BUFFER` bindings across uploads to eliminate per-upload `glGetBufferParameteri64v` / `glGetIntegerv` Adreno driver stalls while preserving the Adreno 740 fresh-staging-buffer workaround.
+  - Added `glInvalidateFramebuffer` on temporary MSAA resolve FBO attachments immediately after blit.
+- **Active Memory Trimming (`k32_sync.c`, `gl_es.c`, `mew_tess.c`, `gl_bridge.c`, `android_main.c`, `MewActivity.java`, `MewPanel.java`):**
+  - Added `w64_arena_trim()` (`FALLOC_FL_PUNCH_HOLE`) to return idle warm `memfd` pages to Android after boot (`frame 600` settles the 128 MB boot cache down to 16 MB), on Android `onTrimMemory()`, and immediately on clamshell lid-close pause.
+  - Added post-spike DXT/BGRA scratch buffer release (`> 2 MB`), cached 1 MB tessellator chunk release (`mew_tess_trim()`), and WebView cache trimming under memory pressure.
+- **ARM64 NEON Native Hot-Loop Speedups (`mew_natives.c`):**
+  - Optimized `mew_memcmp` (first-byte fast path), `mew_strmap_find` (hoisted NEON vectors, single 16-byte probe load, inline short-key comparator avoiding PLT calls), and `quiet16` (ARM64 NEON `vmaxvq_u32` audio silence check).
+
+### Opt-In Eco Options (OFF by Default in Launcher → More Options)
+- **Selective FP16 Shaders (`W64_FP16=1` · `glsl_xlate.cpp`, `gl_es.c`, `Launcher.java`, `MewActivity.java`):**
+  - Optional toggle that keeps `precision highp float` default (all uniforms, UBOs, varyings, `vec2` UVs, timers, `gl_FragCoord`, and `samplerBuffer` stay FP32 — zero atlas shimmer or link mismatch) while lowering color `sampler2D`/`sampler2DArray`, fragment outputs, and safe color temporaries to `mediump` (FP16) with its own separate shader cache tag (`v2fh`/`v2lh`).
+- **Skip Identical & Still Frames (`W64_FRAME_SKIP=1` · `gl_es.c`, `gl_bridge.c`, `sdl_bridge.c`, `android_main.c`):**
+  - Optional toggle that hashes per-frame draw/uniform/buffer/texture state to skip presenting identical backbuffers (or alternate frames when the scene & camera stay completely still for ≥2.5 s with zero input), discarding redundant FBO-0 tiles on Adreno TBDR and pacing via `clock_nanosleep`, with instant wakeup on any gamepad, touch, mouse, or bottom-panel interaction.
+- **7-Language Translations:** Updated all 7 Android `strings.xml` locales (`en`, `es`, `de`, `fr`, `it`, `pt`, `ru`) and all 6 panel translation bundles (`de`, `en`, `fr`, `it`, `pt`, `ru`) with 0 missing keys.
+
 ## MewDroid DS 1.2.1 — 2026-12-28
 **Finger-First House UX Redesign (Simple / Expert Modes + Torn-Paper Quick Trays) & Crafted AMOLED Dark Edition**:
 

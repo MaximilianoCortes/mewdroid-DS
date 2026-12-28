@@ -89,6 +89,14 @@ final class MewPanel extends Presentation {
         ui.postDelayed(tick, 45);
     }
 
+    void trimMemory() {
+        ui.post(() -> {
+            if (web != null) {
+                try { web.clearCache(false); } catch (Throwable ignored) { }
+            }
+        });
+    }
+
     void setPanelPower(String profile, boolean amoled, int pollIntervalMs, int dimSeconds) {
         ui.post(() -> {
             panelProfile = profile != null ? profile : Launcher.PROFILE_AMOLED;
@@ -508,26 +516,28 @@ final class MewPanel extends Presentation {
             return act.panelIsLidAutoPause();
         }
 
-        /** JSON snapshot of Steam account, Cloud status, and unlocked achievements for bottom HUD. */
+        /** JSON snapshot of Steam account, Cloud status, and full official Steam achievements + progress for bottom HUD. */
         @JavascriptInterface public String steamHud() {
             try {
                 ch.plum.mewgenics.steam.SteamSession s = ch.plum.mewgenics.steam.SteamSessionStore.load(act);
-                ch.plum.mewgenics.steam.SteamSyncDb db = ch.plum.mewgenics.steam.SteamSyncDb.get(act);
-                java.util.List<ch.plum.mewgenics.steam.CachedAchievement> all = db.getCachedAchievements();
+                java.util.List<ch.plum.mewgenics.steam.SteamAchievementEntry> all =
+                        ch.plum.mewgenics.steam.SteamClientService.getAchievementsList(act);
                 int unlocked = 0;
-                org.json.JSONArray recent = new org.json.JSONArray();
-                for (ch.plum.mewgenics.steam.CachedAchievement a : all) {
-                    if (a.getUnlocked()) {
-                        unlocked++;
-                        if (recent.length() < 40) {
-                            org.json.JSONObject item = new org.json.JSONObject();
-                            item.put("id", a.getApiName());
-                            item.put("n", a.getDisplayName().isEmpty() ? a.getApiName() : a.getDisplayName());
-                            item.put("d", a.getDescription());
-                            item.put("t", a.getUnlockTime());
-                            recent.put(item);
-                        }
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (ch.plum.mewgenics.steam.SteamAchievementEntry a : all) {
+                    if (a.getUnlocked()) unlocked++;
+                    org.json.JSONObject item = new org.json.JSONObject();
+                    item.put("id", a.getApiName());
+                    item.put("n", a.getDisplayName().isEmpty() ? a.getApiName() : a.getDisplayName());
+                    item.put("d", a.getDescription());
+                    item.put("u", a.getUnlocked());
+                    item.put("h", a.getHidden());
+                    item.put("t", a.getUnlockTime());
+                    if (a.getProgressMax() > 0) {
+                        item.put("pc", a.getProgressCur());
+                        item.put("pm", a.getProgressMax());
                     }
+                    arr.put(item);
                 }
                 org.json.JSONObject j = new org.json.JSONObject();
                 j.put("loggedIn", s.isValid());
@@ -537,11 +547,20 @@ final class MewPanel extends Presentation {
                 j.put("cloud", s.getLastCloudSummary());
                 j.put("unlocked", unlocked);
                 j.put("total", all.size());
-                j.put("items", recent);
+                j.put("items", arr);
                 return j.toString();
             } catch (Throwable t) {
                 return "{\"loggedIn\":false,\"unlocked\":0,\"total\":0,\"items\":[]}";
             }
+        }
+
+        /** Triggers a non-blocking Steam achievements/schema refresh and re-renders #steamHud when done. */
+        @JavascriptInterface public void refreshSteamAchievements() {
+            ch.plum.mewgenics.steam.SteamUiController.refreshAchievementsAsync(act, () -> {
+                if (web != null && ready) {
+                    web.evaluateJavascript("if(window.mew&&mew.refreshSteam)mew.refreshSteam()", null);
+                }
+            });
         }
 
         /** Shows a live preview of the top-screen bottom-right Steam achievement toast popup. */

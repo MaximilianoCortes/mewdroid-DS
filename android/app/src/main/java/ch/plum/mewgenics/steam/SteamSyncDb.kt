@@ -28,7 +28,13 @@ data class CachedAchievement(
     val statId: Int,
     val bitId: Int,
     val displayName: String,
-    val description: String = ""
+    val description: String = "",
+    val hidden: Boolean = false,
+    val progressStat: String = "",
+    val progressMin: Int = 0,
+    val progressMax: Int = 0,
+    val icon: String = "",
+    val iconGray: String = ""
 )
 
 data class CachedStat(
@@ -99,7 +105,13 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                 stat_id INTEGER NOT NULL,
                 bit_id INTEGER NOT NULL,
                 display_name TEXT NOT NULL DEFAULT '',
-                description TEXT NOT NULL DEFAULT ''
+                description TEXT NOT NULL DEFAULT '',
+                hidden INTEGER NOT NULL DEFAULT 0,
+                progress_stat TEXT NOT NULL DEFAULT '',
+                progress_min INTEGER NOT NULL DEFAULT 0,
+                progress_max INTEGER NOT NULL DEFAULT 0,
+                icon TEXT NOT NULL DEFAULT '',
+                icon_gray TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -134,6 +146,14 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
             runCatching {
                 db.execSQL("ALTER TABLE cached_achievements ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             }
+        }
+        if (oldVersion < 3) {
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN progress_stat TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN progress_min INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN progress_max INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN icon TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE cached_achievements ADD COLUMN icon_gray TEXT NOT NULL DEFAULT ''") }
         }
     }
 
@@ -244,6 +264,12 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                     put("bit_id", a.bitId)
                     put("display_name", a.displayName)
                     put("description", a.description)
+                    put("hidden", if (a.hidden) 1 else 0)
+                    put("progress_stat", a.progressStat)
+                    put("progress_min", a.progressMin)
+                    put("progress_max", a.progressMax)
+                    put("icon", a.icon)
+                    put("icon_gray", a.iconGray)
                 }
                 db.insertWithOnConflict("cached_achievements", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -256,7 +282,8 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
     fun getCachedAchievements(): List<CachedAchievement> {
         val list = mutableListOf<CachedAchievement>()
         readableDatabase.rawQuery(
-            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description FROM cached_achievements",
+            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description, " +
+                "hidden, progress_stat, progress_min, progress_max, icon, icon_gray FROM cached_achievements",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -267,7 +294,13 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                     statId = c.getInt(3),
                     bitId = c.getInt(4),
                     displayName = c.getString(5) ?: "",
-                    description = c.getString(6) ?: ""
+                    description = c.getString(6) ?: "",
+                    hidden = c.getInt(7) != 0,
+                    progressStat = c.getString(8) ?: "",
+                    progressMin = c.getInt(9),
+                    progressMax = c.getInt(10),
+                    icon = c.getString(11) ?: "",
+                    iconGray = c.getString(12) ?: ""
                 )
             }
         }
@@ -276,7 +309,8 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
 
     fun getCachedAchievement(apiName: String): CachedAchievement? {
         readableDatabase.rawQuery(
-            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description FROM cached_achievements WHERE api_name = ?",
+            "SELECT api_name, unlocked, unlock_time, stat_id, bit_id, display_name, description, " +
+                "hidden, progress_stat, progress_min, progress_max, icon, icon_gray FROM cached_achievements WHERE api_name = ?",
             arrayOf(apiName)
         ).use { c ->
             if (!c.moveToFirst()) return null
@@ -287,7 +321,13 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
                 statId = c.getInt(3),
                 bitId = c.getInt(4),
                 displayName = c.getString(5) ?: "",
-                description = c.getString(6) ?: ""
+                description = c.getString(6) ?: "",
+                hidden = c.getInt(7) != 0,
+                progressStat = c.getString(8) ?: "",
+                progressMin = c.getInt(9),
+                progressMax = c.getInt(10),
+                icon = c.getString(11) ?: "",
+                iconGray = c.getString(12) ?: ""
             )
         }
     }
@@ -307,8 +347,62 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
             put("bit_id", existing?.bitId ?: 0)
             put("display_name", displayName.ifEmpty { existing?.displayName ?: apiName })
             put("description", description.ifEmpty { existing?.description ?: "" })
+            put("hidden", if (existing?.hidden == true) 1 else 0)
+            put("progress_stat", existing?.progressStat ?: "")
+            put("progress_min", existing?.progressMin ?: 0)
+            put("progress_max", existing?.progressMax ?: 0)
+            put("icon", existing?.icon ?: "")
+            put("icon_gray", existing?.iconGray ?: "")
         }
         writableDatabase.insertWithOnConflict("cached_achievements", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun upsertCachedStatInt(apiName: String, value: Int) {
+        val db = writableDatabase
+        val updated = db.update(
+            "cached_stats",
+            ContentValues().apply {
+                put("is_float", 0)
+                put("int_val", value)
+                put("float_val", value.toDouble())
+            },
+            "api_name = ?",
+            arrayOf(apiName)
+        )
+        if (updated == 0) {
+            val cv = ContentValues().apply {
+                put("api_name", apiName)
+                put("is_float", 0)
+                put("int_val", value)
+                put("float_val", value.toDouble())
+                put("stat_id", 0)
+            }
+            db.insertWithOnConflict("cached_stats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun upsertCachedStatFloat(apiName: String, value: Float) {
+        val db = writableDatabase
+        val updated = db.update(
+            "cached_stats",
+            ContentValues().apply {
+                put("is_float", 1)
+                put("int_val", value.toInt())
+                put("float_val", value.toDouble())
+            },
+            "api_name = ?",
+            arrayOf(apiName)
+        )
+        if (updated == 0) {
+            val cv = ContentValues().apply {
+                put("api_name", apiName)
+                put("is_float", 1)
+                put("int_val", value.toInt())
+                put("float_val", value.toDouble())
+                put("stat_id", 0)
+            }
+            db.insertWithOnConflict("cached_stats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
     }
 
     fun replaceCachedStats(items: List<CachedStat>) {
@@ -396,7 +490,7 @@ class SteamSyncDb private constructor(ctx: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         @Volatile
         private var instance: SteamSyncDb? = null
 

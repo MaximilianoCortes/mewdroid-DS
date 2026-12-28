@@ -211,6 +211,44 @@ static void arena_free(void *p, size_t bytes)
 }
 uint64_t w64_arena_live(void) { return g_arena_live; }
 
+/* Release idle warm memfd arena pages back to the OS via FALLOC_FL_PUNCH_HOLE.
+ * aggressive=0: settle down to a 16 MB steady-state warm working set (after boot loading).
+ * aggressive=1: release all idle warm runs (Android onTrimMemory / background / lid-close). */
+size_t w64_arena_trim(int aggressive)
+{
+    if (__atomic_load_n(&g_arena_state, __ATOMIC_ACQUIRE) <= 0 || g_arena_fd < 0) return 0;
+    uint64_t keep_budget = aggressive ? 0ull : (16ull << 20);
+    struct run drop[WARM_CAP_SLOTS];
+    int ndrop = 0;
+    uint64_t reclaimed = 0;
+
+    pthread_mutex_lock(&g_arena_mu);
+    while (g_nwarm > 0 && g_warm_bytes > keep_budget && ndrop < WARM_CAP_SLOTS) {
+        /* Evict oldest warm runs first (FIFO) */
+        drop[ndrop++] = g_warm[0];
+        uint64_t rb = g_warm[0].len * GRAN;
+        g_warm_bytes -= rb;
+        reclaimed += rb;
+        g_nwarm--;
+        if (g_nwarm > 0) memmove(&g_warm[0], &g_warm[1], sizeof g_warm[0] * (size_t)g_nwarm);
+    }
+    pthread_mutex_unlock(&g_arena_mu);
+
+    for (int i = 0; i < ndrop; i++) {
+        fallocate(g_arena_fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+                  (off_t)(drop[i].start * GRAN), (off_t)(drop[i].len * GRAN));
+    }
+    if (ndrop > 0) {
+        pthread_mutex_lock(&g_arena_mu);
+        for (int i = 0; i < ndrop; i++) arena_put_free_locked(drop[i].start, drop[i].len);
+        pthread_mutex_unlock(&g_arena_mu);
+        w64_log("[mem] arena trim (aggressive=%d): reclaimed %llu MB (%d runs, warm left %llu MB)",
+                aggressive, (unsigned long long)(reclaimed >> 20), ndrop,
+                (unsigned long long)(g_warm_bytes >> 20));
+    }
+    return (size_t)reclaimed;
+}
+
 #define IN_POOL(n) ((n) <= QUAR_MAX_BLOCK && HCLS(n) < POOL_CLASSES)
 _Static_assert(POOL_BLOCK(7) == HBLK((size_t)7 << 4) && POOL_BLOCK(POOL_CLASSES - 1) == HBLK((size_t)(POOL_CLASSES - 1) << 4), "the same block sizes");
 static void *tcache_get(size_t cls);

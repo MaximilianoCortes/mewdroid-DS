@@ -166,6 +166,105 @@ static EShLanguage stage_of(const std::string &src, int gl_type)
     return EShLangVertex;
 }
 
+/* Opt-in selective FP16 (W64_FP16=1): lowers color texture samplers, fragment outputs, and safe
+ * fragment color vec3/vec4 temporaries to mediump (FP16) so Adreno/Mali execute dual-issue FP16
+ * color math with lower GPR pressure, while keeping precision highp float default so ALL scalar/
+ * vector/matrix uniforms, UBOs, inter-stage varyings, vec2 UVs, timer, gl_FragCoord, and R32F
+ * samplerBuffer TBO lookups stay exact FP32 (zero link mismatch, zero atlas UV shimmer). */
+static void apply_selective_fp16(std::string &out, EShLanguage st)
+{
+    if (st != EShLangVertex && st != EShLangFragment) return;
+    if (out.find("floatBitsToInt") != std::string::npos ||
+        out.find("intBitsToFloat") != std::string::npos ||
+        out.find("uintBitsToFloat") != std::string::npos ||
+        out.find("floatBitsToUint") != std::string::npos ||
+        out.find("packHalf2x16") != std::string::npos ||
+        out.find("gl_FragDepth") != std::string::npos) {
+        return;
+    }
+
+    /* Apply identical sampler precision to BOTH VS and FS so any shared sampler (e.g. _noise)
+     * matches precision across stages and never fails glLinkProgram. Trailing space ensures
+     * sampler2DShadow / samplerBuffer / isampler / usampler remain untouched highp. */
+    swap_text(out, "uniform highp sampler2D ", "uniform mediump sampler2D ");
+    swap_text(out, "uniform sampler2D ", "uniform mediump sampler2D ");
+    swap_text(out, "uniform highp sampler2DArray ", "uniform mediump sampler2DArray ");
+    swap_text(out, "uniform sampler2DArray ", "uniform mediump sampler2DArray ");
+
+    if (st != EShLangFragment) return;
+
+    const bool has_inout = (out.find("inout ") != std::string::npos);
+    std::string res;
+    res.reserve(out.size() + 256);
+    bool in_main = false;
+    int brace_depth = 0;
+
+    static const char *const k_highp_tokens[] = {
+        "gl_FragCoord", "texcoord", "Texcoord", "TexCoord", "coord", "Coord",
+        "uv", "UV", "pos", "Pos", "size", "Size", "timer", "Timer",
+        "texelFetch", "textureSize", "dFdx", "dFdy", "ddx", "ddy",
+        "log2", "pow(", "mat4", "mat3", "mat2", "offset", "Offset", nullptr
+    };
+
+    size_t pos = 0;
+    while (pos < out.size()) {
+        size_t nl = out.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? out.size() : nl + 1;
+        std::string line = out.substr(pos, end - pos);
+        pos = end;
+
+        if (!in_main) {
+            /* Global fragment color outputs: `out vec4 ...;` / `layout(location = 0) out vec4 ...;` */
+            size_t out_kw = line.find("out vec4 ");
+            if (out_kw == std::string::npos) out_kw = line.find("out vec3 ");
+            if (out_kw != std::string::npos &&
+                (out_kw == 0 || isspace((unsigned char)line[out_kw - 1])) &&
+                line.find(';') != std::string::npos &&
+                line.find("highp") == std::string::npos &&
+                line.find("mediump") == std::string::npos &&
+                line.find("lowp") == std::string::npos) {
+                line.insert(out_kw + 4, "mediump ");
+            }
+            if (line.find("void main()") != std::string::npos) {
+                in_main = true;
+                brace_depth = 0;
+                for (char ch : line) {
+                    if (ch == '{') brace_depth++;
+                    else if (ch == '}') brace_depth--;
+                }
+            }
+        } else {
+            if (!has_inout && brace_depth >= 1) {
+                /* SPIRV-Cross emits local color temporaries inside main() indented by 4+ spaces */
+                size_t indent = 0;
+                while (indent < line.size() && line[indent] == ' ') indent++;
+                if (indent >= 4 && line.find(" = ", indent) != std::string::npos &&
+                    (line.compare(indent, 5, "vec4 ") == 0 || line.compare(indent, 5, "vec3 ") == 0)) {
+                    bool keep_highp = false;
+                    for (int k = 0; k_highp_tokens[k]; k++) {
+                        if (line.find(k_highp_tokens[k]) != std::string::npos) {
+                            keep_highp = true;
+                            break;
+                        }
+                    }
+                    if (!keep_highp) {
+                        line.insert(indent, "mediump ");
+                    }
+                }
+            }
+            for (char ch : line) {
+                if (ch == '{') brace_depth++;
+                else if (ch == '}') {
+                    brace_depth--;
+                    if (brace_depth <= 0) in_main = false;
+                }
+            }
+        }
+        res += line;
+    }
+    out = std::move(res);
+}
+
 extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_version)
 {
     std::call_once(g_init, [] { glslang::InitializeProcess(); });
@@ -181,6 +280,7 @@ extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_versio
         src = "#version 330 core\n" + src;
     }
     static const bool light = [] { const char *e = getenv("W64_EFFECTS"); return e && !strcmp(e, "light"); }();
+    static const bool fp16 = [] { const char *e = getenv("W64_FP16"); return e && *e && strcmp(e, "0") != 0; }();
     if (light) light_effects(src, gl_type);
     no_work_for_nothing(src);
     rewrite_for_mali(src, gl_type);
@@ -237,6 +337,7 @@ extern "C" char *w64_glsl_to_essl(const char *src_in, int gl_type, int es_versio
         o.force_flattened_io_blocks = true;
         x.set_common_options(o);
         std::string out = x.compile();
+        if (fp16) apply_selective_fp16(out, st);
         {
             const char *vdir = (st == EShLangFragment) ? "in" : "out";
             std::regex re_rem(std::string(R"((^|[\n;{]\s*)(?:(?:flat|smooth|noperspective|centroid|highp|mediump|lowp)\s+)*)")

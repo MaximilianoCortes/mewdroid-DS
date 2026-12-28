@@ -238,7 +238,9 @@ object SteamNativeBridge {
     fun onNativeSetStatInt(apiName: String, value: Int) {
         val ctx = appCtx ?: return
         statsScope.launch {
-            SteamSyncDb.get(ctx).queueStatInt(apiName, value)
+            val db = SteamSyncDb.get(ctx)
+            db.queueStatInt(apiName, value)
+            db.upsertCachedStatInt(apiName, value)
             scheduleDebouncedStatsFlush(ctx)
         }
     }
@@ -247,7 +249,9 @@ object SteamNativeBridge {
     fun onNativeSetStatFloat(apiName: String, value: Float) {
         val ctx = appCtx ?: return
         statsScope.launch {
-            SteamSyncDb.get(ctx).queueStatFloat(apiName, value)
+            val db = SteamSyncDb.get(ctx)
+            db.queueStatFloat(apiName, value)
+            db.upsertCachedStatFloat(apiName, value)
             scheduleDebouncedStatsFlush(ctx)
         }
     }

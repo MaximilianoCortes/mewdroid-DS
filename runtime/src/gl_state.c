@@ -50,6 +50,13 @@ uint32_t w64_glstate_cur_prog(void)
     return (g_known & (1u << S_PROG)) ? g_val[S_PROG][0] : 0;
 }
 
+int w64_glstate_scissor_on(void)
+{
+    if (g_on != 1 || g_owner != __builtin_thread_pointer()) return 1; /* conservative when unknown */
+    if (!(g_known & (1u << (S_CAP + 4)))) return 1;
+    return g_val[S_CAP + 4][0] != 0;
+}
+
 /* 1 if the driver already has it; if not, it is taken note of */
 static inline int same(int s, uint32_t a, uint32_t b, uint32_t d, uint32_t e)
 {

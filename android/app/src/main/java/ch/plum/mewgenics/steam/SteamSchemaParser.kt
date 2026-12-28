@@ -12,7 +12,12 @@ data class AchievementDef(
     val bitIndex: Int,
     val displayName: String,
     val description: String,
-    val hidden: Boolean
+    val hidden: Boolean,
+    val progressStat: String = "",
+    val progressMin: Int = 0,
+    val progressMax: Int = 0,
+    val icon: String = "",
+    val iconGray: String = ""
 )
 
 data class StatDef(
@@ -176,6 +181,11 @@ class SteamStatsSchema(
                 var dispName = ""
                 var dispDesc = ""
                 var hidden = false
+                var icon = ""
+                var iconGray = ""
+                var progStat = ""
+                var progMin = 0
+                var progMax = 0
                 while (pos < raw.size) {
                     val t = raw[pos++].toInt() and 0xff
                     if (t == 8) break
@@ -200,12 +210,65 @@ class SteamStatsSchema(
                                             "name" -> if (dispName.isEmpty()) dispName = v
                                             "desc" -> if (dispDesc.isEmpty()) dispDesc = v
                                             "hidden" -> hidden = v != "0" && v.isNotEmpty()
+                                            "icon" -> icon = v.trim()
+                                            "icon_gray" -> iconGray = v.trim()
                                         }
                                     }
                                     2, 3, 4, 6 -> {
                                         val iv = readI32()
                                         if (dkl == "hidden") hidden = iv != 0
                                     }
+                                    7, 10 -> pos += 8
+                                    else -> { pos = raw.size; break }
+                                }
+                            }
+                        } else if (kl == "progress") {
+                            while (pos < raw.size) {
+                                val pt = raw[pos++].toInt() and 0xff
+                                if (pt == 8) break
+                                val pk = readCString() ?: break
+                                val pkl = pk.lowercase(java.util.Locale.ROOT)
+                                when (pt) {
+                                    0 -> if (pkl == "value") {
+                                        var op = ""
+                                        var operand1 = ""
+                                        while (pos < raw.size) {
+                                            val vt = raw[pos++].toInt() and 0xff
+                                            if (vt == 8) break
+                                            val vk = readCString() ?: break
+                                            val vkl = vk.lowercase(java.util.Locale.ROOT)
+                                            when (vt) {
+                                                0 -> skipNode(1)
+                                                1 -> {
+                                                    val vv = readCString() ?: break
+                                                    if (vkl == "operation") op = vv.trim().lowercase(java.util.Locale.ROOT)
+                                                    else if (vkl == "operand1") operand1 = vv.trim()
+                                                }
+                                                2, 3, 4, 6 -> pos += 4
+                                                7, 10 -> pos += 8
+                                                else -> { pos = raw.size; break }
+                                            }
+                                        }
+                                        if (operand1.isNotEmpty() && (op.isEmpty() || op == "statvalue")) {
+                                            progStat = operand1
+                                        }
+                                    } else skipNode(1)
+                                    1 -> {
+                                        val pv = readCString() ?: break
+                                        if (pkl == "min_val") progMin = pv.trim().toDoubleOrNull()?.toInt() ?: progMin
+                                        else if (pkl == "max_val") progMax = pv.trim().toDoubleOrNull()?.toInt() ?: progMax
+                                    }
+                                    2 -> {
+                                        val iv = readI32()
+                                        if (pkl == "min_val") progMin = iv
+                                        else if (pkl == "max_val") progMax = iv
+                                    }
+                                    3 -> {
+                                        val fv = java.lang.Float.intBitsToFloat(readI32()).toInt()
+                                        if (pkl == "min_val") progMin = fv
+                                        else if (pkl == "max_val") progMax = fv
+                                    }
+                                    4, 6 -> pos += 4
                                     7, 10 -> pos += 8
                                     else -> { pos = raw.size; break }
                                 }
@@ -227,7 +290,12 @@ class SteamStatsSchema(
                         bitIndex = bitIdx,
                         displayName = dispName.ifEmpty { apiName },
                         description = dispDesc,
-                        hidden = hidden
+                        hidden = hidden,
+                        progressStat = progStat,
+                        progressMin = progMin,
+                        progressMax = progMax,
+                        icon = icon,
+                        iconGray = iconGray
                     )
                     achByName[apiName] = def
                     achByStat.getOrPut(statId) { mutableListOf() } += def
@@ -367,6 +435,16 @@ class SteamStatsSchema(
                         val dispName = pickLocalized(dispNameNode) ?: apiName
                         val dispDesc = pickLocalized(dispDescNode) ?: ""
                         val hidden = (display?.let { findChildIgnoreCase(it, "hidden")?.asInteger(0) } ?: 0) != 0
+                        val icon = display?.let { findChildIgnoreCase(it, "icon")?.value?.trim() } ?: ""
+                        val iconGray = display?.let { findChildIgnoreCase(it, "icon_gray")?.value?.trim() } ?: ""
+
+                        val progressNode = findChildIgnoreCase(bitEntry, "progress")
+                        val progMin = progressNode?.let { findChildIgnoreCase(it, "min_val")?.value?.trim()?.toDoubleOrNull()?.toInt() } ?: 0
+                        val progMax = progressNode?.let { findChildIgnoreCase(it, "max_val")?.value?.trim()?.toDoubleOrNull()?.toInt() } ?: 0
+                        val valNode = progressNode?.let { findChildIgnoreCase(it, "value") }
+                        val progOp = valNode?.let { findChildIgnoreCase(it, "operation")?.value?.trim()?.lowercase(java.util.Locale.ROOT) } ?: ""
+                        val progOp1 = valNode?.let { findChildIgnoreCase(it, "operand1")?.value?.trim() } ?: ""
+                        val progStat = if (progOp1.isNotEmpty() && (progOp.isEmpty() || progOp == "statvalue")) progOp1 else ""
 
                         val def = AchievementDef(
                             apiName = apiName,
@@ -374,7 +452,12 @@ class SteamStatsSchema(
                             bitIndex = bitIdx,
                             displayName = dispName,
                             description = dispDesc,
-                            hidden = hidden
+                            hidden = hidden,
+                            progressStat = progStat,
+                            progressMin = progMin,
+                            progressMax = progMax,
+                            icon = icon,
+                            iconGray = iconGray
                         )
                         achByName[apiName] = def
                         list += def

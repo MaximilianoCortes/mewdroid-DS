@@ -55,6 +55,8 @@ public class Launcher extends Activity {
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
     static final String PREF_PICTURES = "pictures";          // 0 = light, 1 = smooth, 2 = pc
     static final String PREF_EFFECTS = "light_effects";      // simpler floor light / no rays/dust/grain
+    static final String PREF_FP16_SHADERS = "fp16_shaders";  // opt-in (OFF by default): selective FP16 color/sampler shaders
+    static final String PREF_FRAME_SKIP = "frame_skip";      // opt-in (OFF by default): skip identical/still frames
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
     static final String PREF_TOUCH_PILL = "touch_pill_v2";   // floating R / M helper pill (OFF by default)
     static final String PREF_PANEL = "second_screen_panel";  // companion panel on a second display (AOT only)
@@ -85,7 +87,7 @@ public class Launcher extends Activity {
             INK = 0xFF1A1614, MOSS = 0xFF4F7B55;
     private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2, PAGE_MODS = 3;
 
-    private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus, verView;
+    private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus, achStatus, verView;
     private View sheetWrap, titleLogoView, emblemView;
     private ProgressBar bar;
     private ScrollView pages;
@@ -366,7 +368,7 @@ public class Launcher extends Activity {
 
     private void show(int which) {
         page = which;
-        saveStatus = dataInfo = clearJitBtn = steamStatus = null;
+        saveStatus = dataInfo = clearJitBtn = steamStatus = achStatus = null;
         LinearLayout p = which == PAGE_LANGUAGE ? languagePage()
                 : which == PAGE_MORE ? morePage()
                 : which == PAGE_MODS ? modsPage()
@@ -415,22 +417,35 @@ public class Launcher extends Activity {
         LinearLayout steamRow = row(getString(R.string.row_steam), null, pawIcon(),
                 v -> ch.plum.mewgenics.steam.SteamUiController.openAccountDialog(this, () -> {
                     if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
+                    if (achStatus != null) achStatus.setText(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this));
                     refresh();
                 }));
         ((LinearLayout) steamRow.getChildAt(0)).addView(steamStatus);
         steamRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(steamRow);
 
-        // 3. Language: 🐾 Español 🐾
+        // 3. Steam Achievements (full official schema list + progress bars)
+        achStatus = text(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this), 13, body, SMOKE);
+        LinearLayout achRow = row(getString(R.string.row_achievements), null, pawIcon(),
+                v -> ch.plum.mewgenics.steam.SteamUiController.openAchievementsDialog(this, () -> {
+                    if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
+                    if (achStatus != null) achStatus.setText(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this));
+                    refresh();
+                }));
+        ((LinearLayout) achRow.getChildAt(0)).addView(achStatus);
+        achRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        p.addView(achRow);
+
+        // 4. Language: 🐾 Español 🐾
         final String activeSid = ch.plum.mewgenics.steam.SteamSessionStore.activeSteamIdString(this);
         LinearLayout langRow = row(
                 getString(R.string.row_language), null,
                 pawStepper(GameSettings.name(GameSettings.language(userDir(this), activeSid)), () -> show(PAGE_LANGUAGE), () -> show(PAGE_LANGUAGE)),
                 v -> show(PAGE_LANGUAGE));
-        langRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        langRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(langRow);
 
-        // 4. FPS: 🐾 60 🐾 (cycles 30 / 45 / 60 / 90 matching the display's supported refresh modes)
+        // 5. FPS: 🐾 60 🐾 (cycles 30 / 45 / 60 / 90 matching the display's supported refresh modes)
         final int[] caps = FrameRate.caps(FrameRate.rates(FrameRate.sameSizeModes(getWindowManager().getDefaultDisplay())));
         final TextView fpsVal = text(frameCap(), 17, strong, INK);
         fpsVal.setGravity(Gravity.CENTER);
@@ -447,10 +462,10 @@ public class Launcher extends Activity {
         };
         LinearLayout fpsRow = row(getString(R.string.row_fps), getString(R.string.row_fps_help),
                 pawStepperView(fpsVal, () -> stepFps.accept(-1), () -> stepFps.accept(1)), v -> stepFps.accept(1));
-        fpsRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        fpsRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(fpsRow);
 
-        // 5. Second screen toggle (hand-drawn Mewgenics checkbox!)
+        // 6. Second screen toggle (hand-drawn Mewgenics checkbox!)
         {
             boolean second = MewPanel.findSecondDisplay(this) != null;
             boolean game = GameImporter.installed(gameDir(this));
@@ -458,16 +473,16 @@ public class Launcher extends Activity {
                     : game && !GameImporter.knownBuild(gameDir(this)) ? R.string.panel_beta_degraded
                     : !BuildConfig.LAZY_JIT && !MewPanel.installed(this) ? R.string.panel_push : R.string.row_panel_help;
             View r4 = toggleRow(R.string.row_panel, getString(help), second && prefs.getBoolean(PREF_PANEL, true), second, PREF_PANEL);
-            r4.setBackground(stripedRowStates(STRIP_CLEAR));
+            r4.setBackground(stripedRowStates(STRIP_LIGHT));
             p.addView(r4);
         }
 
-        // 6. Direct to game toggle
+        // 7. Direct to game toggle
         View r5 = toggleRow(R.string.row_direct, getString(R.string.row_direct_help), prefs.getBoolean(PREF_SKIP_MENU, false), true, PREF_SKIP_MENU);
-        r5.setBackground(stripedRowStates(STRIP_LIGHT));
+        r5.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(r5);
 
-        // 7. Mods (GameBanana, Nexus .zip & Custom Cat Names)
+        // 8. Mods (GameBanana, Nexus .zip & Custom Cat Names)
         java.util.List<Mods.Mod> installedMods = Mods.all(this);
         int activeMods = 0;
         for (Mods.Mod m : installedMods) if (m.on()) activeMods++;
@@ -476,12 +491,12 @@ public class Launcher extends Activity {
                 ? getString(R.string.row_mods_active, activeMods, installedMods.size())
                 : (customNames > 0 ? getString(R.string.row_mods_names_count, customNames) : getString(R.string.row_mods_help));
         LinearLayout modsRow = row(getString(R.string.row_mods), modsHelp, pawIcon(), v -> show(PAGE_MODS));
-        modsRow.setBackground(stripedRowStates(STRIP_CLEAR));
+        modsRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(modsRow);
 
-        // 8. More options
+        // 9. More options
         LinearLayout moreRow = row(getString(R.string.row_more), getString(R.string.row_more_help), pawIcon(), v -> show(PAGE_MORE));
-        moreRow.setBackground(stripedRowStates(STRIP_LIGHT));
+        moreRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(moreRow);
         return p;
     }
@@ -684,6 +699,12 @@ public class Launcher extends Activity {
         View fxRow = toggleRow(R.string.effects_label, getString(R.string.effects_help), prefs.getBoolean(PREF_EFFECTS, false), true, PREF_EFFECTS);
         fxRow.setBackground(stripedRowStates(picCount % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
         p.addView(fxRow);
+        View fp16Row = toggleRow(R.string.fp16_label, getString(R.string.fp16_help), prefs.getBoolean(PREF_FP16_SHADERS, false), true, PREF_FP16_SHADERS);
+        fp16Row.setBackground(stripedRowStates((picCount + 1) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        p.addView(fp16Row);
+        View skipRow = toggleRow(R.string.frameskip_label, getString(R.string.frameskip_help), prefs.getBoolean(PREF_FRAME_SKIP, false), true, PREF_FRAME_SKIP);
+        skipRow.setBackground(stripedRowStates((picCount + 2) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        p.addView(skipRow);
 
         p.addView(heading(R.string.hdr_panel_power));
         final String[] profiles = { PROFILE_NORMAL, PROFILE_AMOLED, PROFILE_ECO_AMOLED };
@@ -1368,6 +1389,7 @@ public class Launcher extends Activity {
     /** What "More options" says about saves and game files. */
     private void refreshInfo() {
         if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
+        if (achStatus != null) achStatus.setText(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this));
         if (saveStatus != null) {
             String summary = SaveManager.allSlotsSummary(this, userDir(this));
             File locked = SaveManager.locked(this, userDir(this));

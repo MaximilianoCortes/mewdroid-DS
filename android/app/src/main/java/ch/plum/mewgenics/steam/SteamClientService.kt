@@ -52,6 +52,19 @@ data class SteamAuthResult(
     val session: SteamSession? = null
 )
 
+data class SteamAchievementEntry(
+    val apiName: String,
+    val displayName: String,
+    val description: String,
+    val unlocked: Boolean,
+    val unlockTime: Int,
+    val hidden: Boolean,
+    val progressCur: Int,
+    val progressMax: Int,
+    val icon: String,
+    val iconGray: String
+)
+
 /**
  * Manages the JavaSteam CM3 connection, interactive & token-based authentication,
  * `CMsgClientGamesPlayed` presence (AppID 686060), schema-validated achievement bitmask merging,
@@ -474,6 +487,8 @@ object SteamClientService {
             initialCloudPullSteamId = if (prev.steamId64 == sid) prev.initialCloudPullSteamId else 0L
         )
         SteamSessionStore.save(ctx, saved)
+        val appCtx = ctx.applicationContext
+        scope.launch { runCatching { requestAndMergeUserStats(appCtx) } }
         return SteamAuthResult(true, "Signed in as $persona ($sid)", saved)
     }
 
@@ -601,7 +616,13 @@ object SteamClientService {
                         statId = def.statId,
                         bitId = def.bitIndex,
                         displayName = def.displayName,
-                        description = def.description
+                        description = def.description,
+                        hidden = def.hidden,
+                        progressStat = def.progressStat,
+                        progressMin = def.progressMin,
+                        progressMax = def.progressMax,
+                        icon = def.icon,
+                        iconGray = def.iconGray
                     )
                     SteamNativeBridge.pushAchievementToNative(apiName, mergedUnlocked, mergedTime)
                 }
@@ -681,6 +702,108 @@ object SteamClientService {
             unlocked to cached.size
         } catch (_: Exception) {
             0 to 0
+        }
+    }
+
+    /**
+     * Returns the full official Steam achievement catalog (unlocked + locked + hidden) enriched with
+     * localized titles/descriptions from `UserGameStatsSchema_686060.bin` and official Steam stat
+     * progress bars (`progressCur / progressMax`), ordered naturally like Steam:
+     * unlocked (most recent first) -> locked with progress -> locked visible -> locked hidden.
+     */
+    @JvmStatic
+    fun getAchievementsList(ctx: Context): List<SteamAchievementEntry> {
+        return try {
+            val db = SteamSyncDb.get(ctx)
+            val cached = db.getCachedAchievements()
+            val pendingAchs = db.getPendingAchievements().associateBy { it.apiName }
+            val cachedStats = db.getCachedStats().associateBy { it.apiName }
+            val pendingStats = db.getPendingStats().associateBy { it.apiName }
+
+            // Load schema in current locale so upgrades from DB v2 and language switches stay localized & complete
+            val activeSchema = if (!schema.isEmpty) schema else SteamStatsSchema.loadCached(ctx).also {
+                if (!it.isEmpty) schema = it
+            }
+
+            fun resolveStatVal(statName: String): Int {
+                if (statName.isEmpty()) return 0
+                pendingStats[statName]?.let { return if (it.isFloat) it.floatVal.toInt() else it.intVal }
+                cachedStats[statName]?.let { return if (it.isFloat) it.floatVal.toInt() else it.intVal }
+                return 0
+            }
+
+            val byApi = LinkedHashMap<String, SteamAchievementEntry>()
+            for (a in cached) {
+                val def = activeSchema.achievementsByName[a.apiName]
+                val pend = pendingAchs[a.apiName]
+                val isUnlocked = a.unlocked || (pend?.unlocked == true)
+                val uTime = if (a.unlockTime != 0) a.unlockTime else (pend?.unlockTime ?: 0)
+                val pStat = a.progressStat.ifEmpty { def?.progressStat ?: "" }
+                val pMax = if (a.progressMax > 0) a.progressMax else (def?.progressMax ?: 0)
+                val pCur = if (pStat.isNotEmpty() && pMax > 0) {
+                    val raw = resolveStatVal(pStat)
+                    if (isUnlocked) pMax else raw.coerceIn(0, pMax)
+                } else 0
+                val title = (def?.displayName?.takeIf { it.isNotBlank() }
+                    ?: a.displayName.takeIf { it.isNotBlank() }
+                    ?: prettyAchName(a.apiName))
+                val desc = def?.description?.takeIf { it.isNotBlank() } ?: a.description
+                byApi[a.apiName] = SteamAchievementEntry(
+                    apiName = a.apiName,
+                    displayName = title,
+                    description = desc,
+                    unlocked = isUnlocked,
+                    unlockTime = uTime,
+                    hidden = a.hidden || (def?.hidden == true),
+                    progressCur = pCur,
+                    progressMax = pMax,
+                    icon = a.icon.ifEmpty { def?.icon ?: "" },
+                    iconGray = a.iconGray.ifEmpty { def?.iconGray ?: "" }
+                )
+            }
+            // Include schema entries if DB was empty (e.g. schema file already on disk)
+            if (byApi.isEmpty() && !activeSchema.isEmpty) {
+                for ((apiName, def) in activeSchema.achievementsByName) {
+                    val pend = pendingAchs[apiName]
+                    val isUnlocked = pend?.unlocked == true
+                    val pCur = if (def.progressStat.isNotEmpty() && def.progressMax > 0) {
+                        if (isUnlocked) def.progressMax else resolveStatVal(def.progressStat).coerceIn(0, def.progressMax)
+                    } else 0
+                    byApi[apiName] = SteamAchievementEntry(
+                        apiName = apiName,
+                        displayName = def.displayName.ifBlank { prettyAchName(apiName) },
+                        description = def.description,
+                        unlocked = isUnlocked,
+                        unlockTime = pend?.unlockTime ?: 0,
+                        hidden = def.hidden,
+                        progressCur = pCur,
+                        progressMax = def.progressMax,
+                        icon = def.icon,
+                        iconGray = def.iconGray
+                    )
+                }
+            }
+
+            byApi.values.sortedWith(
+                compareBy<SteamAchievementEntry>(
+                    {
+                        when {
+                            it.unlocked -> 0
+                            !it.hidden && it.progressMax > 0 && it.progressCur > 0 -> 1
+                            !it.hidden -> 2
+                            else -> 3
+                        }
+                    },
+                    { if (it.unlocked) -it.unlockTime else 0 },
+                    {
+                        if (!it.unlocked && it.progressMax > 0) -(it.progressCur * 1000 / it.progressMax) else 0
+                    },
+                    { it.displayName.lowercase(java.util.Locale.ROOT) }
+                )
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "getAchievementsList failed: ${e.message}")
+            emptyList()
         }
     }
 

@@ -273,4 +273,24 @@
     <string name="stray_saves_found">Trovati %1$d salvataggi copiati a mano fuori dalla cartella attiva.</string>
     <string name="btn_adopt_strays">Adotta salvataggi trovati</string>
     <string name="stray_saves_title">Salvataggi copiati manualmente</string>
+    <string name="fp16_label">Shader FP16 selettivi (eco)</string>
+    <string name="fp16_help">Opzionale: usa precisione a 16 bit per colori e texture (coordinate in FP32). Risparmia energia sulla GPU Adreno con differenza visiva minima.</string>
+    <string name="frameskip_label">Salta frame identici (eco)</string>
+    <string name="frameskip_help">Opzionale: evita di presentare frame ridondanti quando scena o camera sono ferme. Risparmia batteria mentre pensi; si riattiva all\'istante.</string>
+    <string name="row_achievements">Obiettivi di Steam</string>
+    <string name="ach_screen_title">Obiettivi di Steam</string>
+    <string name="ach_need_login_short">Accedi a Steam per sincronizzare</string>
+    <string name="ach_need_login_msg">Accedi prima al tuo account Steam per sincronizzare i tuoi obiettivi e progressi.</string>
+    <string name="ach_tap_to_sync">Tocca per sincronizzare da Steam</string>
+    <string name="ach_summary_fmt">%1$d / %2$d sbloccati (%3$d%%)</string>
+    <string name="ach_filter_all">Tutti</string>
+    <string name="ach_filter_unlocked">Sbloccati</string>
+    <string name="ach_filter_locked">Bloccati</string>
+    <string name="ach_btn_refresh">Aggiorna</string>
+    <string name="ach_perfect_game">Gioco perfetto</string>
+    <string name="ach_empty_hint">Nessun obiettivo ancora in cache. Tocca Aggiorna dopo l\'accesso per sincronizzare da Steam.</string>
+    <string name="ach_filter_empty">Nessun obiettivo in questo filtro.</string>
+    <string name="ach_hidden_title">Obiettivo nascosto</string>
+    <string name="ach_hidden_tap">Tocca per rivelare i dettagli</string>
+    <string name="ach_unlocked_on">Sbloccato il %1$s</string>
 </resources>

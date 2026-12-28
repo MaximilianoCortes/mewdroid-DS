@@ -273,4 +273,24 @@
     <string name="stray_saves_found">Найдено %1$d сохранений, скопированных вручную вне активной папки.</string>
     <string name="btn_adopt_strays">Подхватить сохранения</string>
     <string name="stray_saves_title">Скопированные вручную сохранения</string>
+    <string name="fp16_label">Выборочные FP16-шейдеры (эко)</string>
+    <string name="fp16_help">Опционально: 16-битная точность для цвета и текстур (координаты в FP32). Экономит заряд GPU Adreno почти без визуальных отличий.</string>
+    <string name="frameskip_label">Пропуск одинаковых кадров (эко)</string>
+    <string name="frameskip_help">Опционально: пропускает повторные кадры, когда сцена и камера неподвижны. Экономит батарею во время обдумывания хода; мгновенный отклик.</string>
+    <string name="row_achievements">Достижения Steam</string>
+    <string name="ach_screen_title">Достижения Steam</string>
+    <string name="ach_need_login_short">Войдите в Steam для синхронизации</string>
+    <string name="ach_need_login_msg">Сначала войдите в аккаунт Steam, чтобы MewDroid DS мог загрузить достижения и прогресс.</string>
+    <string name="ach_tap_to_sync">Нажмите для синхронизации со Steam</string>
+    <string name="ach_summary_fmt">Получено %1$d / %2$d (%3$d%%)</string>
+    <string name="ach_filter_all">Все</string>
+    <string name="ach_filter_unlocked">Получено</string>
+    <string name="ach_filter_locked">Не получено</string>
+    <string name="ach_btn_refresh">Обновить</string>
+    <string name="ach_perfect_game">Идеальная игра</string>
+    <string name="ach_empty_hint">Достижения ещё не загружены. Нажмите Обновить после входа в Steam.</string>
+    <string name="ach_filter_empty">В этом фильтре нет достижений.</string>
+    <string name="ach_hidden_title">Скрытое достижение</string>
+    <string name="ach_hidden_tap">Нажмите, чтобы раскрыть детали</string>
+    <string name="ach_unlocked_on">Получено %1$s</string>
 </resources>

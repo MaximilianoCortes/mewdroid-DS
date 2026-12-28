@@ -121,3 +121,13 @@ int mew_tess_run(uint64_t owner, uint32_t seen, const float *normal, struct mew_
 }
 
 void mew_tess_done(void) { forget(&t_work); }
+
+void mew_tess_trim(void)
+{
+    if (t_work.tess) return;
+    for (chunk_t *c = t_work.mem, *next; c; c = next) {
+        next = c->next;
+        free(c);
+    }
+    t_work.mem = NULL;
+}

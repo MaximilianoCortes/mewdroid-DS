@@ -273,4 +273,24 @@
     <string name="stray_saves_found">%1$d manuell kopierte Spielstände außerhalb des aktiven Ordners gefunden.</string>
     <string name="btn_adopt_strays">Gefundene Stände übernehmen</string>
     <string name="stray_saves_title">Manuell kopierte Spielstände</string>
+    <string name="fp16_label">Selektive FP16-Shader (Eco)</string>
+    <string name="fp16_help">Optional: nutzt 16-Bit-Präzision für Farben &amp; Texturen (Koordinaten bleiben FP32). Spart Adreno-GPU-Strom bei minimaler oder unsichtbarer Abweichung.</string>
+    <string name="frameskip_label">Identische Frames überspringen (Eco)</string>
+    <string name="frameskip_help">Optional: überspringt redundante GPU-Frames, wenn Szene oder Kamera stillstehen. Spart Akku beim Nachdenken; wacht bei jeder Eingabe sofort auf.</string>
+    <string name="row_achievements">Steam-Erfolge</string>
+    <string name="ach_screen_title">Steam-Erfolge</string>
+    <string name="ach_need_login_short">Bei Steam anmelden zum Synchronisieren</string>
+    <string name="ach_need_login_msg">Melde dich zuerst bei Steam an, damit MewDroid DS deine Erfolge und Fortschritte laden kann.</string>
+    <string name="ach_tap_to_sync">Tippen, um mit Steam zu synchronisieren</string>
+    <string name="ach_summary_fmt">%1$d / %2$d freigeschaltet (%3$d%%)</string>
+    <string name="ach_filter_all">Alle</string>
+    <string name="ach_filter_unlocked">Freigeschaltet</string>
+    <string name="ach_filter_locked">Offen</string>
+    <string name="ach_btn_refresh">Aktualisieren</string>
+    <string name="ach_perfect_game">Perfektes Spiel</string>
+    <string name="ach_empty_hint">Noch keine Erfolge im Cache. Tippe auf Aktualisieren, um sie von Steam zu laden.</string>
+    <string name="ach_filter_empty">Keine Erfolge in diesem Filter.</string>
+    <string name="ach_hidden_title">Versteckter Erfolg</string>
+    <string name="ach_hidden_tap">Tippen, um Details anzuzeigen</string>
+    <string name="ach_unlocked_on">Freigeschaltet am %1$s</string>
 </resources>

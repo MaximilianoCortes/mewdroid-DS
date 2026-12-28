@@ -264,4 +264,24 @@
     <string name="stray_saves_found">Se encontraron %1$d partidas copiadas a mano fuera de la carpeta activa.</string>
     <string name="btn_adopt_strays">Adoptar partidas encontradas</string>
     <string name="stray_saves_title">Partidas copiadas manualmente</string>
+    <string name="fp16_label">Shaders FP16 selectivos (eco)</string>
+    <string name="fp16_help">Opcional: usa precisión de 16 bits en color y texturas (mantiene coordenadas en FP32). Ahorra energía de GPU Adreno con diferencia visual mínima o imperceptible.</string>
+    <string name="frameskip_label">Saltar frames idénticos (eco)</string>
+    <string name="frameskip_help">Opcional: evita presentar frames redundantes cuando la escena o cámara está quieta. Ahorra batería al pensar tus turnos; despierta al instante con cualquier control.</string>
+    <string name="row_achievements">Logros de Steam</string>
+    <string name="ach_screen_title">Logros de Steam</string>
+    <string name="ach_need_login_short">Inicia sesión en Steam para sincronizar</string>
+    <string name="ach_need_login_msg">Inicia sesión en tu cuenta de Steam primero para sincronizar tus logros y su progreso.</string>
+    <string name="ach_tap_to_sync">Toca para sincronizar desde Steam</string>
+    <string name="ach_summary_fmt">%1$d / %2$d desbloqueados (%3$d%%)</string>
+    <string name="ach_filter_all">Todos</string>
+    <string name="ach_filter_unlocked">Desbloqueados</string>
+    <string name="ach_filter_locked">Pendientes</string>
+    <string name="ach_btn_refresh">Actualizar</string>
+    <string name="ach_perfect_game">Juego perfecto</string>
+    <string name="ach_empty_hint">Sin logros en caché todavía. Toca Actualizar con sesión iniciada para sincronizar desde Steam.</string>
+    <string name="ach_filter_empty">Ningún logro en este filtro.</string>
+    <string name="ach_hidden_title">Logro oculto</string>
+    <string name="ach_hidden_tap">Toca para revelar los detalles</string>
+    <string name="ach_unlocked_on">Desbloqueado el %1$s</string>
 </resources>

@@ -2634,34 +2634,99 @@ aplicarAjustes(); despertar(); fuera();
     despertar();
   };
 
+  let shFilter = "all"; // "all" | "unlocked" | "locked"
+  const shRevealed = new Set();
+  const escHtml = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
   const renderSteamHud = () => {
     let data = { loggedIn: false, unlocked: 0, total: 0, items: [] };
     try { if (MEW.steamHud) data = JSON.parse(MEW.steamHud()); } catch (e) {}
-    const title = $("#shTitle"), badge = $("#shBadge"), stats = $("#shStats"), list = $("#shList");
-    if (title) title.textContent = data.loggedIn ? `Steam · ${data.persona || data.steamId}` : "Steam & Cloud";
-    if (badge) badge.textContent = data.loggedIn ? (data.cloud || "Conectado") : "Modo offline";
+    const title = $("#shTitle"), badge = $("#shBadge"), stats = $("#shStats"), tabs = $("#shTabs"), list = $("#shList");
+    const items = data.items || [];
+    const total = data.total || items.length;
+    const unlocked = data.unlocked || items.filter(a => a.u).length;
+    const locked = Math.max(0, total - unlocked);
+    const pct = total > 0 ? Math.floor((unlocked * 100) / total) : 0;
+    const perfect = total > 0 && unlocked >= total;
+
+    if (title) title.textContent = data.loggedIn ? `Steam · ${data.persona || data.steamId}` : T`Logros de Steam`;
+    if (badge) badge.textContent = data.loggedIn ? (data.cloud || T`Conectado`) : T`Modo offline`;
+
     if (stats) {
-      stats.innerHTML = `<span>Logros: <b>${data.unlocked || 0}</b> / ${data.total || 0}</span>`
-        + (data.beta ? `<span class="beta-pill">BETA · Cloud push bloqueado</span>` : "")
-        + `<button class="cfg-btn accent" id="shTest" type="button" style="margin-left:auto;padding:4px 10px;font-size:12px">🏆 ${T`Probar aviso`}</button>`;
+      stats.innerHTML = `<div class="sh-stats-top">`
+        + `<span>${T`Logros`}: <b>${unlocked}</b> / ${total}</span>`
+        + (perfect ? `<span style="color:#f3c95b;font-weight:800">★ ${T`Juego perfecto`}</span>` : "")
+        + (data.beta ? `<span class="beta-pill">${T`BETA · Cloud bloqueado`}</span>` : "")
+        + `<span class="sh-pct${perfect ? " perfect" : ""}">${pct}%</span>`
+        + `</div>`
+        + `<div class="sh-bar"><div class="sh-bar-fill${perfect ? " perfect" : ""}" style="width:${pct}%"></div></div>`;
+    }
+
+    if (tabs) {
+      tabs.innerHTML =
+        `<button class="sh-tab${shFilter === "all" ? " on" : ""}" data-shf="all" type="button">${T`Todos`} (${total})</button>`
+        + `<button class="sh-tab${shFilter === "unlocked" ? " on" : ""}" data-shf="unlocked" type="button">${T`Desbloqueados`} (${unlocked})</button>`
+        + `<button class="sh-tab${shFilter === "locked" ? " on" : ""}" data-shf="locked" type="button">${T`Pendientes`} (${locked})</button>`
+        + (data.loggedIn ? `<button class="sh-tab act" id="shSync" type="button">↻ ${T`Actualizar`}</button>` : "")
+        + `<button class="sh-tab act" id="shTest" type="button">🏆 ${T`Probar aviso`}</button>`;
+      tabs.querySelectorAll("[data-shf]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          vibrar(10);
+          shFilter = btn.dataset.shf;
+          renderSteamHud();
+        });
+      });
+      $("#shSync")?.addEventListener("click", () => {
+        vibrar(12);
+        const sb = $("#shSync");
+        if (sb) sb.textContent = "…";
+        try { if (MEW.refreshSteamAchievements) MEW.refreshSteamAchievements(); } catch (e) {}
+      });
       $("#shTest")?.addEventListener("click", () => {
         vibrar(12);
         try { if (MEW.testAchievementToast) MEW.testAchievementToast(); } catch (e) {}
       });
     }
+
     if (list) {
-      const items = data.items || [];
+      const shown = shFilter === "unlocked" ? items.filter(a => a.u)
+        : shFilter === "locked" ? items.filter(a => !a.u)
+        : items;
       if (!items.length) {
-        list.innerHTML = `<div class="sh-item"><b>Sin logros en caché todavía</b><small>Inicia sesión en Steam desde el lanzador para sincronizar logros y Cloud.</small></div>`;
+        list.innerHTML = `<div class="sh-item empty-card"><b>${T`Sin logros en caché todavía`}</b><small>${T`Inicia sesión en Steam desde el lanzador para sincronizar logros y Cloud.`}</small></div>`;
+      } else if (!shown.length) {
+        list.innerHTML = `<div class="sh-item empty-card"><b>${T`Ningún logro en esta vista`}</b></div>`;
       } else {
-        list.innerHTML = items.map(a => {
-          const dt = a.t ? new Date(a.t * 1000).toLocaleDateString() : "";
-          const sub = [a.d ? String(a.d).replace(/</g, "&lt;") : "", dt].filter(Boolean).join(" · ") || a.id;
-          return `<div class="sh-item"><b>${String(a.n || a.id).replace(/</g, "&lt;")}</b><small>${sub}</small></div>`;
+        list.innerHTML = shown.map(a => {
+          const isUnl = !!a.u;
+          const isHidMasked = !!a.h && !isUnl && !shRevealed.has(a.id);
+          const cls = isUnl ? "sh-item unlocked" : (isHidMasked ? "sh-item hidden-locked" : "sh-item locked");
+          const icon = isUnl ? "🏆" : (isHidMasked ? "👁" : "🔒");
+          const nm = isHidMasked ? T`Logro oculto` : (a.n || a.id);
+          const desc = isHidMasked ? T`Toca para revelar los detalles` : (a.d || "");
+          const dt = (isUnl && a.t) ? `<span class="sh-date">${T`Desbloqueado el ${new Date(a.t * 1000).toLocaleDateString()}`}</span>` : "";
+          let progHtml = "";
+          if (!isHidMasked && a.pm > 0) {
+            const pc = Math.max(0, Math.min(a.pm, a.pc || 0));
+            const pp = Math.round((pc * 100) / a.pm);
+            progHtml = `<div class="sh-prog"><div class="sh-prog-bar"><div class="sh-prog-fill" style="width:${pp}%"></div></div><span class="sh-prog-txt">${pc} / ${a.pm}</span></div>`;
+          }
+          const tapAttr = (a.h && !isUnl) ? ` data-sh-hid="${escHtml(a.id)}"` : "";
+          return `<div class="${cls}"${tapAttr}><div class="sh-badge">${icon}</div><div class="sh-body"><b>${escHtml(nm)}</b>${desc ? `<small>${escHtml(desc)}</small>` : ""}${progHtml}${dt}</div></div>`;
         }).join("");
+        list.querySelectorAll("[data-sh-hid]").forEach(el => {
+          el.addEventListener("click", () => {
+            vibrar(10);
+            const id = el.getAttribute("data-sh-hid");
+            if (shRevealed.has(id)) shRevealed.delete(id);
+            else shRevealed.add(id);
+            renderSteamHud();
+          });
+        });
       }
     }
   };
+  mew.refreshSteam = () => { if (panel.classList.contains("ds-steam")) renderSteamHud(); };
 
   // Persistent logical key (NEVER breaks when pintarMano() rebuilds #mano/#bolsa DOM!)
   let dpadKey = null;
@@ -2809,10 +2874,21 @@ aplicarAjustes(); despertar(); fuera();
       mew.syncDpadState();
       return;
     }
-    if (panel.classList.contains("ds-steam") && dy !== 0) {
-      $("#shList")?.scrollBy({ top: dy * 180, behavior: "smooth" });
-      mew.syncDpadState();
-      return;
+    if (panel.classList.contains("ds-steam")) {
+      if (dy !== 0) {
+        $("#shList")?.scrollBy({ top: dy * 180, behavior: "smooth" });
+        mew.syncDpadState();
+        return;
+      }
+      if (dx !== 0) {
+        const order = ["all", "unlocked", "locked"];
+        const cur = order.indexOf(shFilter);
+        shFilter = order[((cur < 0 ? 0 : cur) + (dx > 0 ? 1 : -1) + order.length) % order.length];
+        renderSteamHud();
+        vibrar(8);
+        mew.syncDpadState();
+        return;
+      }
     }
     const grid = buildGrid();
     if (!grid.length) { mew.dpadClear(); return; }

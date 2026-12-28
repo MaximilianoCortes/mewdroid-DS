@@ -393,6 +393,9 @@ static void hint_frame(uint64_t now_ns)
     }
 }
 
+static volatile int g_gl_trim_req = 0;
+void w64_request_gl_trim(void) { __atomic_store_n(&g_gl_trim_req, 1, __ATOMIC_RELEASE); }
+
 void w64_input_tick(SDL_Window *w, uint64_t frame, double secs);   /* host input script */
 /* end of every frame, on the game's own thread: the second-screen panel asks the game for its numbers here */
 extern void mew_frame_hook(CPU *c) __attribute__((weak));
@@ -453,15 +456,72 @@ static void SDL_GL_SwapWindow_(CPU *c)
     w64_input_tick(w, g_frames, (double)(now - g_t0) / 1e9);
     if ((g_frames % 60) == 1) { void w64_sdl_tam_caduca(void); w64_sdl_tam_caduca(); }
     hint_frame(now);
+    int trim_req = __builtin_expect(__atomic_load_n(&g_gl_trim_req, __ATOMIC_ACQUIRE), 0)
+        ? __atomic_exchange_n(&g_gl_trim_req, 0, __ATOMIC_ACQ_REL) : 0;
+    if (__builtin_expect(g_frames == 600 || trim_req, 0)) {
+        extern size_t w64_arena_trim(int aggressive) __attribute__((weak));
+        extern void w64_gl_es_trim_scratch(void) __attribute__((weak));
+        extern void mew_tess_trim(void) __attribute__((weak));
+        if (g_frames == 600 && w64_arena_trim) w64_arena_trim(0);
+        if (w64_gl_es_trim_scratch) w64_gl_es_trim_scratch();
+        if (mew_tess_trim) mew_tess_trim();
+    }
+    extern int w64_frameskip_should_skip(uint64_t frame_no, uint64_t now_ns, int has_shot_dir) __attribute__((weak));
+    extern int w64_frameskip_fbo0_cleared(void) __attribute__((weak));
+    extern void w64_frameskip_end_frame(void) __attribute__((weak));
+    extern void w64_gles_discard_default_all(void) __attribute__((weak));
+    static uint64_t g_last_swap_done_ns = 0;
+    static uint64_t g_fs_skipped_win = 0, g_fs_win_f0 = 0;
+    int skip = w64_frameskip_should_skip ? w64_frameskip_should_skip(g_frames, now, shot_dir != NULL) : 0;
+    if (__builtin_expect(skip > 0, 0)) {
+        if (w64_frameskip_fbo0_cleared && w64_frameskip_fbo0_cleared() && w64_gles_discard_default_all) {
+            w64_gles_discard_default_all();
+        } else {
+            void w64_gles_discard_default_ds(void);
+            w64_gles_discard_default_ds();
+        }
+        if (w64_frameskip_end_frame) w64_frameskip_end_frame();
+        { void w64_glstate_forget(void); w64_glstate_forget(); }
+        { extern void w64_gl_es_forget(void) __attribute__((weak)); if (w64_gl_es_forget) w64_gl_es_forget(); }
+        g_fs_skipped_win++;
+        int cap = g_hint.pending_fps > 0 ? g_hint.pending_fps
+                : (g_hint.target_fps > 0 ? g_hint.target_fps : (g_fcap > 0 ? g_fcap : 60));
+        uint64_t period_ns = 1000000000ull / (uint64_t)(cap > 0 ? cap : 60);
+        uint64_t wake_ns = (g_last_swap_done_ns > 0 ? g_last_swap_done_ns : now) + period_ns;
+        if (wake_ns > now + 200000ull) {
+            struct timespec ts = { (time_t)(wake_ns / 1000000000ull), (long)(wake_ns % 1000000000ull) };
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+        }
+        g_last_swap_done_ns = w64_now_ns();
+        if (g_fstat) fstat_frame(now);
+        if ((g_fstat || getenv("W64_GLSTAT")) && g_frames - g_fs_win_f0 >= 300) {
+            w64_log("[frameskip] skipped %llu of %llu frames",
+                    (unsigned long long)g_fs_skipped_win, (unsigned long long)(g_frames - g_fs_win_f0));
+            g_fs_skipped_win = 0; g_fs_win_f0 = g_frames;
+        }
+        RET(1);
+    }
+    if (w64_frameskip_end_frame) w64_frameskip_end_frame();
     { void w64_glstate_forget(void); w64_glstate_forget(); }
     { extern void w64_gl_es_forget(void) __attribute__((weak)); if (w64_gl_es_forget) w64_gl_es_forget(); }
     { void w64_gles_discard_default_ds(void); w64_gles_discard_default_ds(); }
-    if (!g_fstat) RET(SDL_GL_SwapWindow(w));
+    if (!g_fstat) {
+        bool r = SDL_GL_SwapWindow(w);
+        g_last_swap_done_ns = w64_now_ns();
+        RET(r);
+    }
     fstat_frame(now);
     uint64_t s0 = w64_now_ns();
     bool r = SDL_GL_SwapWindow(w);
-    uint64_t s = w64_now_ns() - s0;
+    uint64_t s1 = w64_now_ns();
+    g_last_swap_done_ns = s1;
+    uint64_t s = s1 - s0;
     g_fs.swap_ns += s; if (s > g_fs.swap_max) g_fs.swap_max = s;
+    if (g_frames - g_fs_win_f0 >= 300 && g_fs_skipped_win > 0) {
+        w64_log("[frameskip] skipped %llu of %llu frames",
+                (unsigned long long)g_fs_skipped_win, (unsigned long long)(g_frames - g_fs_win_f0));
+        g_fs_skipped_win = 0; g_fs_win_f0 = g_frames;
+    }
     RET(r);
 }
 

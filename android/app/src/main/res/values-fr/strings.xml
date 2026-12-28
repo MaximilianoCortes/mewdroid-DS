@@ -273,4 +273,24 @@
     <string name="stray_saves_found">%1$d sauvegardes copiées à la main trouvées hors du dossier actif.</string>
     <string name="btn_adopt_strays">Adopter les sauvegardes</string>
     <string name="stray_saves_title">Sauvegardes copiées manuellement</string>
+    <string name="fp16_label">Shaders FP16 sélectifs (éco)</string>
+    <string name="fp16_help">Optionnel : utilise la précision 16 bits pour les couleurs et textures (coordonnées en FP32). Économise le GPU Adreno avec une différence visuelle minime.</string>
+    <string name="frameskip_label">Ignorer les images identiques (éco)</string>
+    <string name="frameskip_help">Optionnel : évite d\'afficher les images redondantes quand la scène reste fixe. Économise la batterie en réfléchissant ; réveil instantané à toute action.</string>
+    <string name="row_achievements">Succès Steam</string>
+    <string name="ach_screen_title">Succès Steam</string>
+    <string name="ach_need_login_short">Connecte-toi à Steam pour synchroniser</string>
+    <string name="ach_need_login_msg">Connecte-toi d\'abord à ton compte Steam pour synchroniser tes succès et leur progression.</string>
+    <string name="ach_tap_to_sync">Toucher pour synchroniser depuis Steam</string>
+    <string name="ach_summary_fmt">%1$d / %2$d débloqués (%3$d%%)</string>
+    <string name="ach_filter_all">Tous</string>
+    <string name="ach_filter_unlocked">Débloqués</string>
+    <string name="ach_filter_locked">Verrouillés</string>
+    <string name="ach_btn_refresh">Actualiser</string>
+    <string name="ach_perfect_game">Jeu parfait</string>
+    <string name="ach_empty_hint">Aucun succès en cache. Touche Actualiser une fois connecté pour synchroniser depuis Steam.</string>
+    <string name="ach_filter_empty">Aucun succès dans ce filtre.</string>
+    <string name="ach_hidden_title">Succès caché</string>
+    <string name="ach_hidden_tap">Toucher pour révéler les détails</string>
+    <string name="ach_unlocked_on">Débloqué le %1$s</string>
 </resources>

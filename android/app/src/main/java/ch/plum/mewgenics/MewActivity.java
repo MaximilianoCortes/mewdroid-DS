@@ -33,6 +33,7 @@ public class MewActivity extends SDLActivity {
     static native boolean nativeGetMiddleHold();
     static native void nativeSetDisplayRefresh(int hz);
     static native void nativeSetFrameCap(int fps);
+    static native void nativeTrimMemory(int level);
     static native void nativeSetCleanTopHud(boolean hide);
     static native void nativeInjectMouseRel(float dx, float dy);
     static native void nativeInjectMouseClick(int btn);
@@ -160,6 +161,10 @@ public class MewActivity extends SDLActivity {
         catch (Exception e) { Log.w("mew", "setenv W64_PICTURES", e); }
         try { android.system.Os.setenv("W64_EFFECTS", bootPrefs.getBoolean(Launcher.PREF_EFFECTS, false) ? "light" : "full", true); }
         catch (Exception e) { Log.w("mew", "setenv W64_EFFECTS", e); }
+        try { android.system.Os.setenv("W64_FP16", bootPrefs.getBoolean(Launcher.PREF_FP16_SHADERS, false) ? "1" : "0", true); }
+        catch (Exception e) { Log.w("mew", "setenv W64_FP16", e); }
+        try { android.system.Os.setenv("W64_FRAME_SKIP", bootPrefs.getBoolean(Launcher.PREF_FRAME_SKIP, false) ? "1" : "0", true); }
+        catch (Exception e) { Log.w("mew", "setenv W64_FRAME_SKIP", e); }
         boolean perf = bootPrefs.getBoolean(Launcher.PREF_PERF, false);
         perfEnv(perf);   // before SDL starts the game thread, which reads them once
         super.onCreate(b);
@@ -246,6 +251,9 @@ public class MewActivity extends SDLActivity {
         } catch (Throwable ignored) { }
         try {
             pauseNativeThread();
+        } catch (Throwable ignored) { }
+        try {
+            nativeTrimMemory(80);
         } catch (Throwable ignored) { }
         try {
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1069,6 +1077,16 @@ public class MewActivity extends SDLActivity {
     void safeInjectMouseRel(float dx, float dy) { try { nativeInjectMouseRel(dx, dy); } catch (Throwable ignored) { } }
     void safeInjectMouseClick(int btn)          { try { nativeInjectMouseClick(btn); } catch (Throwable ignored) { } }
     void safeInjectMouseWheel(float dy)         { try { nativeInjectMouseWheel(dy); } catch (Throwable ignored) { } }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE || level >= TRIM_MEMORY_UI_HIDDEN) {
+            try { nativeTrimMemory(level); } catch (Throwable ignored) { }
+            if (level >= TRIM_MEMORY_UI_HIDDEN && panel != null) {
+                panel.trimMemory();
+            }
+        }
+    }
 
     @Override protected void onStop() {
         super.onStop();

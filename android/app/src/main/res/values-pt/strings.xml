@@ -273,4 +273,24 @@
     <string name="stray_saves_found">%1$d saves copiados manualmente encontrados fora da pasta ativa.</string>
     <string name="btn_adopt_strays">Adotar saves encontrados</string>
     <string name="stray_saves_title">Saves copiados manualmente</string>
+    <string name="fp16_label">Shaders FP16 seletivos (eco)</string>
+    <string name="fp16_help">Opcional: usa precisão de 16 bits em cores e texturas (mantém coordenadas em FP32). Economiza energia da GPU Adreno com diferença visual mínima.</string>
+    <string name="frameskip_label">Pular quadros idênticos (eco)</string>
+    <string name="frameskip_help">Opcional: evita apresentar quadros redundantes quando a cena ou câmera está parada. Economiza bateria ao planejar; acorda na hora com qualquer comando.</string>
+    <string name="row_achievements">Conquistas Steam</string>
+    <string name="ach_screen_title">Conquistas Steam</string>
+    <string name="ach_need_login_short">Entre no Steam para sincronizar</string>
+    <string name="ach_need_login_msg">Entre na sua conta Steam primeiro para que o MewDroid DS sincronize suas conquistas e progressos.</string>
+    <string name="ach_tap_to_sync">Toque para sincronizar do Steam</string>
+    <string name="ach_summary_fmt">%1$d / %2$d desbloqueadas (%3$d%%)</string>
+    <string name="ach_filter_all">Todas</string>
+    <string name="ach_filter_unlocked">Desbloqueadas</string>
+    <string name="ach_filter_locked">Pendentes</string>
+    <string name="ach_btn_refresh">Atualizar</string>
+    <string name="ach_perfect_game">Jogo perfeito</string>
+    <string name="ach_empty_hint">Nenhuma conquista em cache ainda. Toque em Atualizar após entrar para sincronizar do Steam.</string>
+    <string name="ach_filter_empty">Nenhuma conquista neste filtro.</string>
+    <string name="ach_hidden_title">Conquista oculta</string>
+    <string name="ach_hidden_tap">Toque para revelar os detalhes</string>
+    <string name="ach_unlocked_on">Desbloqueado em %1$s</string>
 </resources>

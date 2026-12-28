@@ -273,4 +273,24 @@
     <string name="stray_saves_found">Found %1$d manually copied saves outside the active profile folder.</string>
     <string name="btn_adopt_strays">Adopt found saves</string>
     <string name="stray_saves_title">Manually copied saves</string>
+    <string name="fp16_label">Selective FP16 shaders (eco)</string>
+    <string name="fp16_help">Optional: uses 16-bit precision for color math &amp; textures (keeps coordinates FP32). Saves Adreno GPU power with minimal or invisible precision change.</string>
+    <string name="frameskip_label">Skip identical &amp; still frames (eco)</string>
+    <string name="frameskip_help">Optional: skips presenting redundant GPU frames when the scene or camera is completely still. Saves power while thinking; wakes instantly on any input.</string>
+    <string name="row_achievements">Steam Achievements</string>
+    <string name="ach_screen_title">Steam Achievements</string>
+    <string name="ach_need_login_short">Sign in to Steam to sync</string>
+    <string name="ach_need_login_msg">Sign in to your Steam account first so MewDroid DS can sync your achievements and progress.</string>
+    <string name="ach_tap_to_sync">Tap to sync from Steam</string>
+    <string name="ach_summary_fmt">%1$d / %2$d unlocked (%3$d%%)</string>
+    <string name="ach_filter_all">All</string>
+    <string name="ach_filter_unlocked">Unlocked</string>
+    <string name="ach_filter_locked">Locked</string>
+    <string name="ach_btn_refresh">Refresh</string>
+    <string name="ach_perfect_game">Perfect Game</string>
+    <string name="ach_empty_hint">No cached achievements yet. Tap Refresh while signed in to sync from Steam.</string>
+    <string name="ach_filter_empty">No achievements in this filter.</string>
+    <string name="ach_hidden_title">Hidden achievement</string>
+    <string name="ach_hidden_tap">Tap to reveal details</string>
+    <string name="ach_unlocked_on">Unlocked on %1$s</string>
 </resources>

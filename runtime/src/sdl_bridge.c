@@ -663,6 +663,15 @@ static void SDL_PollEvent_(CPU *c)
     }
     g_polls++;
     if (r) {
+        extern void w64_frameskip_wake(void) __attribute__((weak));
+        if (w64_frameskip_wake) {
+            int wake = 1;
+            if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION || e->type == SDL_EVENT_JOYSTICK_AXIS_MOTION) {
+                int32_t v = (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) ? (int32_t)e->gaxis.value : (int32_t)e->jaxis.value;
+                if (v > -4000 && v < 4000) wake = 0;
+            }
+            if (wake) w64_frameskip_wake();
+        }
         if ((e->type >= SDL_EVENT_WINDOW_FIRST && e->type <= SDL_EVENT_WINDOW_LAST) ||
             (e->type >= SDL_EVENT_DISPLAY_FIRST && e->type <= SDL_EVENT_DISPLAY_LAST))
             w64_sdl_tam_caduca();
