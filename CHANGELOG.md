@@ -6,6 +6,24 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.1 — 2026-12-28
+**Finger-First House UX Redesign (Simple / Expert Modes + Torn-Paper Quick Trays) & Crafted AMOLED Dark Edition**:
+
+### Finger-First House Bar & Progressive Disclosure (`panel-web/panel.js`, `panel.css`, `index.html`)
+- **Larger, Thumb-Friendly Top Action Bar (`height: 108 px`, buttons `88 px` tall):**
+  - Removed redundant `Day` / `Coins` / `Food` counters from the bottom House bar (already shown live on the top screen) so **`Sugerir equipo`**, **`Mover`**, **`Mapa`**, and **`⚙`** expand into 4 spacious, unmistakable Mewgenics torn-paper buttons tailored for the 3.92" bottom screen.
+- **No More Cramped 12-Button Spreadsheet Bar (`Simple` vs `Experto` Modes):**
+  - **`Simple` (Novice / Aesthetic) Mode (default):** Displays a clean, generous 76 px quick bar with **`Todos`**, **`Aventura`**, **`Orden ▾`**, and a 1-tap **`✦ Experto`** toggle — zero data-science clutter, pure Mewgenics look, and `+20 px` extra height for the 3-column cat grid.
+  - **`Experto` (Breeding Power User) Mode:** Displays two giant quick-tray triggers (**`Ordenar ▾`** with live stat/mode icon summary + **`Filtros ▾`** with active category & gold filter counter), a 1-tap **`Simple`** switch, and a chunky `×` reset button when filters are active. Also selectable inside `#ajustes` (`Vista de casa`).
+- **Original Mewgenics Torn-Paper Quick Trays (`.qtray`):**
+  - Tapping **`Ordenar ▾`** drops a floating torn-paper Quick Sort tray directly over the list (zero scrolling, huge `82 px` thumb tiles): 1-tap presets (`Σ Total`, `Mut.`, `Cría`, `Jóvenes`), a spacious 4×2 multi-stat combo grid with full stat names + icons (tap multiple stats to sum-sort!), `↓ Mayor` / `↑ Menor`, and `Stats: Real / Base` — updating the cat grid live behind the scrim.
+  - Tapping **`Filtros ▾`** drops a floating Quick Filter tray with big category tiles (`Todos`, `Aventura`, `Gatitos`, `Jubilados`, `Vagabundos`), 1-tap breeding shortcuts (`Con mutaciones +`, `Sin defectos`, `Sin endogamia`, `Sin trastornos`), and a direct button to open the full **Cuaderno avanzado**. Dismissible via scrim tap or gamepad `B`.
+
+### Crafted AMOLED Dark Edition (`panel-web/panel.css`)
+- Kept the outer canvas and headers pure `#000000` for real OLED battery savings while crafting cohesive dark-edition surfaces so elements never float in a black void:
+  - Subtle dark-obsidian cat shelf frames (`#0b0909` with crisp `#28221f` borders and `#332c28` bottom rails), warm antique-parchment nameplates (`#dfd7c9` instead of harsh white glare), dark-parchment room tags, warm obsidian top buttons with cream borders (`#141110` / `#453c36`) + gold active highlights, subtle section hairlines, and a bespoke dark-charcoal Quick Tray.
+- **Translations:** Updated all 6 panel translation files (`de`, `en`, `fr`, `it`, `pt`, `ru`) with 0 missing keys.
+
 ## MewDroid DS 1.2.0 — 2026-12-27
 **Full Mod Manager (GameBanana + Nexus `.zip` + Second-Screen Mod Support), Steam Achievement Popups & Sync Hardening, 45/90 FPS + Refresh-Rate Matching, Earlier Saves Recovery, and Zero-Compromise Battery Optimizations**:
 

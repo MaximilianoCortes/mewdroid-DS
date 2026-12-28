@@ -15,7 +15,7 @@ addEventListener("resize", ajustar); ajustar();
 
 // Puente con Java (en un navegador normal, para probar, solo apunta lo que haría).
 const MEW = window.Mew || { tecla: k => console.log("tecla", k), vibrar: () => {}, examinar: () => false, tactica: () => false };
-const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "60", letra: "normal", lado: "der", amoled: "si",
+const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "60", letra: "normal", lado: "der", amoled: "si", casaModo: "simple",
   dpadUp: "mover", dpadDown: "card", dpadLeft: "fin", dpadRight: "basic" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
 const vibrar = ms => { if (AJ.vib !== "no") try { MEW.vibrar(Array.isArray(ms) ? ms[0] : ms); } catch (e) { } };
 const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
@@ -1369,32 +1369,120 @@ function filtrarCasa(todosCasa, dentro, ss) {
     return true;
   });
 }
+let menuRapido = null; // null | "orden" | "filtros"
+const esExperto = () => AJ.casaModo === "experto";
+const CAT_LABEL = () => ({
+  todos: T`Todos`,
+  aventura: T`Aventura`,
+  gatitos: T`Gatitos`,
+  jubilados: T`Jubilados`,
+  vagabundos: T`Vagabundos`,
+  muertos: T`Muertos`,
+});
+function resumenOrdenHtml() {
+  const flecha = FIL.dir === -1 ? "↓" : "↑";
+  const baseTag = FIL.base ? ` <em>${T`Base`}</em>` : "";
+  if (FIL.stats.length) {
+    const ics = FIL.stats.slice(0, 3).map(k => `<img src="img/st-${k}.png" alt="">`).join("");
+    const mas = FIL.stats.length > 3 ? `<em>+${FIL.stats.length - 3}</em>` : "";
+    return `<span class="qb-ics">${ics}</span>${mas}<span>${flecha}</span>${baseTag}`;
+  }
+  if (FIL.ord === "mut") return `<span class="qb-ics"><img src="img/casa/evolution.png" alt=""></span><span>${T`Mut.`} ${flecha}</span>`;
+  if (FIL.ord === "cria") return `<span class="qb-ics"><img src="img/casa/heart.png" alt=""></span><span>${T`Cría`} ${flecha}</span>`;
+  if (FIL.ord === "edad") return `<span>${T`Jóvenes`} ${flecha}</span>`;
+  return `<span>Σ ${flecha}</span>${baseTag}`;
+}
+function resumenOrdenTexto() {
+  const flecha = FIL.dir === -1 ? "↓" : "↑";
+  if (FIL.stats.length) return `${FIL.stats.map(k => stNombre(k)).join(" + ")} ${flecha}`;
+  if (FIL.ord === "mut") return `${T`Mutaciones`} ${flecha}`;
+  if (FIL.ord === "cria") return `${T`Cría`} ${flecha}`;
+  if (FIL.ord === "edad") return `${T`Jóvenes`} ${flecha}`;
+  return `${T`Total Σ`} ${flecha}`;
+}
 function htmlHerramientas(todosCasa) {
+  const nAv = todosCasa.filter(m => !m.muerto && !m.jub && !m.ultra && !m.gatito).length;
+  const nTod = todosCasa.filter(m => !m.muerto).length;
+  const nf = cuentaFiltrosAvanzados();
+  const ordActivo = FIL.stats.length > 0 || FIL.ord !== "total" || FIL.dir !== -1 || FIL.base;
+  if (!esExperto()) {
+    const hayExtras = nf > 0 || (FIL.cat !== "todos" && FIL.cat !== "aventura");
+    return `<div class="barra-rapida">
+      <button class="qb-btn" data-cat="todos" aria-pressed="${FIL.cat === "todos"}"><span>${T`Todos`}</span><em>${nTod}</em></button>
+      <button class="qb-btn" data-cat="aventura" aria-pressed="${FIL.cat === "aventura"}"><span>${T`Aventura`}</span><em>${nAv}</em></button>
+      <button class="qb-btn${menuRapido === "orden" ? " abierto" : (ordActivo ? " on" : "")}" id="bMenuOrden">${resumenOrdenHtml()}<span class="qb-arr">▾</span></button>
+      <button class="qb-btn modo-btn" id="bToggleModo" aria-label="${T`Cambiar a vista Experto`}"><span>✦ ${T`Experto`}</span></button>
+      ${hayExtras ? `<button class="qb-btn clr-btn" id="bLimpiarRapido" aria-label="${T`Limpiar filtros`}">×</button>` : ""}
+    </div>`;
+  }
+  const catLbl = CAT_LABEL()[FIL.cat] || T`Todos`;
+  const catCount = FIL.cat === "todos" ? nTod
+    : FIL.cat === "aventura" ? nAv
+    : FIL.cat === "gatitos" ? todosCasa.filter(m => !m.muerto && m.gatito && !m.jub && !m.ultra).length
+    : FIL.cat === "jubilados" ? todosCasa.filter(m => !m.muerto && (m.jub || m.ultra)).length
+    : FIL.cat === "vagabundos" ? todosCasa.filter(m => !m.muerto && m.fuera).length
+    : todosCasa.filter(m => m.muerto).length;
+  const hayFiltros = nf > 0 || FIL.cat !== "todos";
+  return `<div class="barra-rapida">
+    <button class="qb-btn exp-trig${menuRapido === "orden" ? " abierto" : (ordActivo ? " on" : "")}" id="bMenuOrden">${resumenOrdenHtml()}<span class="qb-arr">▾</span></button>
+    <button class="qb-btn exp-trig${menuRapido === "filtros" ? " abierto" : (hayFiltros ? " on" : "")}" id="bMenuFiltros"><span>${esc(catLbl)}</span><em>${catCount}</em>${nf ? `<b>${nf}</b>` : ""}<span class="qb-arr">▾</span></button>
+    <button class="qb-btn modo-btn es-exp" id="bToggleModo" aria-label="${T`Cambiar a vista Simple`}"><span>${T`Simple`}</span></button>
+    ${hayFiltros ? `<button class="qb-btn clr-btn" id="bLimpiarRapido" aria-label="${T`Limpiar filtros`}">×</button>` : ""}
+  </div>`;
+}
+function htmlMenuRapido(todosCasa, nResult) {
+  if (!menuRapido) return "";
+  if (menuRapido === "orden") {
+    return `<div class="qtray-wrap" id="qtrayWrap">
+      <div class="qtray" role="dialog" aria-label="${T`Ordenar la lista`}">
+        <div class="qt-hdr"><b>${T`Ordenar gatos`}</b><span>${esc(resumenOrdenTexto())}</span></div>
+        <div class="qt-grid4">
+          <button class="qt-tile" data-qt-o="total" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "total"}"><span>Σ ${T`Total`}</span></button>
+          <button class="qt-tile" data-qt-o="mut" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "mut"}"><img src="img/casa/evolution.png" alt=""><span>${T`Mut.`}</span></button>
+          <button class="qt-tile" data-qt-o="cria" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "cria"}"><img src="img/casa/heart.png" alt=""><span>${T`Cría`}</span></button>
+          <button class="qt-tile" data-qt-o="edad" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "edad"}"><span>${T`Jóvenes`}</span></button>
+        </div>
+        <div class="qt-sub">${T`Combina atributos (toca varios para sumarlos)`}</div>
+        <div class="qt-grid4">
+          ${CLAVE_ST.map(k => `<button class="qt-tile oro" data-qt-st="${k}" aria-pressed="${FIL.stats.includes(k)}"><img src="img/st-${k}.png" alt=""><span>${esc(stNombre(k))}</span></button>`).join("")}
+          <button class="qt-tile dir-tile${FIL.dir === 1 ? " asc" : ""}" id="qtDir"><span>${FIL.dir === -1 ? T`↓ Mayor` : T`↑ Menor`}</span></button>
+        </div>
+        <div class="qt-pie">
+          <button class="qt-tile oro${FIL.base ? " on" : ""}" id="qtBase" aria-pressed="${FIL.base}"><span>${FIL.base ? T`Stats: Base` : T`Stats: Real`}</span></button>
+          <button class="qt-tile pri" id="qtListo"><span>${T`Listo`}</span></button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const nTod = todosCasa.filter(m => !m.muerto).length;
   const nAv = todosCasa.filter(m => !m.muerto && !m.jub && !m.ultra && !m.gatito).length;
   const nGat = todosCasa.filter(m => !m.muerto && m.gatito && !m.jub && !m.ultra).length;
   const nJub = todosCasa.filter(m => !m.muerto && (m.jub || m.ultra)).length;
-  const nTod = todosCasa.filter(m => !m.muerto).length;
+  const nVag = todosCasa.filter(m => !m.muerto && m.fuera).length;
   const nf = cuentaFiltrosAvanzados();
   const hayFiltros = nf > 0 || FIL.cat !== "todos";
-  return `<div class="herr">
-    <div class="herr-f1" role="group" aria-label="${T`Ordenar la lista`}">
-      <button class="hbtn tot" data-o="total" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "total"}">Σ</button>
-      ${CLAVE_ST.map(k => `<button class="hbtn st-ic" data-st="${k}" aria-pressed="${FIL.stats.includes(k)}" aria-label="${T`Ordenar por ${esc(stNombre(k))}`}"><img src="img/st-${k}.png" alt=""></button>`).join("")}
-      <button class="hbtn ico-txt" data-o="mut" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "mut"}"><img src="img/casa/evolution.png" alt=""><span>${T`Mut.`}</span></button>
-      <button class="hbtn ico-txt" data-o="cria" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "cria"}"><img src="img/casa/heart.png" alt=""><span>${T`Cría`}</span></button>
-      <button class="hbtn" data-o="edad" aria-pressed="${FIL.stats.length === 0 && FIL.ord === "edad"}">${T`Jóvenes`}</button>
-      <button class="hbtn dir${FIL.dir === 1 ? " asc" : ""}" id="bDir" aria-label="${FIL.dir === -1 ? T`De mayor a menor` : T`De menor a mayor`}">${FIL.dir === -1 ? "↓" : "↑"}</button>
-    </div>
-    <div class="herr-f2">
-      <div class="cats-tab" role="group" aria-label="${T`Filtrar por estado`}">
-        <button data-cat="todos" aria-pressed="${FIL.cat === "todos"}">${T`Todos`} <em>${nTod}</em></button>
-        <button data-cat="aventura" aria-pressed="${FIL.cat === "aventura"}">${T`Aventura`} <em>${nAv}</em></button>
-        <button data-cat="gatitos" aria-pressed="${FIL.cat === "gatitos"}">${T`Gatitos`} <em>${nGat}</em></button>
-        <button data-cat="jubilados" aria-pressed="${FIL.cat === "jubilados"}">${T`Jubilados`} <em>${nJub}</em></button>
+  return `<div class="qtray-wrap" id="qtrayWrap">
+    <div class="qtray" role="dialog" aria-label="${T`Filtros rápidos`}">
+      <div class="qt-hdr"><b>${T`Filtros rápidos`}</b><span>${nResult === 1 ? T`1 gato` : T`${nResult} gatos`}</span></div>
+      <div class="qt-cats">
+        <button class="qt-tile cat-tile" data-qt-cat="todos" aria-pressed="${FIL.cat === "todos"}"><span>${T`Todos`}</span><em>${nTod}</em></button>
+        <button class="qt-tile cat-tile" data-qt-cat="aventura" aria-pressed="${FIL.cat === "aventura"}"><span>${T`Aventura`}</span><em>${nAv}</em></button>
+        <button class="qt-tile cat-tile" data-qt-cat="gatitos" aria-pressed="${FIL.cat === "gatitos"}"><span>${T`Gatitos`}</span><em>${nGat}</em></button>
+        <button class="qt-tile cat-tile" data-qt-cat="jubilados" aria-pressed="${FIL.cat === "jubilados"}"><span>${T`Jubilados`}</span><em>${nJub}</em></button>
+        ${nVag ? `<button class="qt-tile cat-tile" data-qt-cat="vagabundos" aria-pressed="${FIL.cat === "vagabundos"}"><span>${T`Vagabundos`}</span><em>${nVag}</em></button>` : ""}
       </div>
-      <button class="hbtn2 base-btn${FIL.base ? " on" : ""}" id="bBase" aria-pressed="${FIL.base}">${FIL.base ? T`Base` : T`Real`}</button>
-      <button class="hbtn2 filt-btn${nf ? " on" : ""}" id="bFiltros">${T`Filtros`}${nf ? `<b>${nf}</b>` : ""}</button>
-      ${hayFiltros ? `<button class="hbtn2 clr-btn" id="bLimpiarRapido" aria-label="${T`Limpiar filtros`}">×</button>` : ""}
+      <div class="qt-sub">${T`Atajos de cría`}</div>
+      <div class="qt-grid2">
+        <button class="qt-tile oro" data-qt-preset="con_pos" aria-pressed="${FIL.mutModo === "con_pos"}"><img src="img/casa/evolution.png" alt=""><span>${T`Con mutaciones +`}</span></button>
+        <button class="qt-tile oro" data-qt-preset="sin_def" aria-pressed="${FIL.mutModo === "sin_def"}"><span>${T`Sin defectos`}</span></button>
+        <button class="qt-tile oro" data-qt-preset="noEndo" aria-pressed="${FIL.noEndo}"><img src="img/casa/heart.png" alt=""><span>${T`Sin endogamia`}</span></button>
+        <button class="qt-tile oro" data-qt-preset="noTrast" aria-pressed="${FIL.noTrast}"><span>${T`Sin trastornos`}</span></button>
+      </div>
+      <div class="qt-pie">
+        <button class="qt-tile adv" id="qtAvanzado"><span>${T`Cuaderno avanzado…`}</span></button>
+        ${hayFiltros ? `<button class="qt-tile clr" id="qtLimpiar"><span>${T`Limpiar`}</span></button>` : ""}
+        <button class="qt-tile pri" id="qtListo"><span>${nResult === 1 ? T`Ver 1 gato` : T`Ver ${nResult} gatos`}</span></button>
+      </div>
     </div>
   </div>`;
 }
@@ -2024,20 +2112,23 @@ function pintarFuera() {
       const avisoMover = modoMover ? `<div class="mover-aviso"><span>${T`Modo mover · toca un gato para elegir habitación`}</span><button id="bSalirMover">${T`Salir`}</button></div>` : "";
       const cintaFiltros = htmlCintaFiltros(ss, vista.length);
       const hayAlgunFiltro = cuentaFiltrosAvanzados() > 0 || FIL.cat !== "todos";
+      const botonAjCasa = `<button class="ct-btn aj" aria-label="${T`Ajustes del panel`}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>`;
       html = `<div class="casa-top">
           <div class="casa-acc">
             <button class="ct-btn sugerir" id="bSugerir"><span>${T`Sugerir equipo`}</span>${cajaTotal.length ? `<em>${cajaTotal.length}/4</em>` : ""}</button>
             ${ss.length ? `<button class="ct-btn mover-btn${modoMover ? " on" : ""}" id="bMover" aria-pressed="${modoMover}">${T`Mover`}</button><button class="ct-btn salas${FIL.salas.length ? " on" : ""}" id="bSalas">${T`Mapa`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : ""}
           </div>
-          <div class="datos">${datos.join("")}${BOTON_AJ}</div>
+          ${botonAjCasa}
         </div>
         ${htmlHerramientas(todosCasa)}
         <div class="lista">${avisoMover}${cintaFiltros}${grupos.length ? grupos.map(([titulo, ms, oro, esCaja]) =>
             `<h3 class="grupo${esCaja ? " gr-caja" : ""}">${titulo.replace(/ · (.+)/, "")} <b>${esCaja ? `${ms.length}/4` : ms.length}</b>${!esCaja && / · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms, FIL.base) : null, ss, esCaja)).join("")}</div>`).join("")
           : hayAlgunFiltro ? `<div class="vacio"><b>${T`Sin coincidencias`}</b>${T`Ningún gato cumple los filtros activos.`}<br><button class="vacio-btn" id="bVacioLimpiar">${T`Limpiar filtros`}</button></div>`
-          : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>`;
+          : `<div class="vacio"><b>${T`No veo gatos en casa`}</b>${T`Cuando el juego guarde la partida aparecerán aquí.`}</div>`}</div>
+        ${htmlMenuRapido(todosCasa, vista.length)}`;
     }
   } else {
+    menuRapido = null;
     vista = equipoAventura();
     if (p.on_adventure) {
       if (p.adventure_coins != null) datos.push(`<span class="dato rec">${ICO_MONEDA}${p.adventure_coins}</span>`);
@@ -2053,10 +2144,11 @@ function pintarFuera() {
   el.classList.toggle("moviendo-sala", enMapaCasa);
   el.innerHTML = html;
   const li = el.querySelector(".lista"); if (li) li.scrollTop = arriba;
-  el.querySelectorAll(".dato.aj").forEach(b => b.onclick = () => abrirAjustes());
+  el.querySelectorAll(".dato.aj, .ct-btn.aj").forEach(b => b.onclick = () => { menuRapido = null; abrirAjustes(); });
   ajustarTitulo(); ajustarNombres(); vestirGatos(el);
 
   if (enMapaCasa) {
+    menuRapido = null;
     el.querySelectorAll("[data-tag-hab]").forEach(b => b.onclick = e => {
       e.stopPropagation(); vibrar(10);
       abrirTagsSala(b.dataset.tagHab, ss);
@@ -2104,6 +2196,7 @@ function pintarFuera() {
 
   el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
     if (Date.now() < noTocar) return;
+    menuRapido = null;
     const m = vista[+b.dataset.i];
     if (modoMover && casaViva && m && m.k && !m.muerto && salas().length) {
       vibrar(16);
@@ -2117,38 +2210,72 @@ function pintarFuera() {
     leerGato(m);
   });
   const bm = $("#bMover");
-  if (bm) bm.onclick = () => { vibrar(12); modoMover = !modoMover; moviendoGato = null; pintarFuera(); };
+  if (bm) bm.onclick = () => { vibrar(12); menuRapido = null; modoMover = !modoMover; moviendoGato = null; pintarFuera(); };
   const bsm = $("#bSalirMover");
   if (bsm) bsm.onclick = () => { vibrar(8); modoMover = false; moviendoGato = null; pintarFuera(); };
-  const bs = $("#bSalas"); if (bs) bs.onclick = () => { vibrar(10); if (casaViva) { viendoMapa = true; pintarFuera(); } else leerSalas(); };
-  const bg = $("#bSugerir"); if (bg) bg.onclick = () => { vibrar(12); if (hayCaja) abrirSugerencia(todosCasa); else aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida"); };
+  const bs = $("#bSalas"); if (bs) bs.onclick = () => { vibrar(10); menuRapido = null; if (casaViva) { viendoMapa = true; pintarFuera(); } else leerSalas(); };
+  const bg = $("#bSugerir"); if (bg) bg.onclick = () => { vibrar(12); menuRapido = null; if (hayCaja) abrirSugerencia(todosCasa); else aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida"); };
 
-  // Controles de ordenamiento multi-stat, mutaciones, dirección, categorías y filtros avanzados
-  el.querySelectorAll(".herr-f1 [data-st]").forEach(b => b.onclick = () => {
-    const k = b.dataset.st;
-    const idx = FIL.stats.indexOf(k);
-    if (idx >= 0) FIL.stats.splice(idx, 1); else FIL.stats.push(k);
-    guardarFil(); vibrar(8); pintarFuera();
+  // Barra rápida (Simple / Experto) y Menús Rápidos flotantes
+  el.querySelectorAll(".barra-rapida [data-cat]").forEach(b => b.onclick = () => {
+    FIL.cat = b.dataset.cat; menuRapido = null; listaScrollGuardado = 0; guardarFil(); vibrar(8); pintarFuera();
   });
-  el.querySelectorAll(".herr-f1 [data-o]").forEach(b => b.onclick = () => {
-    const o = b.dataset.o;
-    if (FIL.stats.length === 0 && FIL.ord === o) FIL.dir = -FIL.dir;
-    else { FIL.stats = []; FIL.ord = o; FIL.dir = -1; }
-    guardarFil(); vibrar(8); pintarFuera();
-  });
-  const bdir = $("#bDir");
-  if (bdir) bdir.onclick = () => { FIL.dir = -FIL.dir; guardarFil(); vibrar(8); pintarFuera(); };
-  el.querySelectorAll(".cats-tab [data-cat]").forEach(b => b.onclick = () => {
-    FIL.cat = b.dataset.cat; listaScrollGuardado = 0; guardarFil(); vibrar(8); pintarFuera();
-  });
-  const bbase = $("#bBase");
-  if (bbase) bbase.onclick = () => { FIL.base = !FIL.base; guardarFil(); vibrar(8); pintarFuera(); };
-  const bfil = $("#bFiltros");
-  if (bfil) bfil.onclick = () => { vibrar(10); abrirFiltros(todosCasa, ss, dentro); };
+  const bmo = $("#bMenuOrden");
+  if (bmo) bmo.onclick = () => { vibrar(10); menuRapido = menuRapido === "orden" ? null : "orden"; pintarFuera(); };
+  const bmf = $("#bMenuFiltros");
+  if (bmf) bmf.onclick = () => { vibrar(10); menuRapido = menuRapido === "filtros" ? null : "filtros"; pintarFuera(); };
+  const btm = $("#bToggleModo");
+  if (btm) btm.onclick = () => {
+    vibrar(12);
+    AJ.casaModo = esExperto() ? "simple" : "experto";
+    localStorage.setItem("mewAjustes", JSON.stringify(AJ));
+    menuRapido = null;
+    aplicarAjustes();
+    pintarFuera();
+  };
   const blr = $("#bLimpiarRapido");
-  if (blr) blr.onclick = () => { vibrar(10); limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
+  if (blr) blr.onclick = () => { vibrar(10); menuRapido = null; limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
   const bvl = $("#bVacioLimpiar");
-  if (bvl) bvl.onclick = () => { vibrar(10); limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
+  if (bvl) bvl.onclick = () => { vibrar(10); menuRapido = null; limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
+
+  // Acciones dentro de los Menús Rápidos (.qtray-wrap)
+  const qtw = $("#qtrayWrap");
+  if (qtw) {
+    qtw.onclick = e => { if (e.target === qtw) { vibrar(8); menuRapido = null; pintarFuera(); } };
+    qtw.querySelectorAll("[data-qt-o]").forEach(b => b.onclick = () => {
+      const o = b.dataset.qtO;
+      if (FIL.stats.length === 0 && FIL.ord === o) FIL.dir = -FIL.dir;
+      else { FIL.stats = []; FIL.ord = o; FIL.dir = -1; }
+      guardarFil(); vibrar(8); pintarFuera();
+    });
+    qtw.querySelectorAll("[data-qt-st]").forEach(b => b.onclick = () => {
+      const k = b.dataset.qtSt;
+      const idx = FIL.stats.indexOf(k);
+      if (idx >= 0) FIL.stats.splice(idx, 1); else FIL.stats.push(k);
+      guardarFil(); vibrar(8); pintarFuera();
+    });
+    const qdir = $("#qtDir");
+    if (qdir) qdir.onclick = () => { FIL.dir = -FIL.dir; guardarFil(); vibrar(8); pintarFuera(); };
+    const qbase = $("#qtBase");
+    if (qbase) qbase.onclick = () => { FIL.base = !FIL.base; guardarFil(); vibrar(8); pintarFuera(); };
+    const qlisto = $("#qtListo");
+    if (qlisto) qlisto.onclick = () => { vibrar(8); menuRapido = null; pintarFuera(); };
+    qtw.querySelectorAll("[data-qt-cat]").forEach(b => b.onclick = () => {
+      FIL.cat = b.dataset.qtCat; listaScrollGuardado = 0; guardarFil(); vibrar(8); pintarFuera();
+    });
+    qtw.querySelectorAll("[data-qt-preset]").forEach(b => b.onclick = () => {
+      const pr = b.dataset.qtPreset;
+      if (pr === "con_pos" || pr === "sin_def") FIL.mutModo = FIL.mutModo === pr ? "" : pr;
+      else if (pr === "noEndo") FIL.noEndo = !FIL.noEndo;
+      else if (pr === "noTrast") FIL.noTrast = !FIL.noTrast;
+      listaScrollGuardado = 0; guardarFil(); vibrar(8); pintarFuera();
+    });
+    const qadv = $("#qtAvanzado");
+    if (qadv) qadv.onclick = () => { vibrar(10); menuRapido = null; pintarFuera(); abrirFiltros(todosCasa, ss, dentro); };
+    const qclr = $("#qtLimpiar");
+    if (qclr) qclr.onclick = () => { vibrar(10); limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
+  }
+
   el.querySelectorAll(".cinta-filtros [data-rm]").forEach(b => b.onclick = () => {
     const rm = b.dataset.rm;
     vibrar(8);
@@ -2360,7 +2487,7 @@ function aplicarAjustes() {
 function ajustarTitulo() {
   const h = document.querySelector("#equipo .cinta h2"); if (h) encajar(h, 54, 26, 1);
   document.querySelectorAll("#equipo .dado small").forEach(s => { const a = s.offsetWidth; if (a > 144) s.style.fontSize = Math.floor(21 * 144 / a) + "px"; });
-  const b = $("#bSugerir > span"); if (b) ajustarLetra(b, 27, 19);
+  const b = $("#bSugerir > span"); if (b) ajustarLetra(b, 33, 23);
 }
 // los textos fijos que en algún idioma son más largos que su hueco
 function ajustarFijos() { encajar($("#mover b"), 42, 26, 1); document.querySelectorAll(".ajustes .op > span").forEach(s => encajar(s, 36, 24, 1)); }
@@ -2385,7 +2512,9 @@ document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forE
     if (g.dataset.k === "amoled" && MEW.setAmoledBg) MEW.setAmoledBg(b.dataset.v !== "no");
     if (g.dataset.k === "aten" && MEW.setPanelDimSecs) MEW.setPanelDimSecs(parseInt(b.dataset.v, 10) || 0);
   } catch (e) {}
-  aplicarAjustes(); despertar(); if (vivo) pintar();
+  aplicarAjustes(); despertar();
+  if (g.dataset.k === "casaModo" && !enCombate) { menuRapido = null; pintarFuera(); }
+  if (vivo) pintar();
 }));
 $("#listo").onclick = cerrarAjustes;
 { let t = null, largo = false; const p = $("#uPausa");
@@ -2748,6 +2877,7 @@ aplicarAjustes(); despertar(); fuera();
   mew.dpadCancel = () => {
     despertar();
     vibrar(8);
+    if (menuRapido) { menuRapido = null; pintarFuera(); return; }
     if (panel.classList.contains("leyendo")) { cerrar(); return; }
     if (panel.classList.contains("ds-steam")) { setDsMode(2); return; }
     if (panel.classList.contains("ds-config") || panel.classList.contains("ds-trackpad")) { setDsMode(0); mew.dpadClear(); return; }
