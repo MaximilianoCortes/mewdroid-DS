@@ -6,6 +6,17 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.6 — 2026-12-29
+**Progressive-Disclosure House UX (Unified Adaptive Bar) & Clear Origin-Room Visibility When Moving Cats**:
+- **Unified Progressive-Disclosure House Bar (`panel-web/index.html`, `panel-web/panel.js`, `panel-web/panel.css`):**
+  - Removed the artificial `Simple / Experto` mode toggle from both the House bar and panel Settings; one clean, thumb-friendly 4-button bar (`Todos`, `Aventura`, `Σ ↓ ▾`, `Filtros ▾`, plus `[ × ]` only when filters are active) now naturally scales from zero-clutter casual browsing to multi-stat sorting, breeding shortcuts, and the full advanced notebook on demand.
+  - Added `Gatitos` and `Jubilados` directly as removable filter chips in `.cinta-filtros` when selected from `Filtros ▾`.
+- **Visibility of System Status When Moving a Cat (`panel-web/panel.js`, `panel-web/panel.css`):**
+  - Reserved warm Mewgenics yellow/gold highlighting exclusively for the moving cat's true single origin zone (Room, `Afuera`, or `Caja`), removing competing yellow glows from `Dejar fuera` and `Caja` destination states.
+  - The selected cat is now always sorted first and spotlighted right inside its yellow origin zone inside a lifted golden medallion with an outgoing `↗` indicator (full dangling pose in rooms/`Afuera`, compact bust spotlight inside `Desván`/`Caja` so nothing clips even in a full 5-room house), paired with outgoing/incoming occupancy deltas (`2→1`, `0→1`, `2→3`).
+  - Fixed moving a cat currently in the Adventure Box (`Caja`) so `Caja` (not the cat's previous room) highlights as origin (`Aquí`) and tapping its previous room cleanly moves it out of the Box into that room.
+  - Refined Attic (`Desván`) interior clearance and right-sidebar header sizing (`Dejar fuera`, `Sacar de caja`) to eliminate all overlaps and ellipsis truncation in both Normal and AMOLED themes. Zero JIT cache changes (`CACHE_VERSION = 9`).
+
 ## MewDroid DS 1.2.5 — 2026-12-28
 **Spatially Stable House Navigation (`[Gatos | Mapa]` Persistent Top Bar), Attic Blueprint Fix & Removal of House Startup Power Spikes**:
 - **Rock-Solid House Navigation (`panel-web/panel.js`, `panel-web/panel.css`):**

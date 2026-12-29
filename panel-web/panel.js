@@ -15,7 +15,7 @@ addEventListener("resize", ajustar); ajustar();
 
 // Puente con Java (en un navegador normal, para probar, solo apunta lo que haría).
 const MEW = window.Mew || { tecla: k => console.log("tecla", k), vibrar: () => {}, examinar: () => false, tactica: () => false };
-const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "60", letra: "normal", lado: "der", amoled: "si", casaModo: "simple",
+const AJ = Object.assign({ anima: "si", color: "si", vib: "si", aten: "60", letra: "normal", lado: "der", amoled: "si",
   dpadUp: "mover", dpadDown: "card", dpadLeft: "fin", dpadRight: "basic" }, JSON.parse(localStorage.getItem("mewAjustes") || "{}"));
 const vibrar = ms => { if (AJ.vib !== "no") try { MEW.vibrar(Array.isArray(ms) ? ms[0] : ms); } catch (e) { } };
 const tecla = k => { try { MEW.tecla(k); } catch (e) { } };
@@ -1384,7 +1384,6 @@ function filtrarCasa(todosCasa, dentro, ss) {
   });
 }
 let menuRapido = null; // null | "orden" | "filtros"
-const esExperto = () => AJ.casaModo === "experto";
 const CAT_LABEL = () => ({
   todos: T`Todos`,
   aventura: T`Aventura`,
@@ -1419,28 +1418,14 @@ function htmlHerramientas(todosCasa) {
   const nTod = todosCasa.filter(m => !m.muerto).length;
   const nf = cuentaFiltrosAvanzados();
   const ordActivo = FIL.stats.length > 0 || FIL.ord !== "total" || FIL.dir !== -1 || FIL.base;
-  if (!esExperto()) {
-    const hayExtras = nf > 0 || (FIL.cat !== "todos" && FIL.cat !== "aventura");
-    return `<div class="barra-rapida">
-      <button class="qb-btn" data-cat="todos" aria-pressed="${FIL.cat === "todos"}"><span>${T`Todos`}</span><em>${nTod}</em></button>
-      <button class="qb-btn" data-cat="aventura" aria-pressed="${FIL.cat === "aventura"}"><span>${T`Aventura`}</span><em>${nAv}</em></button>
-      <button class="qb-btn${menuRapido === "orden" ? " abierto" : (ordActivo ? " on" : "")}" id="bMenuOrden">${resumenOrdenHtml()}<span class="qb-arr">▾</span></button>
-      <button class="qb-btn modo-btn" id="bToggleModo" aria-label="${T`Cambiar a vista Experto`}"><span>✦ ${T`Experto`}</span></button>
-      ${hayExtras ? `<button class="qb-btn clr-btn" id="bLimpiarRapido" aria-label="${T`Limpiar filtros`}">×</button>` : ""}
-    </div>`;
-  }
-  const catLbl = CAT_LABEL()[FIL.cat] || T`Todos`;
-  const catCount = FIL.cat === "todos" ? nTod
-    : FIL.cat === "aventura" ? nAv
-    : FIL.cat === "gatitos" ? todosCasa.filter(m => !m.muerto && m.gatito && !m.jub && !m.ultra).length
-    : FIL.cat === "jubilados" ? todosCasa.filter(m => !m.muerto && (m.jub || m.ultra)).length
-    : FIL.cat === "vagabundos" ? todosCasa.filter(m => !m.muerto && m.fuera).length
-    : todosCasa.filter(m => m.muerto).length;
-  const hayFiltros = nf > 0 || FIL.cat !== "todos";
+  const catExtra = FIL.cat !== "todos" && FIL.cat !== "aventura";
+  const filtroLbl = catExtra ? (CAT_LABEL()[FIL.cat] || T`Filtros`) : T`Filtros`;
+  const hayFiltros = nf > 0 || catExtra;
   return `<div class="barra-rapida">
-    <button class="qb-btn exp-trig${menuRapido === "orden" ? " abierto" : (ordActivo ? " on" : "")}" id="bMenuOrden">${resumenOrdenHtml()}<span class="qb-arr">▾</span></button>
-    <button class="qb-btn exp-trig${menuRapido === "filtros" ? " abierto" : (hayFiltros ? " on" : "")}" id="bMenuFiltros"><span>${esc(catLbl)}</span><em>${catCount}</em>${nf ? `<b>${nf}</b>` : ""}<span class="qb-arr">▾</span></button>
-    <button class="qb-btn modo-btn es-exp" id="bToggleModo" aria-label="${T`Cambiar a vista Simple`}"><span>${T`Simple`}</span></button>
+    <button class="qb-btn" data-cat="todos" aria-pressed="${FIL.cat === "todos"}"><span>${T`Todos`}</span><em>${nTod}</em></button>
+    <button class="qb-btn" data-cat="aventura" aria-pressed="${FIL.cat === "aventura"}"><span>${T`Aventura`}</span><em>${nAv}</em></button>
+    <button class="qb-btn${menuRapido === "orden" ? " abierto" : (ordActivo ? " on" : "")}" id="bMenuOrden">${resumenOrdenHtml()}<span class="qb-arr">▾</span></button>
+    <button class="qb-btn${menuRapido === "filtros" ? " abierto" : (hayFiltros ? " on" : "")}" id="bMenuFiltros"><span>${esc(filtroLbl)}</span>${nf ? `<b>${nf}</b>` : ""}<span class="qb-arr">▾</span></button>
     ${hayFiltros ? `<button class="qb-btn clr-btn" id="bLimpiarRapido" aria-label="${T`Limpiar filtros`}">×</button>` : ""}
   </div>`;
 }
@@ -1516,6 +1501,8 @@ function htmlCintaFiltros(ss, nResult) {
   if (FIL.noLes) chips.push(`<button class="fchip" data-rm="noLes">${T`Sin lesiones`} <i>×</i></button>`);
   if (FIL.minBase > 0) chips.push(`<button class="fchip" data-rm="minBase">${T`Base ≥ ${FIL.minBase}`} <i>×</i></button>`);
   if (FIL.minMut > 0) chips.push(`<button class="fchip" data-rm="minMut">${T`Mut. ≥ ${FIL.minMut}`} <i>×</i></button>`);
+  if (FIL.cat === "gatitos") chips.push(`<button class="fchip" data-rm="cat">${T`Gatitos`} <i>×</i></button>`);
+  if (FIL.cat === "jubilados") chips.push(`<button class="fchip" data-rm="cat">${T`Jubilados`} <i>×</i></button>`);
   if (FIL.cat === "vagabundos") chips.push(`<button class="fchip" data-rm="cat">${T`Vagabundos`} <i>×</i></button>`);
   if (FIL.cat === "muertos") chips.push(`<button class="fchip" data-rm="cat">${T`Muertos`} <i>×</i></button>`);
   FIL.muts.forEach(id => {
@@ -1902,19 +1889,42 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
   const moviendo = !!m;
   const topIds = moviendo && !m.gatito && !m.muerto ? new Set(parejas(m).map(x => String(x.o.k))) : new Set();
   const dentroCaja = moviendo && m.k && enCaja.has(String(m.k));
-  const enCajaList = todosCasa.filter(o => o.k && enCaja.has(String(o.k))).slice(0, 4);
-  const fueraList = todosCasa.filter(o => !o.muerto && o.fuera && !(o.k && enCaja.has(String(o.k))));
+  const esGatoMov = o => moviendo && o && m && String(o.k) === String(m.k);
+  const ponerPrimero = arr => {
+    if (!moviendo) return arr;
+    const idx = arr.findIndex(esGatoMov);
+    if (idx <= 0) return arr;
+    return [arr[idx], ...arr.slice(0, idx), ...arr.slice(idx + 1)];
+  };
+  const caraMapa = (o, w, h, sc, compacto = false) => esGatoMov(o)
+    ? `<span class="zr-moviendo${compacto ? " chico" : ""}">${
+        compacto
+          ? gatoHtml(o.g, o.cl, Math.round(w * 1.16), Math.round(h * 1.16), +(sc * 1.15).toFixed(2), "data-busto")
+          : gatoHtml(o.g, o.cl, 108, 96, .58, 'data-pose="dragging" data-suelo="14"')
+      }<i class="zr-mov-ico" aria-hidden="true">↗</i></span>`
+    : gatoHtml(o.g, o.cl, w, h, sc, "data-busto");
+
+  const enCajaList = ponerPrimero(todosCasa.filter(o => o.k && enCaja.has(String(o.k)))).slice(0, 4);
+  const fueraRaw = todosCasa.filter(o => !o.muerto && o.fuera && !(o.k && enCaja.has(String(o.k))));
+  const esFueraActual = moviendo && !dentroCaja && m.fuera;
+  const fueraList = esFueraActual
+    ? ponerPrimero(fueraRaw.some(esGatoMov) ? fueraRaw : [m, ...fueraRaw])
+    : fueraRaw;
 
   const zonaSala = (s, extraCls = "", estiloPos = "", maxCaras = 3) => {
     if (!s) return "";
-    const esActual = moviendo && m.habKey === s.hab;
+    const esTecho = extraCls.includes("techo");
+    const esActual = moviendo && !dentroCaja && !m.fuera && m.habKey === s.hab;
     const elegida = FIL.salas.includes(s.hab);
     const et = etiquetaSala(s.hab, ss);
-    const ocup = todosCasa.filter(o => !o.muerto && o.habKey === s.hab && !(o.k && enCaja.has(String(o.k))));
+    const ocupBase = todosCasa.filter(o => !o.muerto && o.habKey === s.hab && !(o.k && enCaja.has(String(o.k))));
+    const ocup = esActual
+      ? ponerPrimero(ocupBase.some(esGatoMov) ? ocupBase : [m, ...ocupBase])
+      : ocupBase;
     const nActual = ocup.length;
     const nMachos = ocup.filter(o => o.sx === 0).length;
     const nHembras = ocup.filter(o => o.sx === 1).length;
-    const nTras = !moviendo || esActual ? nActual : nActual + 1;
+    const nTras = !moviendo ? nActual : esActual ? Math.max(0, nActual - 1) : nActual + 1;
     const penAhora = Math.max(0, nActual - 4), penTras = Math.max(0, nTras - 4);
     const comTras = s.v[0] - (penTras - penAhora);
     const comBaja = moviendo && !esActual && comTras < s.v[0];
@@ -1924,7 +1934,9 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
 
     let notaHtml = "", estadoCls = "";
     if (moviendo) {
-      if (m.gatito) {
+      if (esActual) {
+        notaHtml = `<span class="zr-nota origen">${esc(m.nombre)} ↗</span>`;
+      } else if (m.gatito) {
         notaHtml = `<span class="zr-nota neutro">${T`Gatito`}</span>`;
       } else if (!m.muerto && partida && partida.ped && m.base) {
         const mates = ocup
@@ -1953,18 +1965,19 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     if (et.nota) tagSlips.push(`<span class="zr-rtag nota">${esc(et.nota)}</span>`);
     et.objs.slice(0, 2).forEach(t => tagSlips.push(`<span class="zr-rtag" style="--tc:${t.col}"><img src="${t.ic}" alt="">${esc(t.n)}</span>`));
 
-    const caras = ocup.slice(0, maxCaras).map(o =>
-      gatoHtml(o.g, o.cl, 74, 66, .44, "data-busto")).join("")
+    const cw = esTecho ? 64 : 78, ch = esTecho ? 58 : 70, csc = esTecho ? .40 : .47;
+    const caras = ocup.slice(0, maxCaras).map(o => caraMapa(o, cw, ch, csc, esTecho)).join("")
       + (ocup.length > maxCaras ? `<span class="zr-mas">+${ocup.length - maxCaras}</span>` : "");
 
     const tintStyle = et.color ? `--rc:${et.color};` : "";
+    const contTexto = moviendo ? `${nActual}→${nTras}` : `${nActual}`;
     return `<div class="bp-sala ${extraCls}${esActual ? " actual" : ""}${comBaja ? " llena" : ""}${estadoCls}${elegida ? " elegida" : ""}${et.color ? " con-tint" : ""}" role="button" tabindex="0" data-hab="${esc(s.hab)}" style="${tintStyle}${estiloPos}">
       <div class="zr-top">
         <div class="zr-head">
           <span class="zr-rot"><b>${esc(et.base)}</b>${esActual ? `<em>${T`Aquí`}</em>` : ""}</span>
           <button class="zr-edit" type="button" data-tag-hab="${esc(s.hab)}" aria-label="${T`Etiquetar ${esc(et.base)}`}">${ICO_EDIT}</button>
         </div>
-        <span class="zr-cont${comBaja || nActual > 4 ? " lleno" : ""}"><b>${nActual}${moviendo && !esActual ? `→${nTras}` : ""}</b>${sexosHtml}</span>
+        <span class="zr-cont${comBaja || nActual > 4 ? " lleno" : ""}"><b>${contTexto}</b>${sexosHtml}</span>
       </div>
       ${tagSlips.length ? `<div class="zr-rtags">${tagSlips.join("")}</div>` : ""}
       <div class="zr-medio">
@@ -1984,9 +1997,9 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
 
   const techoHtml = attic
     ? `<div class="bp-techo-wrap">
-        <svg class="bp-techo-svg" viewBox="0 0 880 226" preserveAspectRatio="none" aria-hidden="true">
-          <polygon points="440,10 18,90 18,224 862,224 862,90" fill="rgba(255,255,255,0.08)" stroke="rgba(244,248,252,0.94)" stroke-width="5" stroke-linejoin="round"/>
-          <polyline points="2,94 440,8 878,94" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+        <svg class="bp-techo-svg" viewBox="0 0 880 264" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points="440,10 18,86 18,262 862,262 862,86" fill="rgba(255,255,255,0.08)" stroke="rgba(244,248,252,0.94)" stroke-width="5" stroke-linejoin="round"/>
+          <polyline points="2,90 440,8 878,90" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
         </svg>
         ${zonaSala(attic, "techo", "", 4)}
       </div>`
@@ -2002,17 +2015,19 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
   }</div>`).join("");
 
   // Zona exterior derecha: patio/afuera + caja de aventura
-  const esFueraActual = moviendo && m.fuera;
   const puedeFuera = moviendo ? (esFueraActual || hayFuera) : fueraList.length > 0;
-  const carasFuera = fueraList.slice(0, 3).map(o => gatoHtml(o.g, o.cl, 72, 64, .42, "data-busto")).join("")
+  const carasFuera = fueraList.slice(0, 3).map(o => caraMapa(o, 78, 70, .47, false)).join("")
     + (fueraList.length > 3 ? `<span class="zr-mas">+${fueraList.length - 3}</span>` : "");
   const etFuera = etiquetaSala("__OUTSIDE__", ss);
+  const contFuera = moviendo
+    ? (esFueraActual ? `${fueraList.length}→${Math.max(0, fueraList.length - 1)}` : (hayFuera ? `${fueraList.length}→${fueraList.length + 1}` : `${fueraList.length}`))
+    : `${fueraList.length}`;
   const patioInner = `<div class="zr-top">
       <div class="zr-head">
         <span class="zr-rot"><b>${moviendo && hayFuera && !esFueraActual ? T`Dejar fuera` : T`Afuera`}</b>${esFueraActual ? `<em>${T`Aquí`}</em>` : ""}</span>
         <button class="zr-edit" type="button" data-tag-hab="__OUTSIDE__" aria-label="${T`Etiquetar ${T`Afuera`}`}">${ICO_EDIT}</button>
       </div>
-      <span class="zr-cont"><b>${fueraList.length}</b></span>
+      <span class="zr-cont"><b>${contFuera}</b></span>
     </div>
     ${etFuera.nota || etFuera.objs.length ? `<div class="zr-rtags">${etFuera.nota ? `<span class="zr-rtag nota">${esc(etFuera.nota)}</span>` : ""}${etFuera.objs.slice(0, 1).map(t => `<span class="zr-rtag" style="--tc:${t.col}"><img src="${t.ic}" alt="">${esc(t.n)}</span>`).join("")}</div>` : ""}
     <div class="zr-gatos">${carasFuera || `<span class="zr-vacio">${moviendo && hayFuera && !esFueraActual ? T`Toca para sacar fuera` : T`Sin vagabundos`}</span>`}</div>`;
@@ -2021,15 +2036,15 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     : `<div class="bp-patio-box pasiva">${patioInner}</div>`;
 
   const puedeCaja = moviendo && !m.jub && !m.ultra && !m.gatito && !m.muerto && hayCaja && (dentroCaja || enCaja.size < 4);
-  const carasCaja = enCajaList.slice(0, 4).map(o => gatoHtml(o.g, o.cl, 64, 58, .38, "data-busto")).join("");
+  const carasCaja = enCajaList.slice(0, 4).map(o => caraMapa(o, 64, 58, .39, true)).join("");
   const cajaInner = `<div class="zr-top">
-      <span class="zr-rot caja-rot"><b>${moviendo && dentroCaja ? T`Sacar de caja` : T`Caja`}</b></span>
+      <span class="zr-rot caja-rot"><b>${moviendo && dentroCaja ? T`Sacar de caja` : T`Caja`}</b>${dentroCaja ? `<em>${T`Aquí`}</em>` : ""}</span>
       <span class="zr-cont"><b>${enCaja.size}/4</b></span>
     </div>
     <div class="zr-gatos">${carasCaja || `<span class="zr-vacio">${hayCaja ? T`libre` : T`Hoy no hay caja`}</span>`}</div>`;
   const cajaHtml = puedeCaja
-    ? `<button class="bp-caja${dentroCaja ? " sacar" : " destino"}" id="bMoverCaja">${cajaInner}</button>`
-    : `<div class="bp-caja${hayCaja ? "" : " apagada"}">${cajaInner}</div>`;
+    ? `<button class="bp-caja${dentroCaja ? " actual sacar" : " destino"}" id="bMoverCaja">${cajaInner}</button>`
+    : `<div class="bp-caja${dentroCaja ? " actual" : ""}${hayCaja ? "" : " apagada"}">${cajaInner}</div>`;
 
   const barraSup = moviendo ? (() => {
     const bSum = m.base ? suma(m.base) : 0;
@@ -2212,7 +2227,8 @@ function pintarFuera() {
       el.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => {
         const hab = b.dataset.hab;
         if (!hab) return;
-        if ((hab === "__OUTSIDE__" && m.fuera) || hab === m.habKey) { vibrar(8); moviendoGato = null; pintarFuera(); return; }
+        const enC = m.k && enCaja.has(String(m.k));
+        if (!enC && ((hab === "__OUTSIDE__" && m.fuera) || hab === m.habKey)) { vibrar(8); moviendoGato = null; pintarFuera(); return; }
         vibrar(20);
         moverCatASala(m, hab);
         moviendoGato = null;
@@ -2262,7 +2278,7 @@ function pintarFuera() {
   const bsm = $("#bSalirMover");
   if (bsm) bsm.onclick = () => { vibrar(8); modoMover = false; moviendoGato = null; pintarFuera(); };
 
-  // Barra rápida (Simple / Experto) y Menús Rápidos flotantes
+  // Barra rápida unificada (divulgación progresiva) y Menús Rápidos flotantes
   el.querySelectorAll(".barra-rapida [data-cat]").forEach(b => b.onclick = () => {
     FIL.cat = b.dataset.cat; menuRapido = null; listaScrollGuardado = 0; guardarFil(); vibrar(8); pintarFuera();
   });
@@ -2270,15 +2286,6 @@ function pintarFuera() {
   if (bmo) bmo.onclick = () => { vibrar(10); menuRapido = menuRapido === "orden" ? null : "orden"; pintarFuera(); };
   const bmf = $("#bMenuFiltros");
   if (bmf) bmf.onclick = () => { vibrar(10); menuRapido = menuRapido === "filtros" ? null : "filtros"; pintarFuera(); };
-  const btm = $("#bToggleModo");
-  if (btm) btm.onclick = () => {
-    vibrar(12);
-    AJ.casaModo = esExperto() ? "simple" : "experto";
-    localStorage.setItem("mewAjustes", JSON.stringify(AJ));
-    menuRapido = null;
-    aplicarAjustes();
-    pintarFuera();
-  };
   const blr = $("#bLimpiarRapido");
   if (blr) blr.onclick = () => { vibrar(10); menuRapido = null; limpiarFiltrosAvanzados(); listaScrollGuardado = 0; pintarFuera(); };
   const bvl = $("#bVacioLimpiar");
@@ -2559,7 +2566,6 @@ document.querySelectorAll(".seg").forEach(g => g.querySelectorAll("button").forE
     if (g.dataset.k === "aten" && MEW.setPanelDimSecs) MEW.setPanelDimSecs(parseInt(b.dataset.v, 10) || 0);
   } catch (e) {}
   aplicarAjustes(); despertar();
-  if (g.dataset.k === "casaModo" && !enCombate) { menuRapido = null; pintarFuera(); }
   if (vivo) pintar();
 }));
 $("#listo").onclick = cerrarAjustes;
