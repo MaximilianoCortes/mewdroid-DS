@@ -212,12 +212,12 @@ static void arena_free(void *p, size_t bytes)
 uint64_t w64_arena_live(void) { return g_arena_live; }
 
 /* Release idle warm memfd arena pages back to the OS via FALLOC_FL_PUNCH_HOLE.
- * aggressive=0: settle down to a 16 MB steady-state warm working set (after boot loading).
+ * aggressive=0: settle down to a 32 MB steady-state warm working set (after boot & House load).
  * aggressive=1: release all idle warm runs (Android onTrimMemory / background / lid-close). */
 size_t w64_arena_trim(int aggressive)
 {
     if (__atomic_load_n(&g_arena_state, __ATOMIC_ACQUIRE) <= 0 || g_arena_fd < 0) return 0;
-    uint64_t keep_budget = aggressive ? 0ull : (16ull << 20);
+    uint64_t keep_budget = aggressive ? 0ull : (32ull << 20);
     struct run drop[WARM_CAP_SLOTS];
     int ndrop = 0;
     uint64_t reclaimed = 0;

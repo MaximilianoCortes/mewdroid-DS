@@ -458,11 +458,11 @@ static void SDL_GL_SwapWindow_(CPU *c)
     hint_frame(now);
     int trim_req = __builtin_expect(__atomic_load_n(&g_gl_trim_req, __ATOMIC_ACQUIRE), 0)
         ? __atomic_exchange_n(&g_gl_trim_req, 0, __ATOMIC_ACQ_REL) : 0;
-    if (__builtin_expect(g_frames == 600 || trim_req, 0)) {
+    if (__builtin_expect(g_frames == 1200 || trim_req, 0)) {
         extern size_t w64_arena_trim(int aggressive) __attribute__((weak));
         extern void w64_gl_es_trim_scratch(void) __attribute__((weak));
         extern void mew_tess_trim(void) __attribute__((weak));
-        if (g_frames == 600 && w64_arena_trim) w64_arena_trim(0);
+        if (g_frames == 1200 && w64_arena_trim) w64_arena_trim(0);
         if (w64_gl_es_trim_scratch) w64_gl_es_trim_scratch();
         if (mew_tess_trim) mew_tess_trim();
     }

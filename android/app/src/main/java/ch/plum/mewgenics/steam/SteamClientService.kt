@@ -648,14 +648,6 @@ object SteamClientService {
 
                 db.replaceCachedAchievements(cachedAchs)
                 db.replaceCachedStats(cachedStats)
-                val iconsToWarm = ArrayList<String>(cachedAchs.size)
-                for (a in cachedAchs) {
-                    val ic = if (a.unlocked) a.icon else a.iconGray.ifEmpty { a.icon }
-                    if (ic.isNotEmpty()) iconsToWarm += ic
-                }
-                if (iconsToWarm.isNotEmpty()) {
-                    SteamIconCache.prefetchIconsAsync(ctx, iconsToWarm, null)
-                }
                 SteamNativeBridge.notifyStatsReady(ok = true, steamId64 = sid)
 
                 // 4. Flush any pending offline unlocks/stats immediately

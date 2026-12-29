@@ -6,6 +6,15 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.5 — 2026-12-28
+**Spatially Stable House Navigation (`[Gatos | Mapa]` Persistent Top Bar), Attic Blueprint Fix & Removal of House Startup Power Spikes**:
+- **Rock-Solid House Navigation (`panel-web/panel.js`, `panel-web/panel.css`):**
+  - Replaced the morphing House/Map headers (and the teleporting `Lista` button) with one permanent `108 px` top navigation bar (`[ Gatos | Mapa ]` segmented switcher + `[ Mover ]` + `[ Sugerir equipo ]` + `[ ⚙ ]`) pinned at the exact same coordinates across Cat List, Room Map, and Move modes in both Normal and AMOLED themes.
+  - Aligned the Room Map contextual bar to the exact same `top: 108 px, height: 88 px` slot as the Cat List quick bar (with `Ver todas` when filtered + `Detalles`), added natural `B`-button back-stepping through Move/Map states, and fixed Attic (`Desván`) top padding so the sloped roof polygon never clips the title or cat counter.
+- **Eliminated Gameplay Startup Power Spikes (`SteamClientService.kt`, `gl_bridge.c`, `k32_sync.c`):**
+  - Removed eager 326-icon HTTPS background prefetching from game startup (`requestAndMergeUserStats()`) so entering the House never triggers 4-way TLS/Wi-Fi + flash I/O bursts during gameplay; achievement artwork now downloads strictly on demand when opening Achievements (or single-icon for live unlock toasts).
+  - Delayed gentle post-boot arena trimming to frame `1200` with a `32 MB` steady-state warm keep budget (preventing mid-House-load page-fault bursts) while keeping `CACHE_VERSION = 9` unchanged so updating from `v1.2.3`/`v1.2.4` requires zero JIT cache rebuild.
+
 ## MewDroid DS 1.2.4 — 2026-12-28
 **Unified Mewgenics Art Direction & Palette Across Launcher Achievements, Bottom-Screen Steam HUD & Top-Screen Unlock Toast**:
 - **Native Mewgenics Sketchbook Palette in Launcher Achievements (`SteamUiController.kt`):**

@@ -1878,6 +1878,26 @@ function construirFilasPlano(ss) {
   return { attic, filas };
 }
 
+function htmlCasaTop(todosCasa, ss, enMapa, moviendo) {
+  const cajaN = todosCasa.filter(o => o.k && enCaja.has(String(o.k))).length;
+  const conMapa = ss.length > 0 && casaViva;
+  const botonAjCasa = `<button class="ct-btn aj" aria-label="${T`Ajustes del panel`}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>`;
+  const seg = conMapa
+    ? `<div class="casa-seg" role="tablist">
+         <button class="cs-tab${!enMapa ? " on" : ""}" id="bVistaGatos" role="tab" aria-selected="${!enMapa}">${T`Gatos`}</button>
+         <button class="cs-tab${enMapa ? " on" : ""}" id="bVistaMapa" role="tab" aria-selected="${enMapa}">${T`Mapa`}${FIL.salas.length ? `<i class="cs-dot" aria-hidden="true"></i>` : ""}</button>
+       </div>`
+    : (ss.length ? `<button class="ct-btn salas${FIL.salas.length ? " on" : ""}" id="bSalas">${T`Mapa`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : "");
+  return `<div class="casa-top">
+      <div class="casa-acc">
+        ${seg}
+        ${ss.length ? `<button class="ct-btn mover-btn${modoMover || moviendo ? " on" : ""}" id="bMover" aria-pressed="${modoMover || moviendo}">${T`Mover`}</button>` : ""}
+        <button class="ct-btn sugerir" id="bSugerir"><span>${T`Sugerir equipo`}</span>${cajaN ? `<em>${cajaN}/4</em>` : ""}</button>
+      </div>
+      ${botonAjCasa}
+    </div>`;
+}
+
 function htmlMapaCasa(m, todosCasa, ss, datos) {
   const moviendo = !!m;
   const topIds = moviendo && !m.gatito && !m.muerto ? new Set(parejas(m).map(x => String(x.o.k))) : new Set();
@@ -2028,20 +2048,17 @@ function htmlMapaCasa(m, todosCasa, ss, datos) {
     </div>`;
   })() : (() => {
     const vivosCasa = todosCasa.filter(o => !o.muerto).length;
-    return `<div class="mapa-barra papel-barra">
-      <div class="mp-res">
+    return `<div class="barra-rapida mapa-sub">
+      <div class="mp-sub-info">
         <b>${T`Toca una sala para filtrar`}</b>
         <span>${vivosCasa === 1 ? T`1 gato` : T`${vivosCasa} gatos`} · ${CASA_IC("appeal")} ${atractivo(ss)} · <i class="mp-ed">${ICO_EDIT} ${T`Etiquetar`}</i></span>
       </div>
-      <div class="mp-acc">
-        <button class="mp-btn" id="bMapaDetalles">${T`Detalles`}</button>
-        <button class="mp-btn oro" id="bMapaMover">${T`Mover`}</button>
-        <button class="mp-btn oscuro" id="bCerrarMapa">${T`Lista`}</button>
-      </div>
+      ${FIL.salas.length ? `<button class="qb-btn on mp-sub-btn" id="bMapaVerTodas">${T`Ver todas`}</button>` : ""}
+      <button class="qb-btn mp-sub-btn" id="bMapaDetalles">${T`Detalles`}</button>
     </div>`;
   })();
 
-  return `<div class="cabecera mapa-cab"><div class="cinta"><h2>${moviendo ? T`Llevando a ${esc(m.nombre)}` : T`Mapa de la casa`}</h2></div><div class="datos">${datos.join("")}${BOTON_AJ}</div></div>
+  return `${htmlCasaTop(todosCasa, ss, true, moviendo)}
     ${barraSup}
     <div class="bp-escena${filas.length <= 1 ? " baja-casa" : ""}">
       <div class="bp-casa">
@@ -2126,14 +2143,7 @@ function pintarFuera() {
       const avisoMover = modoMover ? `<div class="mover-aviso"><span>${T`Modo mover · toca un gato para elegir habitación`}</span><button id="bSalirMover">${T`Salir`}</button></div>` : "";
       const cintaFiltros = htmlCintaFiltros(ss, vista.length);
       const hayAlgunFiltro = cuentaFiltrosAvanzados() > 0 || FIL.cat !== "todos";
-      const botonAjCasa = `<button class="ct-btn aj" aria-label="${T`Ajustes del panel`}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg></button>`;
-      html = `<div class="casa-top">
-          <div class="casa-acc">
-            <button class="ct-btn sugerir" id="bSugerir"><span>${T`Sugerir equipo`}</span>${cajaTotal.length ? `<em>${cajaTotal.length}/4</em>` : ""}</button>
-            ${ss.length ? `<button class="ct-btn mover-btn${modoMover ? " on" : ""}" id="bMover" aria-pressed="${modoMover}">${T`Mover`}</button><button class="ct-btn salas${FIL.salas.length ? " on" : ""}" id="bSalas">${T`Mapa`}<span>${CASA_IC("appeal")}${atractivo(ss)}</span></button>` : ""}
-          </div>
-          ${botonAjCasa}
-        </div>
+      html = `${htmlCasaTop(todosCasa, ss, false, false)}
         ${htmlHerramientas(todosCasa)}
         <div class="lista">${avisoMover}${cintaFiltros}${grupos.length ? grupos.map(([titulo, ms, oro, esCaja]) =>
             `<h3 class="grupo${esCaja ? " gr-caja" : ""}">${titulo.replace(/ · (.+)/, "")} <b>${esCaja ? `${ms.length}/4` : ms.length}</b>${!esCaja && / · /.test(titulo) ? `<small>${titulo.split(" · ")[1]}</small>` : ""}</h3><div class="rejilla">${ms.map(m => balda(m, vista.indexOf(m), oro ? mejores(ms, FIL.base) : null, ss, esCaja)).join("")}</div>`).join("")
@@ -2160,6 +2170,34 @@ function pintarFuera() {
   const li = el.querySelector(".lista"); if (li) li.scrollTop = arriba;
   el.querySelectorAll(".dato.aj, .ct-btn.aj").forEach(b => b.onclick = () => { menuRapido = null; abrirAjustes(); });
   ajustarTitulo(); ajustarNombres(); vestirGatos(el);
+
+  // Navegación superior permanente de la casa: exactamente los mismos botones y posiciones en Gatos, Mapa y Mover
+  if (av === false) {
+    const bvg = $("#bVistaGatos");
+    if (bvg) bvg.onclick = () => {
+      vibrar(8); menuRapido = null;
+      if (enMapaCasa || moviendoGato) { moviendoGato = null; viendoMapa = false; pintarFuera(); }
+      else { const l = el.querySelector(".lista"); if (l && l.scrollTop > 0) l.scrollTo({ top: 0, behavior: "smooth" }); }
+    };
+    const bvm = $("#bVistaMapa");
+    if (bvm) bvm.onclick = () => {
+      vibrar(10); menuRapido = null;
+      if (moviendoGato) { moviendoGato = null; viendoMapa = true; pintarFuera(); }
+      else if (!viendoMapa) { viendoMapa = true; pintarFuera(); }
+    };
+    const bs = $("#bSalas");
+    if (bs) bs.onclick = () => { vibrar(10); menuRapido = null; if (casaViva) { viendoMapa = true; pintarFuera(); } else leerSalas(); };
+    const bm = $("#bMover");
+    if (bm) bm.onclick = () => {
+      vibrar(12); menuRapido = null;
+      if (moviendoGato) { moviendoGato = null; modoMover = true; viendoMapa = false; }
+      else if (viendoMapa) { modoMover = true; viendoMapa = false; }
+      else { modoMover = !modoMover; }
+      pintarFuera();
+    };
+    const bg = $("#bSugerir");
+    if (bg) bg.onclick = () => { vibrar(12); menuRapido = null; if (hayCaja) abrirSugerencia(todosCasa); else aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida"); };
+  }
 
   if (enMapaCasa) {
     menuRapido = null;
@@ -2188,12 +2226,10 @@ function pintarFuera() {
         pintarFuera();
       };
     } else {
-      const bcm = $("#bCerrarMapa");
-      if (bcm) bcm.onclick = () => { vibrar(8); viendoMapa = false; pintarFuera(); };
       const bmd = $("#bMapaDetalles");
       if (bmd) bmd.onclick = () => { vibrar(8); leerSalas(); };
-      const bmm = $("#bMapaMover");
-      if (bmm) bmm.onclick = () => { vibrar(12); modoMover = true; viendoMapa = false; pintarFuera(); };
+      const bvt = $("#bMapaVerTodas");
+      if (bvt) bvt.onclick = () => { vibrar(8); FIL.salas = []; guardarFil(); listaScrollGuardado = 0; viendoMapa = false; pintarFuera(); };
       el.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => {
         const hab = b.dataset.hab;
         if (!hab) return;
@@ -2223,12 +2259,8 @@ function pintarFuera() {
     vibrar(8);
     leerGato(m);
   });
-  const bm = $("#bMover");
-  if (bm) bm.onclick = () => { vibrar(12); menuRapido = null; modoMover = !modoMover; moviendoGato = null; pintarFuera(); };
   const bsm = $("#bSalirMover");
   if (bsm) bsm.onclick = () => { vibrar(8); modoMover = false; moviendoGato = null; pintarFuera(); };
-  const bs = $("#bSalas"); if (bs) bs.onclick = () => { vibrar(10); menuRapido = null; if (casaViva) { viendoMapa = true; pintarFuera(); } else leerSalas(); };
-  const bg = $("#bSugerir"); if (bg) bg.onclick = () => { vibrar(12); menuRapido = null; if (hayCaja) abrirSugerencia(todosCasa); else aviso(T`Hoy no hay caja`, T`Termina el día para tener otra`, "caida"); };
 
   // Barra rápida (Simple / Experto) y Menús Rápidos flotantes
   el.querySelectorAll(".barra-rapida [data-cat]").forEach(b => b.onclick = () => {
@@ -3009,6 +3041,9 @@ aplicarAjustes(); despertar(); fuera();
     vibrar(8);
     if (menuRapido) { menuRapido = null; pintarFuera(); return; }
     if (panel.classList.contains("leyendo")) { cerrar(); return; }
+    if (moviendoGato) { moviendoGato = null; pintarFuera(); return; }
+    if (viendoMapa) { viendoMapa = false; pintarFuera(); return; }
+    if (modoMover) { modoMover = false; pintarFuera(); return; }
     if (panel.classList.contains("ds-steam")) { setDsMode(2); return; }
     if (panel.classList.contains("ds-config") || panel.classList.contains("ds-trackpad")) { setDsMode(0); mew.dpadClear(); return; }
     if (panel.classList.contains("apuntando")) { soltarCarta(); mew.dpadClear(); return; }

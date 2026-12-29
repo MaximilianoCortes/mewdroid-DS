@@ -380,29 +380,51 @@ canvas.gato.ya { opacity: 1; }
 }
 .casa .desvan { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* fila superior de casa: 4 botones grandes táctiles estilo Mewgenics (los recursos Día/monedas/comida ya están arriba) */
+/* fila superior permanente de casa: [Gatos | Mapa] + Mover + Sugerir equipo + ⚙ — NUNCA salta ni cambia de sitio */
 .casa-top {
   position: absolute; left: 0; right: 0; top: 0; height: 108px; padding: 10px 14px;
-  display: flex; align-items: center; gap: 10px; z-index: 4;
-  background: linear-gradient(rgba(18, 14, 12, 0.46), rgba(18, 14, 12, 0.14));
+  display: flex; align-items: center; gap: 10px; z-index: 5;
+  background: linear-gradient(rgba(18, 14, 12, 0.56), rgba(18, 14, 12, 0.22));
 }
 .casa-acc { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.casa-seg {
+  flex: 1.48 1 0; min-width: 0; height: 88px; padding: 6px;
+  display: flex; align-items: stretch; gap: 6px;
+  background: #231d1b; border: 4px solid #0e0b0a;
+  clip-path: polygon(.8% 3%, 99.4% 0, 99.2% 97%, 0 100%);
+}
+.cs-tab {
+  flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 31px; line-height: 1; white-space: nowrap; padding: 0 10px 3px;
+  background: #d8d1c5; color: #2b2420;
+  clip-path: polygon(1.6% 4%, 99% 0, 98.4% 96%, 0 100%);
+  transition: transform .08s, background-color .1s, color .1s;
+}
+.cs-tab:active { transform: scale(.96); }
+.cs-tab.on {
+  background: var(--oro); color: #0e0b0a;
+  box-shadow: inset 0 0 0 3.5px #0e0b0a;
+}
+.cs-dot {
+  flex: none; width: 12px; height: 12px; border-radius: 50%;
+  background: #b03a2e; border: 2px solid #0e0b0a; display: inline-block;
+}
 .ct-btn {
-  height: 88px; padding: 0 18px 4px; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  font-size: 32px; line-height: 1; white-space: nowrap; color: #0e0b0a;
+  height: 88px; padding: 0 16px 4px; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  font-size: 31px; line-height: 1; white-space: nowrap; color: #0e0b0a;
   background: url(img/papel/tira.webp) center / 100% 100%; transition: transform .08s;
 }
 .ct-btn:active { transform: scale(.95); }
-.ct-btn.sugerir { flex: 1.35 1 0; min-width: 0; transform: rotate(-.4deg); }
+.ct-btn.sugerir { flex: 1.2 1 0; min-width: 0; transform: rotate(-.35deg); }
 .ct-btn.sugerir > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ct-btn.sugerir em {
   flex: none; font-style: normal; font-size: 23px; line-height: 1; padding: 4px 10px 5px;
   background: #0e0b0a; color: var(--oro); clip-path: polygon(3% 4%, 98% 0, 97% 96%, 0 100%);
 }
-.ct-btn.mover-btn { flex: 1 1 0; min-width: 0; transform: rotate(.35deg); }
+.ct-btn.mover-btn { flex: .82 1 0; min-width: 0; transform: rotate(.3deg); }
 .ct-btn.mover-btn.on {
   background: var(--oro); color: #000;
-  clip-path: polygon(2% 4%, 99% 0, 98% 96%, 0 100%); box-shadow: inset 0 0 0 4px #000; transform: rotate(-.4deg);
+  clip-path: polygon(2% 4%, 99% 0, 98% 96%, 0 100%); box-shadow: inset 0 0 0 4px #000; transform: rotate(-.35deg);
 }
 .ct-btn.salas { flex: 1.05 1 0; min-width: 0; gap: 9px; transform: rotate(-.3deg); }
 .ct-btn.salas span { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 28px; }
@@ -414,13 +436,20 @@ canvas.gato.ya { opacity: 1; }
 .ct-btn.aj { flex: 0 0 92px; width: 92px; padding: 0; background: var(--papel); clip-path: polygon(3% 4%, 98% 0, 100% 95%, 0 100%); transform: rotate(.4deg); }
 .ct-btn.aj svg { width: 46px; height: 46px; fill: none; stroke: #0e0b0a; stroke-width: 2.8; stroke-linecap: round; }
 
-/* barra rápida escalonada (Simple para novatos / Menús rápidos para expertos, botones grandes táctiles) */
+/* barra rápida escalonada (Simple para novatos / Menús rápidos para expertos / contexto estable en Mapa) */
 .barra-rapida {
   position: absolute; left: 0; right: 0; top: 108px; height: 88px; padding: 6px 14px;
   display: flex; align-items: stretch; gap: 10px; z-index: 4;
   background: rgba(34, 28, 26, 0.88); border-top: 3px solid #161211; border-bottom: 4px solid #161211;
   box-shadow: inset 0 2px 0 rgba(255, 245, 232, 0.06);
 }
+.barra-rapida.mapa-sub { align-items: center; background: rgba(24, 30, 36, 0.88); }
+.mp-sub-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 8px; }
+.mp-sub-info b { font-size: 27px; line-height: 1.05; color: #f4eee2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-sub-info span { display: flex; align-items: center; gap: 8px; font-size: 22px; line-height: 1; color: #cfc6b9; white-space: nowrap; }
+.mp-sub-info .ci { width: 24px; height: 24px; object-fit: contain; filter: brightness(0) invert(.92); }
+.mp-sub-info .mp-ed { color: var(--oro); }
+.qb-btn.mp-sub-btn { flex: 0 0 auto; height: 68px; padding: 0 24px 3px; font-size: 27px; }
 .qb-btn {
   flex: 1 1 0; min-width: 0; padding: 0 16px 3px;
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
@@ -681,10 +710,10 @@ canvas.gato.ya { opacity: 1; }
 .mp-btn.oscuro { background: #0e0b0a; color: #fff; }
 .mp-btn:active { transform: scale(.95); }
 
-.bp-escena { position: absolute; left: 0; right: 0; top: 264px; bottom: 0; overflow: hidden; }
-.mapa-barra + .bp-escena { top: 210px; }
+.bp-escena { position: absolute; left: 0; right: 0; top: 256px; bottom: 0; overflow: hidden; }
+.mapa-sub + .bp-escena, .mapa-barra + .bp-escena { top: 198px; }
 .bp-casa { position: absolute; left: 16px; width: 880px; top: 8px; bottom: 16px; display: flex; flex-direction: column; justify-content: center; z-index: 2; }
-.bp-techo-wrap { position: relative; height: 220px; flex: none; }
+.bp-techo-wrap { position: relative; height: 238px; flex: none; }
 .bp-techo-cap { position: relative; height: 108px; flex: none; }
 .bp-techo-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .bp-cuerpo { flex: 1; min-height: 0; max-height: 580px; padding: 0 18px; display: flex; flex-direction: column; }
@@ -692,7 +721,7 @@ canvas.gato.ya { opacity: 1; }
 .bp-fila { position: relative; min-height: 0; border-bottom: 4px solid rgba(255, 255, 255, 0.94); }
 
 .bp-sala { position: absolute; top: 0; bottom: 0; padding: 10px 12px 8px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; background-color: rgba(255, 255, 255, 0.12); background-image: linear-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.13) 1px, transparent 1px); background-size: 24px 24px; border: 4px solid rgba(255, 255, 255, 0.94); border-bottom: 0; color: #fff; cursor: pointer; transition: transform .08s, background-color .1s; }
-.bp-sala.techo { position: absolute; left: 18px; right: 18px; top: 10px; bottom: 2px; border: 0; padding: 48px 54px 10px; z-index: 2; clip-path: polygon(50% 0%, 100% 37%, 100% 100%, 0% 100%, 0% 37%); }
+.bp-sala.techo { position: absolute; left: 18px; right: 18px; top: 10px; bottom: 2px; border: 0; padding: 84px 26px 10px; z-index: 2; clip-path: polygon(50% 0%, 100% 37%, 100% 100%, 0% 100%, 0% 37%); }
 .bp-sala.con-tint::before { content: ""; position: absolute; inset: 0; background: var(--rc); opacity: .26; pointer-events: none; z-index: 0; }
 .bp-sala:active { transform: scale(.988); background-color: rgba(255, 255, 255, 0.24); }
 .bp-sala.actual { background-color: rgba(255, 255, 255, 0.22); box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.85); }
@@ -857,6 +886,11 @@ canvas.gato.ya { opacity: 1; }
 .panel.amoled .bp-sala.peligro { background-color: rgba(164, 54, 86, 0.30); }
 .panel.amoled .papel-barra { background: #e3ded6; border-color: #0e0b0a; }
 .panel.amoled .casa-top { background: #000000; }
+.panel.amoled .casa-seg { background: #0b0908; border-color: #3f3731; }
+.panel.amoled .cs-tab { background: #181412; color: #cfc5b8; }
+.panel.amoled .cs-tab.on { background: var(--oro); color: #0e0b0a; box-shadow: inset 0 0 0 3.5px #000; }
+.panel.amoled .cs-dot { background: #d65548; border-color: #000; }
+.panel.amoled .barra-rapida.mapa-sub { background: #000000; }
 .panel.amoled .ct-btn {
   background: #141110; color: #f1e9db;
   clip-path: polygon(1.4% 4%, 99% 0, 98.6% 96%, 0 100%);
