@@ -6,6 +6,13 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.4 — 2026-12-28
+**Unified Mewgenics Art Direction & Palette Across Launcher Achievements, Bottom-Screen Steam HUD & Top-Screen Unlock Toast**:
+- **Native Mewgenics Sketchbook Palette in Launcher Achievements (`SteamUiController.kt`):**
+  - Replaced the clashing cold dark-navy and neon-cyan blocks with Mewgenics' authentic matte paper (`#FAF8F2` unlocked cardstock, `#E4E0D7` locked kraft cards, `#DFDBD2` dashed hidden cards), thick charcoal ink (`#1A1614` active tabs & borders), antique brass (`#E5B84B` / `#C6962C` unlocked accents & active sort chip), and moss green (`#4F7B55` / `#3A6140` completion bars, progress counters & unlock dates) so the screen and Mewgenics' own hand-inked Steam artwork blend seamlessly into the Launcher's torn-paper sheet (`#ECEBE6`).
+- **Harmonized Bottom-Screen `#steamHud` & Top-Screen Toast (`panel-web/panel.css`, `MewActivity.java`):**
+  - Replaced cold Steam navy/cyan in `#steamHud` (both Normal warm night-charcoal `#1b1614` and pure `#000000` AMOLED) and in the top-screen achievement unlock toast with matching Mewgenics warm charcoal/obsidian, cream parchment text (`#f4eee2`), antique brass tabs & unlocked gold strips (`#e5b84b` / `#c6962c`), and moss-green progress bars (`#4f8459` → `#7ec28b`), visually audited at `1240×1080`.
+
 ## MewDroid DS 1.2.3 — 2026-12-28
 **Steam Achievements Polish (Official Artwork Cache + Native Launcher Page + Redesigned Bottom-Screen HUD) & Upstream `v0.7.0` Engine/Combat Fixes**:
 

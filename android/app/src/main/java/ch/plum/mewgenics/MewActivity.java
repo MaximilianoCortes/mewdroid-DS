@@ -707,17 +707,17 @@ public class MewActivity extends SDLActivity {
         box.setElevation(dp(10));
 
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(Color.argb(238, 22, 28, 38));
+        cardBg.setColor(Color.argb(242, 23, 18, 16));
         cardBg.setCornerRadius(dp(10));
-        cardBg.setStroke(Math.max(2, dp(1)), Color.argb(220, 214, 168, 72));
+        cardBg.setStroke(Math.max(2, dp(1)), Color.argb(232, 229, 184, 75));
         box.setBackground(cardBg);
 
         android.widget.FrameLayout iconFrame = new android.widget.FrameLayout(this);
         GradientDrawable iconBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { Color.rgb(42, 36, 26), Color.rgb(18, 22, 30) });
+                new int[] { Color.rgb(46, 37, 24), Color.rgb(22, 18, 15) });
         iconBg.setCornerRadius(dp(8));
-        iconBg.setStroke(Math.max(2, dp(1)), Color.argb(215, 232, 188, 84));
+        iconBg.setStroke(Math.max(2, dp(1)), Color.argb(225, 229, 184, 75));
         iconFrame.setBackground(iconBg);
         int pad = Math.max(2, dp(2));
         iconFrame.setPadding(pad, pad, pad, pad);
@@ -745,7 +745,7 @@ public class MewActivity extends SDLActivity {
         kicker.setText(getString(R.string.steam_ach_unlocked));
         kicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
         kicker.setTypeface(Typeface.DEFAULT_BOLD);
-        kicker.setTextColor(Color.rgb(232, 188, 84));
+        kicker.setTextColor(Color.rgb(229, 184, 75));
         kicker.setAllCaps(true);
         kicker.setLetterSpacing(0.08f);
         col.addView(kicker);
@@ -753,7 +753,7 @@ public class MewActivity extends SDLActivity {
         achToastTitle = new TextView(this);
         achToastTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         achToastTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        achToastTitle.setTextColor(Color.rgb(246, 242, 233));
+        achToastTitle.setTextColor(Color.rgb(246, 241, 231));
         achToastTitle.setMaxLines(2);
         achToastTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         achToastTitle.setMaxWidth(dp(245));
@@ -761,7 +761,7 @@ public class MewActivity extends SDLActivity {
 
         achToastDesc = new TextView(this);
         achToastDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        achToastDesc.setTextColor(Color.rgb(184, 198, 214));
+        achToastDesc.setTextColor(Color.rgb(198, 188, 174));
         achToastDesc.setMaxLines(2);
         achToastDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
         achToastDesc.setMaxWidth(dp(245));

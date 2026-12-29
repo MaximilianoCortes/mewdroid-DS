@@ -668,17 +668,23 @@ object SteamUiController {
         onSummaryChanged: Runnable?,
         onReloadPage: Runnable?
     ): android.view.View {
-        val steamDark = Color.parseColor("#141921")
-        val steamCard = Color.parseColor("#1B2838")
-        val steamCardLocked = Color.parseColor("#121B26")
-        val steamCardHidden = Color.parseColor("#0F151E")
-        val steamBorder = Color.parseColor("#2A475E")
-        val steamBlue = Color.parseColor("#66C0F4")
-        val steamBlueDeep = Color.parseColor("#1A9FFF")
-        val steamGold = Color.parseColor("#F3C95B")
-        val steamInk = Color.parseColor("#1A1614")
-        val steamText = Color.parseColor("#EDF4FA")
-        val steamMuted = Color.parseColor("#9DB0C2")
+        // Native Mewgenics sketchbook paper, thick charcoal ink, antique brass & moss green palette
+        // Matches Launcher.java's matte off-white torn sheet (#ECEBE6) and Mewgenics' hand-inked icons
+        val mewInk = Color.parseColor("#1A1614")
+        val mewSmoke = Color.parseColor("#564B40")
+        val mewPencil = Color.parseColor("#786E64")
+        val mewPaperHi = Color.parseColor("#FAF8F2")
+        val mewKraft = Color.parseColor("#E4E0D7")
+        val mewHiddenBg = Color.parseColor("#DFDBD2")
+        val mewRecessed = Color.parseColor("#D6D1C5")
+        val mewBorder = Color.parseColor("#BFB7A8")
+        val mewBrass = Color.parseColor("#E5B84B")
+        val mewBrassDark = Color.parseColor("#C6962C")
+        val mewBrassInk = Color.parseColor("#8D6210")
+        val mewBrassWash = Color.parseColor("#F3E7C6")
+        val mewMoss = Color.parseColor("#4F7B55")
+        val mewMossLight = Color.parseColor("#6E9D74")
+        val mewMossInk = Color.parseColor("#3A6140")
 
         fun roundedBg(fill: Int, stroke: Int, radiusDp: Int = 10, strokeDp: Int = 1, dashed: Boolean = false): android.graphics.drawable.GradientDrawable =
             android.graphics.drawable.GradientDrawable().apply {
@@ -698,7 +704,7 @@ object SteamUiController {
 
         fun makeRoundedBar(heightDp: Int): Pair<android.widget.FrameLayout, android.view.View> {
             val track = android.widget.FrameLayout(activity).apply {
-                background = roundedBg(Color.parseColor("#0B1017"), Color.parseColor("#233A4F"), heightDp, 1)
+                background = roundedBg(mewRecessed, mewInk, heightDp, 1)
                 clipToOutline = true
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
@@ -715,8 +721,8 @@ object SteamUiController {
             val f = fraction.coerceIn(0f, 1f)
             fill.background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                if (gold) intArrayOf(Color.parseColor("#D89B26"), Color.parseColor("#F7D979"))
-                else intArrayOf(steamBlueDeep, steamBlue)
+                if (gold) intArrayOf(mewBrassDark, mewBrass)
+                else intArrayOf(mewMoss, mewMossLight)
             ).apply { cornerRadius = dp(activity, 8).toFloat() }
             val applyWidth = {
                 val w = track.width
@@ -738,21 +744,22 @@ object SteamUiController {
         val session = SteamSessionStore.load(activity)
         val cachedInitial = SteamClientService.getAchievementsList(activity)
 
-        // Signed-out empty state card styled natively inside the launcher sheet
+        // Signed-out empty state card styled natively on the Mewgenics sketchbook sheet
         if (!session.isValid && cachedInitial.isEmpty()) {
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                background = roundedBg(steamDark, steamInk, 14, 2)
+                background = roundedBg(mewPaperHi, mewInk, 12, 2)
                 setPadding(dp(activity, 20), dp(activity, 24), dp(activity, 20), dp(activity, 22))
             }
             val badgeWrap = android.widget.FrameLayout(activity).apply {
-                background = roundedBg(Color.parseColor("#242014"), steamGold, 14, 2)
+                background = roundedBg(mewBrassWash, mewBrassDark, 12, 2)
                 val p = dp(activity, 12)
                 setPadding(p, p, p, p)
             }
             badgeWrap.addView(ImageView(activity).apply {
                 setImageResource(R.drawable.ic_steam_trophy)
+                setColorFilter(mewBrassInk)
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }, android.widget.FrameLayout.LayoutParams(dp(activity, 34), dp(activity, 34)))
             card.addView(badgeWrap)
@@ -760,7 +767,7 @@ object SteamUiController {
             card.addView(TextView(activity).apply {
                 text = activity.getString(R.string.ach_screen_title)
                 typeface = displayFont ?: strongFont
-                setTextColor(steamText)
+                setTextColor(mewInk)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(
@@ -770,7 +777,7 @@ object SteamUiController {
             card.addView(TextView(activity).apply {
                 text = activity.getString(R.string.ach_need_login_msg)
                 typeface = bodyFont
-                setTextColor(steamMuted)
+                setTextColor(mewSmoke)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(
@@ -780,14 +787,14 @@ object SteamUiController {
             val signBtn = TextView(activity).apply {
                 text = activity.getString(R.string.steam_btn_sign_in)
                 typeface = strongFont
-                setTextColor(steamDark)
+                setTextColor(mewInk)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 setPadding(dp(activity, 22), dp(activity, 11), dp(activity, 22), dp(activity, 11))
                 background = focusableBg(
-                    roundedBg(steamBlue, steamBlue, 10, 1),
-                    roundedBg(steamGold, steamText, 10, 2)
+                    roundedBg(mewBrass, mewInk, 10, 2),
+                    roundedBg(mewInk, mewBrass, 10, 2)
                 )
                 setOnClickListener {
                     openAccountDialog(activity) {
@@ -803,16 +810,10 @@ object SteamUiController {
             return root
         }
 
-        // ---- Hero Completion Card (Steam Deck dark slate framed to fit Mewgenics sheet) ----
+        // ---- Hero Completion Card (Warm Mewgenics cardstock with hand-inked outline) ----
         val hero = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#1D2D3F"), Color.parseColor("#141C27"))
-            ).apply {
-                cornerRadius = dp(activity, 14).toFloat()
-                setStroke(dp(activity, 2).coerceAtLeast(3), steamInk)
-            }
+            background = roundedBg(mewPaperHi, mewInk, 12, 2)
             setPadding(dp(activity, 15), dp(activity, 13), dp(activity, 15), dp(activity, 13))
         }
 
@@ -825,13 +826,13 @@ object SteamUiController {
             text = if (session.isValid) session.personaName.ifBlank { session.accountName }
             else activity.getString(R.string.ach_screen_title)
             typeface = strongFont
-            setTextColor(steamText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(mewInk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
         }
         val heroSub = TextView(activity).apply {
             typeface = bodyFont
-            setTextColor(steamMuted)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(mewSmoke)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         }
         heroLeft.addView(heroUser)
         heroLeft.addView(heroSub)
@@ -839,8 +840,8 @@ object SteamUiController {
 
         val heroPct = TextView(activity).apply {
             typeface = displayFont ?: strongFont
-            setTextColor(steamBlue)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextColor(mewInk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             setPadding(dp(activity, 8), 0, dp(activity, 10), 0)
         }
         heroTop.addView(heroPct)
@@ -848,14 +849,14 @@ object SteamUiController {
         val syncBtn = TextView(activity).apply {
             text = "↻ " + activity.getString(R.string.ach_btn_refresh)
             typeface = strongFont
-            setTextColor(steamText)
+            setTextColor(mewPaperHi)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             gravity = Gravity.CENTER
             isFocusable = true
             setPadding(dp(activity, 12), dp(activity, 7), dp(activity, 12), dp(activity, 7))
             background = focusableBg(
-                roundedBg(Color.parseColor("#22364A"), steamBlue, 9, 1),
-                roundedBg(steamBlue, steamText, 9, 2)
+                roundedBg(mewInk, mewInk, 9, 1),
+                roundedBg(mewBrass, mewInk, 9, 2)
             )
             visibility = if (session.isValid) android.view.View.VISIBLE else android.view.View.GONE
         }
@@ -870,7 +871,7 @@ object SteamUiController {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(activity, 10) })
 
-        // ---- 3 Spacious Filter Tabs ----
+        // ---- 3 Spacious Filter Tabs (Active = Mewgenics Ink, Inactive = Kraft Paper) ----
         var filterMode = 0 // 0=all, 1=unlocked, 2=locked
         var sortMode = 0   // 0=default Steam, 1=progress, 2=recent
         val revealed = HashSet<String>()
@@ -902,9 +903,9 @@ object SteamUiController {
         filterRow.addView(tabLock, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(filterRow, LinearLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(activity, 7) })
+        ).apply { bottomMargin = dp(activity, 8) })
 
-        // ---- Compact Sort Bar ----
+        // ---- Compact Sort Bar (Active = Antique Brass, Inactive = Light Sketchbook Pill) ----
         fun makeSortChip(label: String): TextView = TextView(activity).apply {
             text = label
             typeface = strongFont
@@ -920,7 +921,7 @@ object SteamUiController {
         sortRow.addView(TextView(activity).apply {
             text = activity.getString(R.string.ach_sort_label)
             typeface = strongFont
-            setTextColor(Color.parseColor("#564B40"))
+            setTextColor(mewSmoke)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         }, LinearLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -955,7 +956,7 @@ object SteamUiController {
             val inProgress = currentList.count { !it.unlocked && it.progressMax > 0 && it.progressCur > 0 }
 
             heroPct.text = if (total > 0) "$pct%" else "—"
-            heroPct.setTextColor(if (perfect) steamGold else steamBlue)
+            heroPct.setTextColor(if (perfect) mewBrassInk else mewMossInk)
             setBarFill(overallTrack, overallFill, if (total > 0) unlocked.toFloat() / total.toFloat() else 0f, perfect)
             heroSub.text = when {
                 perfect -> "★ ${activity.getString(R.string.ach_perfect_game)} · $unlocked / $total"
@@ -963,25 +964,25 @@ object SteamUiController {
                 total > 0 -> "$unlocked / $total"
                 else -> activity.getString(R.string.ach_empty_hint)
             }
-            heroSub.setTextColor(if (perfect) steamGold else steamMuted)
+            heroSub.setTextColor(if (perfect) mewBrassInk else mewSmoke)
 
             tabAll.text = "${activity.getString(R.string.ach_filter_all)} ($total)"
             tabUnl.text = "${activity.getString(R.string.ach_filter_unlocked)} ($unlocked)"
             tabLock.text = "${activity.getString(R.string.ach_filter_locked)} ($locked)"
             listOf(tabAll, tabUnl, tabLock).forEachIndexed { idx, tv ->
                 val active = idx == filterMode
-                tv.setTextColor(if (active) steamDark else steamText)
+                tv.setTextColor(if (active) mewPaperHi else Color.parseColor("#3E362F"))
                 tv.background = focusableBg(
-                    roundedBg(if (active) steamBlue else steamCard, if (active) steamInk else steamBorder, 10, if (active) 2 else 1),
-                    roundedBg(if (active) steamGold else Color.parseColor("#263B52"), steamGold, 10, 2)
+                    roundedBg(if (active) mewInk else mewKraft, if (active) mewInk else mewBorder, 10, if (active) 2 else 1),
+                    roundedBg(if (active) Color.parseColor("#352E28") else mewBrassWash, mewInk, 10, 2)
                 )
             }
             listOf(sortDefault, sortProgress, sortRecent).forEachIndexed { idx, tv ->
                 val active = idx == sortMode
-                tv.setTextColor(if (active) Color.WHITE else steamInk)
+                tv.setTextColor(if (active) mewInk else mewSmoke)
                 tv.background = focusableBg(
-                    roundedBg(if (active) steamInk else Color.parseColor("#E6DEC8"), steamInk, 16, 1),
-                    roundedBg(Color.parseColor("#352E28"), steamGold, 16, 2)
+                    roundedBg(if (active) mewBrass else mewPaperHi, if (active) mewInk else mewBorder, 16, 1),
+                    roundedBg(mewBrassWash, mewInk, 16, 2)
                 )
             }
 
@@ -1009,10 +1010,10 @@ object SteamUiController {
                 listCol.addView(TextView(activity).apply {
                     text = activity.getString(if (total == 0) R.string.ach_empty_hint else R.string.ach_filter_empty)
                     typeface = bodyFont
-                    setTextColor(steamMuted)
+                    setTextColor(mewSmoke)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                     gravity = Gravity.CENTER
-                    background = roundedBg(steamCardLocked, steamBorder, 12, 1)
+                    background = roundedBg(mewKraft, mewBorder, 10, 1)
                     setPadding(dp(activity, 16), dp(activity, 20), dp(activity, 16), dp(activity, 20))
                 })
                 return
@@ -1026,31 +1027,31 @@ object SteamUiController {
                     background = focusableBg(
                         roundedBg(
                             when {
-                                item.unlocked -> steamCard
-                                isHiddenMasked -> steamCardHidden
-                                else -> steamCardLocked
+                                item.unlocked -> mewPaperHi
+                                isHiddenMasked -> mewHiddenBg
+                                else -> mewKraft
                             },
                             when {
-                                item.unlocked -> steamGold
-                                isHiddenMasked -> Color.parseColor("#385068")
-                                else -> steamBorder
+                                item.unlocked -> mewBrassDark
+                                isHiddenMasked -> Color.parseColor("#9C9486")
+                                else -> mewBorder
                             },
-                            12,
+                            11,
                             if (item.unlocked) 2 else 1,
                             dashed = isHiddenMasked
                         ),
-                        roundedBg(Color.parseColor("#243950"), steamGold, 12, 2)
+                        roundedBg(mewBrassWash, mewInk, 11, 2)
                     )
                     setPadding(dp(activity, 11), dp(activity, 10), dp(activity, 13), dp(activity, 10))
                     isFocusable = item.hidden && !item.unlocked
                 }
 
-                // Official Steam Achievement Artwork Badge (54dp rounded frame)
+                // Official Steam Achievement Artwork Badge (54dp framed in brass or kraft)
                 val iconWrap = android.widget.FrameLayout(activity).apply {
                     background = roundedBg(
-                        if (item.unlocked) Color.parseColor("#2A2212") else Color.parseColor("#0D141D"),
-                        if (item.unlocked) steamGold else steamBorder,
-                        10,
+                        if (item.unlocked) mewBrassWash else mewRecessed,
+                        if (item.unlocked) mewBrassDark else Color.parseColor("#ACA496"),
+                        9,
                         if (item.unlocked) 2 else 1
                     )
                     val bp = dp(activity, 2)
@@ -1059,7 +1060,7 @@ object SteamUiController {
                 val iconView = ImageView(activity).apply {
                     outlineProvider = object : android.view.ViewOutlineProvider() {
                         override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
-                            o.setRoundRect(0, 0, v.width, v.height, dp(activity, 8).toFloat())
+                            o.setRoundRect(0, 0, v.width, v.height, dp(activity, 7).toFloat())
                         }
                     }
                     clipToOutline = true
@@ -1083,10 +1084,18 @@ object SteamUiController {
                             else -> R.drawable.ic_steam_lock
                         }
                     )
+                    iconView.setColorFilter(
+                        when {
+                            item.unlocked -> mewBrassInk
+                            isHiddenMasked -> mewPencil
+                            else -> mewSmoke
+                        }
+                    )
                     if (iconKey.isNotEmpty()) {
                         iconView.tag = iconKey
                         SteamIconCache.loadBitmapAsync(activity, iconKey) { bmp ->
                             if (bmp != null && !activity.isFinishing && iconView.tag == iconKey) {
+                                iconView.clearColorFilter()
                                 iconView.setPadding(0, 0, 0, 0)
                                 iconView.scaleType = ImageView.ScaleType.CENTER_CROP
                                 iconView.setImageBitmap(bmp)
@@ -1106,7 +1115,7 @@ object SteamUiController {
                 col.addView(TextView(activity).apply {
                     text = if (isHiddenMasked) activity.getString(R.string.ach_hidden_title) else item.displayName
                     typeface = strongFont
-                    setTextColor(if (item.unlocked) steamGold else steamText)
+                    setTextColor(if (item.unlocked) mewInk else Color.parseColor("#3B342E"))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 })
 
@@ -1115,7 +1124,7 @@ object SteamUiController {
                     col.addView(TextView(activity).apply {
                         text = descStr
                         typeface = bodyFont
-                        setTextColor(if (isHiddenMasked) Color.parseColor("#7D97B0") else steamMuted)
+                        setTextColor(if (isHiddenMasked) mewPencil else mewSmoke)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
                     }, LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1132,7 +1141,7 @@ object SteamUiController {
                     val pTxt = TextView(activity).apply {
                         text = "${item.progressCur} / ${item.progressMax}"
                         typeface = strongFont
-                        setTextColor(if (item.unlocked) steamGold else steamBlue)
+                        setTextColor(if (item.unlocked) mewBrassInk else mewMossInk)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                     }
                     pWrap.addView(pTrack, LinearLayout.LayoutParams(0, dp(activity, 8), 1f).apply {
@@ -1147,8 +1156,8 @@ object SteamUiController {
                 if (item.unlocked && item.unlockTime > 0) {
                     col.addView(TextView(activity).apply {
                         text = activity.getString(R.string.ach_unlocked_on, dateFmt.format(Date(item.unlockTime.toLong() * 1000L)))
-                        typeface = bodyFont
-                        setTextColor(Color.parseColor("#7FB6DC"))
+                        typeface = strongFont
+                        setTextColor(mewMossInk)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                     }, LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
