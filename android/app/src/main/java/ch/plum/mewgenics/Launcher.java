@@ -55,6 +55,7 @@ public class Launcher extends Activity {
     static final String PREF_FULL_RES = "full_res";          // legacy boolean
     static final String PREF_PICTURES = "pictures";          // 0 = light, 1 = smooth, 2 = pc
     static final String PREF_EFFECTS = "light_effects";      // simpler floor light / no rays/dust/grain
+    static final String PREF_WEATHER = "light_weather";      // fewer weather particles (rain/snow/sandstorm/wind)
     static final String PREF_FP16_SHADERS = "fp16_shaders";  // opt-in (OFF by default): selective FP16 color/sampler shaders
     static final String PREF_FRAME_SKIP = "frame_skip";      // opt-in (OFF by default): skip identical/still frames
     static final String PREF_RENDER_MODE = "render_mode";    // 3 = 960p Low, 0 = 1280p Perf, 1 = 1920p Std, 2 = Native
@@ -85,7 +86,7 @@ public class Launcher extends Activity {
     static final int DOOR = 0xFFDCD2BC, PANEL = 0xFFF3ECDC, LINE = 0xFFC5B99E, BRASS = 0xFFE5B84B,
             BRASS_DARK = 0xFFC6962C, SMOKE = 0xFF564B40, PAPER = 0xFF1A1614, ALERT = 0xFFB03A2E,
             INK = 0xFF1A1614, MOSS = 0xFF4F7B55;
-    private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2, PAGE_MODS = 3;
+    private static final int PAGE_MAIN = 0, PAGE_LANGUAGE = 1, PAGE_MORE = 2, PAGE_MODS = 3, PAGE_ACHIEVEMENTS = 4;
 
     private TextView status, saveStatus, dataInfo, play, importBtn, steamDlBtn, clearJitBtn, steamStatus, achStatus, verView;
     private View sheetWrap, titleLogoView, emblemView;
@@ -372,11 +373,21 @@ public class Launcher extends Activity {
         LinearLayout p = which == PAGE_LANGUAGE ? languagePage()
                 : which == PAGE_MORE ? morePage()
                 : which == PAGE_MODS ? modsPage()
+                : which == PAGE_ACHIEVEMENTS ? achievementsPage()
                 : mainPage();
         pages.removeAllViews();
         pages.addView(p);
         pages.scrollTo(0, 0);
         if (which != PAGE_MAIN) { p.getChildAt(0).requestFocus(); refreshInfo(); }
+    }
+
+    private LinearLayout achievementsPage() {
+        LinearLayout p = subPage(R.string.row_achievements);
+        p.addView(ch.plum.mewgenics.steam.SteamUiController.buildAchievementsPageView(
+                this, display, strong, body,
+                this::refreshInfo,
+                () -> show(PAGE_ACHIEVEMENTS)));
+        return p;
     }
 
     @SuppressWarnings("deprecation")
@@ -424,14 +435,10 @@ public class Launcher extends Activity {
         steamRow.setBackground(stripedRowStates(STRIP_LIGHT));
         p.addView(steamRow);
 
-        // 3. Steam Achievements (full official schema list + progress bars)
+        // 3. Steam Achievements (native integrated page with official icons & progress bars)
         achStatus = text(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this), 13, body, SMOKE);
         LinearLayout achRow = row(getString(R.string.row_achievements), null, pawIcon(),
-                v -> ch.plum.mewgenics.steam.SteamUiController.openAchievementsDialog(this, () -> {
-                    if (steamStatus != null) steamStatus.setText(ch.plum.mewgenics.steam.SteamUiController.statusSummary(this));
-                    if (achStatus != null) achStatus.setText(ch.plum.mewgenics.steam.SteamUiController.achievementsSummary(this));
-                    refresh();
-                }));
+                v -> show(PAGE_ACHIEVEMENTS));
         ((LinearLayout) achRow.getChildAt(0)).addView(achStatus);
         achRow.setBackground(stripedRowStates(STRIP_CLEAR));
         p.addView(achRow);
@@ -699,11 +706,14 @@ public class Launcher extends Activity {
         View fxRow = toggleRow(R.string.effects_label, getString(R.string.effects_help), prefs.getBoolean(PREF_EFFECTS, false), true, PREF_EFFECTS);
         fxRow.setBackground(stripedRowStates(picCount % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
         p.addView(fxRow);
+        View wxRow = toggleRow(R.string.weather_label, getString(R.string.weather_help), prefs.getBoolean(PREF_WEATHER, false), true, PREF_WEATHER);
+        wxRow.setBackground(stripedRowStates((picCount + 1) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        p.addView(wxRow);
         View fp16Row = toggleRow(R.string.fp16_label, getString(R.string.fp16_help), prefs.getBoolean(PREF_FP16_SHADERS, false), true, PREF_FP16_SHADERS);
-        fp16Row.setBackground(stripedRowStates((picCount + 1) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        fp16Row.setBackground(stripedRowStates((picCount + 2) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
         p.addView(fp16Row);
         View skipRow = toggleRow(R.string.frameskip_label, getString(R.string.frameskip_help), prefs.getBoolean(PREF_FRAME_SKIP, false), true, PREF_FRAME_SKIP);
-        skipRow.setBackground(stripedRowStates((picCount + 2) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
+        skipRow.setBackground(stripedRowStates((picCount + 3) % 2 == 1 ? STRIP_LIGHT : STRIP_CLEAR));
         p.addView(skipRow);
 
         p.addView(heading(R.string.hdr_panel_power));

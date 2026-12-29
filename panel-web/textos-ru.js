@@ -391,4 +391,8 @@ const TX = {
   "Pendientes": "Не получено",
   "Sin logros en caché todavía": "Достижения ещё не загружены",
   "Toca para revelar los detalles": "Нажмите, чтобы раскрыть детали",
+  "Orden": "Сортировка",
+  "Progreso": "Прогресс",
+  "Recientes": "Недавние",
+  "Steam": "Steam",
 };

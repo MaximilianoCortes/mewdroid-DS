@@ -293,4 +293,11 @@
     <string name="ach_hidden_title">Versteckter Erfolg</string>
     <string name="ach_hidden_tap">Tippen, um Details anzuzeigen</string>
     <string name="ach_unlocked_on">Freigeschaltet am %1$s</string>
+    <string name="weather_label">Leichteres Wetter (Eco)</string>
+    <string name="weather_help">Weniger Partikel bei Regen, Schnee, Wind und Sandstürmen. Spieleffekte bleiben gleich; hilft für stabile FPS und weniger Verbrauch.</string>
+    <string name="ach_sort_label">Sortierung:</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Fortschritt</string>
+    <string name="ach_sort_recent">Neueste</string>
+    <string name="ach_in_progress_count">%1$d in Arbeit</string>
 </resources>

@@ -27,7 +27,7 @@ object SteamNativeBridge {
     private const val STEAM_CB_ACH_STORED = 1103
 
     fun interface AchievementToastListener {
-        fun onAchievementUnlocked(apiName: String, title: String, description: String)
+        fun onAchievementUnlocked(apiName: String, title: String, description: String, iconName: String)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,10 +48,13 @@ object SteamNativeBridge {
     fun triggerTestAchievementToast(ctx: Context) {
         val app = ctx.applicationContext
         statsScope.launch {
-            val (unlocked, total) = SteamClientService.achievementCounts(app)
-            val title = "MewDroid DS · Steam"
+            val list = SteamClientService.getAchievementsList(app)
+            val sample = list.firstOrNull { it.unlocked && it.icon.isNotEmpty() } ?: list.firstOrNull { it.icon.isNotEmpty() }
+            val unlocked = list.count { it.unlocked }
+            val total = list.size
+            val title = sample?.displayName ?: "MewDroid DS · Steam"
             val desc = if (total > 0) "$unlocked / $total" else "Steam Achievements OK"
-            toastListener?.onAchievementUnlocked("__test__", title, desc)
+            toastListener?.onAchievementUnlocked(sample?.apiName ?: "__test__", title, desc, sample?.icon ?: "")
         }
     }
 
@@ -216,11 +219,12 @@ object SteamNativeBridge {
             val prev = db.getCachedAchievement(apiName)
             val alreadyUnlocked = prev?.unlocked == true
             val (title, desc) = SteamClientService.getAchievementMeta(ctx, apiName)
+            val iconName = prev?.icon?.takeIf { it.isNotBlank() } ?: SteamClientService.getAchievementIcon(ctx, apiName)
             if (!alreadyUnlocked) {
                 db.markCachedAchievementUnlocked(apiName, nowSec, title, desc)
                 db.queueAchievement(apiName, unlocked = true, unlockTime = nowSec)
                 Log.i(TAG, "New achievement unlocked: $apiName -> $title")
-                toastListener?.onAchievementUnlocked(apiName, title, desc)
+                toastListener?.onAchievementUnlocked(apiName, title, desc, iconName)
                 scheduleDebouncedStatsFlush(ctx)
             } else {
                 Log.i(TAG, "Achievement already unlocked on account: $apiName")

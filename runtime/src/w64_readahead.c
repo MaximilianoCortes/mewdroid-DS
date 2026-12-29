@@ -20,6 +20,7 @@ struct w64_ra {
     off_t at;                   /* what of the file is in buf: [at, at + len) */
     size_t len, step;
     unsigned gen;
+    w64_edits *edits;           /* or NULL */
     unsigned char *buf;         /* RA_MAX, from the first small read on */
 };
 
@@ -44,8 +45,11 @@ void w64_ra_free(w64_ra *r)
     if (!r) return;
     pthread_mutex_destroy(&r->mu);
     free(r->buf);
+    free(r->edits);
     free(r);
 }
+
+void w64_ra_edits(w64_ra *r, w64_edits *x) { r->edits = x; }
 
 static ssize_t pread_(int fd, void *p, size_t n, off_t at)
 {
@@ -59,6 +63,7 @@ ssize_t w64_ra_read(w64_ra *r, void *dst, size_t n)
     size_t done = 0;
     ssize_t k = 0;
     pthread_mutex_lock(&r->mu);
+    off_t from = r->pos;
     unsigned gen = atomic_load_explicit(&g_gen, memory_order_acquire);
     if (gen != r->gen) { r->gen = gen; r->len = 0; }
     while (done < n) {
@@ -82,6 +87,7 @@ ssize_t w64_ra_read(w64_ra *r, void *dst, size_t n)
         if (k <= 0) break;
         r->at = r->pos; r->len = (size_t)k;
     }
+    if (r->edits && done) w64_edits_apply(r->edits, dst, from, done);
     pthread_mutex_unlock(&r->mu);
     return done ? (ssize_t)done : k;
 }

@@ -20,7 +20,7 @@ use std::sync::Mutex;
 
 const CACHE_MAGIC: &[u8; 8] = b"MEWJIT01";
 // android/app/build.gradle.kts reads this line: the app translates the game again when it changes.
-pub const CACHE_VERSION: u32 = 8;
+pub const CACHE_VERSION: u32 = 9;
 const HEADER_LEN: usize = 32;
 const RECORD_LEN: usize = 28;
 const RECORD_MAGIC: u32 = 0x5245_4331; // "REC1"

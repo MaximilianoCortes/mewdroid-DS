@@ -45,8 +45,10 @@ public class MewActivity extends SDLActivity {
     private TextView btnRight, btnMid, btnFold;
     private LinearLayout pill;
     private LinearLayout achToastBox;
+    private android.widget.ImageView achToastIcon;
     private TextView achToastTitle, achToastDesc;
     private final java.util.ArrayDeque<String[]> achToastQueue = new java.util.ArrayDeque<>();
+    private String achToastCurrentIcon = "";
     private boolean achToastShowing = false;
     private final Runnable achToastHideTask = this::hideAchievementToast;
     private float requestedSurfaceRate = 0f;
@@ -161,6 +163,8 @@ public class MewActivity extends SDLActivity {
         catch (Exception e) { Log.w("mew", "setenv W64_PICTURES", e); }
         try { android.system.Os.setenv("W64_EFFECTS", bootPrefs.getBoolean(Launcher.PREF_EFFECTS, false) ? "light" : "full", true); }
         catch (Exception e) { Log.w("mew", "setenv W64_EFFECTS", e); }
+        try { android.system.Os.setenv("W64_WEATHER", bootPrefs.getBoolean(Launcher.PREF_WEATHER, false) ? "light" : "full", true); }
+        catch (Exception e) { Log.w("mew", "setenv W64_WEATHER", e); }
         try { android.system.Os.setenv("W64_FP16", bootPrefs.getBoolean(Launcher.PREF_FP16_SHADERS, false) ? "1" : "0", true); }
         catch (Exception e) { Log.w("mew", "setenv W64_FP16", e); }
         try { android.system.Os.setenv("W64_FRAME_SKIP", bootPrefs.getBoolean(Launcher.PREF_FRAME_SKIP, false) ? "1" : "0", true); }
@@ -209,8 +213,8 @@ public class MewActivity extends SDLActivity {
         if (mLayout != null && gameFrames() == 0) mLayout.addView(new LoadingView(this), new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         installAchievementToastOverlay();
-        ch.plum.mewgenics.steam.SteamNativeBridge.setAchievementToastListener((apiName, title, desc) ->
-                showAchievementToast(title, desc));
+        ch.plum.mewgenics.steam.SteamNativeBridge.setAchievementToastListener((apiName, title, desc, iconName) ->
+                showAchievementToast(title, desc, iconName));
     }
 
     private void initLidMonitoring() {
@@ -708,19 +712,31 @@ public class MewActivity extends SDLActivity {
         cardBg.setStroke(Math.max(2, dp(1)), Color.argb(220, 214, 168, 72));
         box.setBackground(cardBg);
 
-        TextView icon = new TextView(this);
-        icon.setText("\uD83C\uDFC6");
-        icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
-        icon.setGravity(Gravity.CENTER);
+        android.widget.FrameLayout iconFrame = new android.widget.FrameLayout(this);
         GradientDrawable iconBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { Color.rgb(54, 43, 24), Color.rgb(28, 24, 32) });
+                new int[] { Color.rgb(42, 36, 26), Color.rgb(18, 22, 30) });
         iconBg.setCornerRadius(dp(8));
-        iconBg.setStroke(Math.max(1, dp(1)), Color.argb(175, 229, 184, 75));
-        icon.setBackground(iconBg);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
-        iconLp.rightMargin = dp(10);
-        box.addView(icon, iconLp);
+        iconBg.setStroke(Math.max(2, dp(1)), Color.argb(215, 232, 188, 84));
+        iconFrame.setBackground(iconBg);
+        int pad = Math.max(2, dp(2));
+        iconFrame.setPadding(pad, pad, pad, pad);
+
+        achToastIcon = new android.widget.ImageView(this);
+        achToastIcon.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        achToastIcon.setImageResource(R.drawable.ic_steam_trophy);
+        achToastIcon.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(6));
+            }
+        });
+        achToastIcon.setClipToOutline(true);
+        iconFrame.addView(achToastIcon, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        iconLp.rightMargin = dp(11);
+        box.addView(iconFrame, iconLp);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -740,7 +756,7 @@ public class MewActivity extends SDLActivity {
         achToastTitle.setTextColor(Color.rgb(246, 242, 233));
         achToastTitle.setMaxLines(2);
         achToastTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        achToastTitle.setMaxWidth(dp(235));
+        achToastTitle.setMaxWidth(dp(245));
         col.addView(achToastTitle);
 
         achToastDesc = new TextView(this);
@@ -748,7 +764,7 @@ public class MewActivity extends SDLActivity {
         achToastDesc.setTextColor(Color.rgb(184, 198, 214));
         achToastDesc.setMaxLines(2);
         achToastDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        achToastDesc.setMaxWidth(dp(235));
+        achToastDesc.setMaxWidth(dp(245));
         col.addView(achToastDesc);
 
         box.addView(col);
@@ -764,11 +780,15 @@ public class MewActivity extends SDLActivity {
         achToastBox = box;
     }
 
-    private void showAchievementToast(String title, String desc) {
+    private void showAchievementToast(String title, String desc, String iconName) {
         if (title == null || title.trim().isEmpty()) return;
         ui.post(() -> {
             if (isFinishing() || achToastBox == null) return;
-            achToastQueue.addLast(new String[] { title.trim(), desc != null ? desc.trim() : "" });
+            achToastQueue.addLast(new String[] {
+                    title.trim(),
+                    desc != null ? desc.trim() : "",
+                    iconName != null ? iconName.trim() : ""
+            });
             if (!achToastShowing) pumpAchievementToast();
         });
     }
@@ -778,6 +798,7 @@ public class MewActivity extends SDLActivity {
         String[] next = achToastQueue.pollFirst();
         if (next == null) {
             achToastShowing = false;
+            achToastCurrentIcon = "";
             achToastBox.setVisibility(View.GONE);
             return;
         }
@@ -788,6 +809,33 @@ public class MewActivity extends SDLActivity {
         } else {
             achToastDesc.setText(next[1]);
             achToastDesc.setVisibility(View.VISIBLE);
+        }
+        final String iconKey = next.length > 2 ? next[2] : "";
+        achToastCurrentIcon = iconKey;
+        if (achToastIcon != null) {
+            android.graphics.Bitmap cached = iconKey.isEmpty() ? null
+                    : ch.plum.mewgenics.steam.SteamIconCache.getCachedBitmap(this, iconKey);
+            if (cached != null) {
+                achToastIcon.setPadding(0, 0, 0, 0);
+                achToastIcon.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                achToastIcon.setImageBitmap(cached);
+            } else {
+                int fp = dp(7);
+                achToastIcon.setPadding(fp, fp, fp, fp);
+                achToastIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                achToastIcon.setImageResource(R.drawable.ic_steam_trophy);
+                if (!iconKey.isEmpty()) {
+                    ch.plum.mewgenics.steam.SteamIconCache.loadBitmapAsync(this, iconKey, bmp -> {
+                        if (bmp != null && !isFinishing() && achToastIcon != null
+                                && achToastShowing && iconKey.equals(achToastCurrentIcon)) {
+                            achToastIcon.setPadding(0, 0, 0, 0);
+                            achToastIcon.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                            achToastIcon.setImageBitmap(bmp);
+                        }
+                        return kotlin.Unit.INSTANCE;
+                    });
+                }
+            }
         }
         achToastBox.animate().cancel();
         achToastBox.setVisibility(View.VISIBLE);
@@ -1082,6 +1130,7 @@ public class MewActivity extends SDLActivity {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_RUNNING_MODERATE || level >= TRIM_MEMORY_UI_HIDDEN) {
             try { nativeTrimMemory(level); } catch (Throwable ignored) { }
+            ch.plum.mewgenics.steam.SteamIconCache.clearMemoryCache();
             if (level >= TRIM_MEMORY_UI_HIDDEN && panel != null) {
                 panel.trimMemory();
             }

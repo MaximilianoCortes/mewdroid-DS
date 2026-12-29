@@ -660,139 +660,291 @@ object SteamUiController {
     }
 
     @JvmStatic
-    fun openAchievementsDialog(activity: Activity, onChanged: Runnable?) {
-        val session = SteamSessionStore.load(activity)
-        if (!session.isValid && SteamClientService.getAchievementsList(activity).isEmpty()) {
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.ach_screen_title)
-                .setMessage(R.string.ach_need_login_msg)
-                .setPositiveButton(R.string.steam_btn_sign_in) { _, _ ->
-                    openAccountDialog(activity) {
-                        onChanged?.run()
-                        if (SteamSessionStore.isLoggedIn(activity)) {
-                            openAchievementsDialog(activity, onChanged)
-                        }
-                    }
-                }
-                .setNegativeButton(R.string.btn_cancel, null)
-                .show()
-            return
-        }
-
-        val steamBg = Color.parseColor("#171A21")
+    fun buildAchievementsPageView(
+        activity: Activity,
+        displayFont: android.graphics.Typeface?,
+        strongFont: android.graphics.Typeface?,
+        bodyFont: android.graphics.Typeface?,
+        onSummaryChanged: Runnable?,
+        onReloadPage: Runnable?
+    ): android.view.View {
+        val steamDark = Color.parseColor("#141921")
         val steamCard = Color.parseColor("#1B2838")
         val steamCardLocked = Color.parseColor("#121B26")
+        val steamCardHidden = Color.parseColor("#0F151E")
         val steamBorder = Color.parseColor("#2A475E")
         val steamBlue = Color.parseColor("#66C0F4")
+        val steamBlueDeep = Color.parseColor("#1A9FFF")
         val steamGold = Color.parseColor("#F3C95B")
-        val steamText = Color.parseColor("#E8EFF5")
-        val steamMuted = Color.parseColor("#8F98A0")
+        val steamInk = Color.parseColor("#1A1614")
+        val steamText = Color.parseColor("#EDF4FA")
+        val steamMuted = Color.parseColor("#9DB0C2")
 
-        fun pillBg(fill: Int, stroke: Int, radiusDp: Int = 10): android.graphics.drawable.GradientDrawable =
+        fun roundedBg(fill: Int, stroke: Int, radiusDp: Int = 10, strokeDp: Int = 1, dashed: Boolean = false): android.graphics.drawable.GradientDrawable =
             android.graphics.drawable.GradientDrawable().apply {
                 setColor(fill)
                 cornerRadius = dp(activity, radiusDp).toFloat()
-                setStroke(dp(activity, 1), stroke)
+                val sw = dp(activity, strokeDp).coerceAtLeast(2)
+                if (dashed) setStroke(sw, stroke, dp(activity, 5).toFloat(), dp(activity, 4).toFloat())
+                else setStroke(sw, stroke)
             }
+
+        fun focusableBg(normal: android.graphics.drawable.Drawable, focused: android.graphics.drawable.Drawable): android.graphics.drawable.StateListDrawable =
+            android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), focused)
+                addState(intArrayOf(android.R.attr.state_focused), focused)
+                addState(intArrayOf(), normal)
+            }
+
+        fun makeRoundedBar(heightDp: Int): Pair<android.widget.FrameLayout, android.view.View> {
+            val track = android.widget.FrameLayout(activity).apply {
+                background = roundedBg(Color.parseColor("#0B1017"), Color.parseColor("#233A4F"), heightDp, 1)
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
+                        o.setRoundRect(0, 0, v.width, v.height, dp(activity, heightDp).toFloat())
+                    }
+                }
+            }
+            val fill = android.view.View(activity)
+            track.addView(fill, android.widget.FrameLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+            return track to fill
+        }
+
+        fun setBarFill(track: android.widget.FrameLayout, fill: android.view.View, fraction: Float, gold: Boolean) {
+            val f = fraction.coerceIn(0f, 1f)
+            fill.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                if (gold) intArrayOf(Color.parseColor("#D89B26"), Color.parseColor("#F7D979"))
+                else intArrayOf(steamBlueDeep, steamBlue)
+            ).apply { cornerRadius = dp(activity, 8).toFloat() }
+            val applyWidth = {
+                val w = track.width
+                val target = if (w > 0) (w * f).toInt() else 0
+                val lp = fill.layoutParams
+                if (lp.width != target) {
+                    lp.width = target
+                    fill.layoutParams = lp
+                }
+            }
+            if (track.width > 0) applyWidth() else track.post { applyWidth() }
+        }
 
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(steamBg)
-            setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 12))
+            setPadding(dp(activity, 8), dp(activity, 2), dp(activity, 8), dp(activity, 14))
         }
 
-        // Steam header card with overall progress bar
-        val hdrCard = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = pillBg(steamCard, steamBorder, 12)
-            setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12))
+        val session = SteamSessionStore.load(activity)
+        val cachedInitial = SteamClientService.getAchievementsList(activity)
+
+        // Signed-out empty state card styled natively inside the launcher sheet
+        if (!session.isValid && cachedInitial.isEmpty()) {
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = roundedBg(steamDark, steamInk, 14, 2)
+                setPadding(dp(activity, 20), dp(activity, 24), dp(activity, 20), dp(activity, 22))
+            }
+            val badgeWrap = android.widget.FrameLayout(activity).apply {
+                background = roundedBg(Color.parseColor("#242014"), steamGold, 14, 2)
+                val p = dp(activity, 12)
+                setPadding(p, p, p, p)
+            }
+            badgeWrap.addView(ImageView(activity).apply {
+                setImageResource(R.drawable.ic_steam_trophy)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, android.widget.FrameLayout.LayoutParams(dp(activity, 34), dp(activity, 34)))
+            card.addView(badgeWrap)
+
+            card.addView(TextView(activity).apply {
+                text = activity.getString(R.string.ach_screen_title)
+                typeface = displayFont ?: strongFont
+                setTextColor(steamText)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(activity, 12) })
+
+            card.addView(TextView(activity).apply {
+                text = activity.getString(R.string.ach_need_login_msg)
+                typeface = bodyFont
+                setTextColor(steamMuted)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(activity, 6); bottomMargin = dp(activity, 16) })
+
+            val signBtn = TextView(activity).apply {
+                text = activity.getString(R.string.steam_btn_sign_in)
+                typeface = strongFont
+                setTextColor(steamDark)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER
+                isFocusable = true
+                setPadding(dp(activity, 22), dp(activity, 11), dp(activity, 22), dp(activity, 11))
+                background = focusableBg(
+                    roundedBg(steamBlue, steamBlue, 10, 1),
+                    roundedBg(steamGold, steamText, 10, 2)
+                )
+                setOnClickListener {
+                    openAccountDialog(activity) {
+                        onSummaryChanged?.run()
+                        onReloadPage?.run()
+                    }
+                }
+            }
+            card.addView(signBtn)
+            root.addView(card, LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(activity, 6) })
+            return root
         }
-        val hdrTop = LinearLayout(activity).apply {
+
+        // ---- Hero Completion Card (Steam Deck dark slate framed to fit Mewgenics sheet) ----
+        val hero = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#1D2D3F"), Color.parseColor("#141C27"))
+            ).apply {
+                cornerRadius = dp(activity, 14).toFloat()
+                setStroke(dp(activity, 2).coerceAtLeast(3), steamInk)
+            }
+            setPadding(dp(activity, 15), dp(activity, 13), dp(activity, 15), dp(activity, 13))
+        }
+
+        val heroTop = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val hdrTitle = TextView(activity).apply {
-            text = activity.getString(R.string.ach_screen_title)
+        val heroLeft = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val heroUser = TextView(activity).apply {
+            text = if (session.isValid) session.personaName.ifBlank { session.accountName }
+            else activity.getString(R.string.ach_screen_title)
+            typeface = strongFont
             setTextColor(steamText)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         }
-        val hdrPct = TextView(activity).apply {
-            setTextColor(steamBlue)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        hdrTop.addView(hdrTitle, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        hdrTop.addView(hdrPct)
-        hdrCard.addView(hdrTop)
-
-        val overallBar = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#0E141C"))
-            progressTintList = android.content.res.ColorStateList.valueOf(steamBlue)
-        }
-        hdrCard.addView(overallBar, LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 10)
-        ).apply { topMargin = dp(activity, 8) })
-
-        val hdrSub = TextView(activity).apply {
+        val heroSub = TextView(activity).apply {
+            typeface = bodyFont
             setTextColor(steamMuted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
-        hdrCard.addView(hdrSub, LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(activity, 4) })
-        root.addView(hdrCard)
+        heroLeft.addView(heroUser)
+        heroLeft.addView(heroSub)
+        heroTop.addView(heroLeft, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        // Filter row + Sync button
+        val heroPct = TextView(activity).apply {
+            typeface = displayFont ?: strongFont
+            setTextColor(steamBlue)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setPadding(dp(activity, 8), 0, dp(activity, 10), 0)
+        }
+        heroTop.addView(heroPct)
+
+        val syncBtn = TextView(activity).apply {
+            text = "↻ " + activity.getString(R.string.ach_btn_refresh)
+            typeface = strongFont
+            setTextColor(steamText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            gravity = Gravity.CENTER
+            isFocusable = true
+            setPadding(dp(activity, 12), dp(activity, 7), dp(activity, 12), dp(activity, 7))
+            background = focusableBg(
+                roundedBg(Color.parseColor("#22364A"), steamBlue, 9, 1),
+                roundedBg(steamBlue, steamText, 9, 2)
+            )
+            visibility = if (session.isValid) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        heroTop.addView(syncBtn)
+        hero.addView(heroTop)
+
+        val (overallTrack, overallFill) = makeRoundedBar(11)
+        hero.addView(overallTrack, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 11)
+        ).apply { topMargin = dp(activity, 10) })
+        root.addView(hero, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 10) })
+
+        // ---- 3 Spacious Filter Tabs ----
+        var filterMode = 0 // 0=all, 1=unlocked, 2=locked
+        var sortMode = 0   // 0=default Steam, 1=progress, 2=recent
+        val revealed = HashSet<String>()
+        val dateFmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+
+        fun makeTabBtn(): TextView = TextView(activity).apply {
+            typeface = strongFont
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(activity, 8), dp(activity, 9), dp(activity, 8), dp(activity, 9))
+            minHeight = dp(activity, 40)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            isFocusable = true
+        }
+        val tabAll = makeTabBtn()
+        val tabUnl = makeTabBtn()
+        val tabLock = makeTabBtn()
+
         val filterRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        var filterMode = 0 // 0=all, 1=unlocked, 2=locked
-        val revealed = HashSet<String>()
-        val dateFmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-
-        fun makeTabBtn(label: String): TextView = TextView(activity).apply {
-            text = label
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(activity, 10), dp(activity, 7), dp(activity, 10), dp(activity, 7))
-            isFocusable = true
-        }
-        val tabAll = makeTabBtn(activity.getString(R.string.ach_filter_all))
-        val tabUnl = makeTabBtn(activity.getString(R.string.ach_filter_unlocked))
-        val tabLock = makeTabBtn(activity.getString(R.string.ach_filter_locked))
-        val syncBtn = makeTabBtn("↻ " + activity.getString(R.string.ach_btn_refresh)).apply {
-            setTextColor(steamBlue)
-            background = pillBg(steamCard, steamBlue, 8)
-        }
-
         val tabLp = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             rightMargin = dp(activity, 6)
         }
         filterRow.addView(tabAll, tabLp)
         filterRow.addView(tabUnl, LinearLayout.LayoutParams(tabLp))
-        filterRow.addView(tabLock, LinearLayout.LayoutParams(tabLp))
-        filterRow.addView(syncBtn, LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        filterRow.addView(tabLock, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(filterRow, LinearLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(activity, 10); bottomMargin = dp(activity, 8) })
+        ).apply { bottomMargin = dp(activity, 7) })
 
-        val listCol = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+        // ---- Compact Sort Bar ----
+        fun makeSortChip(label: String): TextView = TextView(activity).apply {
+            text = label
+            typeface = strongFont
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dp(activity, 12), dp(activity, 5), dp(activity, 12), dp(activity, 5))
+            isFocusable = true
         }
-        val scroll = android.widget.ScrollView(activity).apply {
-            addView(listCol)
+        val sortRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(scroll, LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 320)
+        sortRow.addView(TextView(activity).apply {
+            text = activity.getString(R.string.ach_sort_label)
+            typeface = strongFont
+            setTextColor(Color.parseColor("#564B40"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(activity, 8) })
+
+        val sortDefault = makeSortChip(activity.getString(R.string.ach_sort_default))
+        val sortProgress = makeSortChip(activity.getString(R.string.ach_sort_progress))
+        val sortRecent = makeSortChip(activity.getString(R.string.ach_sort_recent))
+        val chipLp = LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(activity, 6) }
+        sortRow.addView(sortDefault, chipLp)
+        sortRow.addView(sortProgress, LinearLayout.LayoutParams(chipLp))
+        sortRow.addView(sortRecent)
+        root.addView(sortRow, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(activity, 9) })
+
+        val listCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(listCol, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
-        var currentList: List<SteamAchievementEntry> = emptyList()
+        var currentList: List<SteamAchievementEntry> = cachedInitial
 
         fun renderList() {
             val total = currentList.size
@@ -800,41 +952,69 @@ object SteamUiController {
             val locked = total - unlocked
             val pct = if (total > 0) (unlocked * 100) / total else 0
             val perfect = total > 0 && unlocked == total
-            hdrPct.text = if (total > 0) "$unlocked / $total ($pct%)" else "—"
-            hdrPct.setTextColor(if (perfect) steamGold else steamBlue)
-            overallBar.progress = if (total > 0) (unlocked * 1000) / total else 0
-            overallBar.progressTintList = android.content.res.ColorStateList.valueOf(if (perfect) steamGold else steamBlue)
-            hdrSub.text = when {
-                perfect -> "★ " + activity.getString(R.string.ach_perfect_game)
-                total > 0 -> session.personaName.ifBlank { session.accountName }
+            val inProgress = currentList.count { !it.unlocked && it.progressMax > 0 && it.progressCur > 0 }
+
+            heroPct.text = if (total > 0) "$pct%" else "—"
+            heroPct.setTextColor(if (perfect) steamGold else steamBlue)
+            setBarFill(overallTrack, overallFill, if (total > 0) unlocked.toFloat() / total.toFloat() else 0f, perfect)
+            heroSub.text = when {
+                perfect -> "★ ${activity.getString(R.string.ach_perfect_game)} · $unlocked / $total"
+                total > 0 && inProgress > 0 -> "$unlocked / $total · ${activity.getString(R.string.ach_in_progress_count, inProgress)}"
+                total > 0 -> "$unlocked / $total"
                 else -> activity.getString(R.string.ach_empty_hint)
             }
+            heroSub.setTextColor(if (perfect) steamGold else steamMuted)
 
             tabAll.text = "${activity.getString(R.string.ach_filter_all)} ($total)"
             tabUnl.text = "${activity.getString(R.string.ach_filter_unlocked)} ($unlocked)"
             tabLock.text = "${activity.getString(R.string.ach_filter_locked)} ($locked)"
-            val tabs = listOf(tabAll, tabUnl, tabLock)
-            tabs.forEachIndexed { idx, tv ->
+            listOf(tabAll, tabUnl, tabLock).forEachIndexed { idx, tv ->
                 val active = idx == filterMode
-                tv.setTextColor(if (active) steamBg else steamText)
-                tv.background = pillBg(if (active) steamBlue else steamCard, if (active) steamBlue else steamBorder, 8)
+                tv.setTextColor(if (active) steamDark else steamText)
+                tv.background = focusableBg(
+                    roundedBg(if (active) steamBlue else steamCard, if (active) steamInk else steamBorder, 10, if (active) 2 else 1),
+                    roundedBg(if (active) steamGold else Color.parseColor("#263B52"), steamGold, 10, 2)
+                )
+            }
+            listOf(sortDefault, sortProgress, sortRecent).forEachIndexed { idx, tv ->
+                val active = idx == sortMode
+                tv.setTextColor(if (active) Color.WHITE else steamInk)
+                tv.background = focusableBg(
+                    roundedBg(if (active) steamInk else Color.parseColor("#E6DEC8"), steamInk, 16, 1),
+                    roundedBg(Color.parseColor("#352E28"), steamGold, 16, 2)
+                )
             }
 
             listCol.removeAllViews()
-            val shown = when (filterMode) {
+            val filtered = when (filterMode) {
                 1 -> currentList.filter { it.unlocked }
                 2 -> currentList.filter { !it.unlocked }
                 else -> currentList
             }
+            val shown = when (sortMode) {
+                1 -> filtered.sortedWith(
+                    compareByDescending<SteamAchievementEntry> {
+                        if (!it.unlocked && it.progressMax > 0) (it.progressCur * 1000) / it.progressMax else -1
+                    }.thenByDescending { it.progressMax > 0 }.thenBy { it.unlocked }.thenBy { it.displayName.lowercase(Locale.ROOT) }
+                )
+                2 -> filtered.sortedWith(
+                    compareByDescending<SteamAchievementEntry> { it.unlocked }
+                        .thenByDescending { it.unlockTime }
+                        .thenBy { it.displayName.lowercase(Locale.ROOT) }
+                )
+                else -> filtered
+            }
+
             if (shown.isEmpty()) {
-                val empty = TextView(activity).apply {
+                listCol.addView(TextView(activity).apply {
                     text = activity.getString(if (total == 0) R.string.ach_empty_hint else R.string.ach_filter_empty)
+                    typeface = bodyFont
                     setTextColor(steamMuted)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                    setPadding(dp(activity, 12), dp(activity, 20), dp(activity, 12), dp(activity, 20))
                     gravity = Gravity.CENTER
-                }
-                listCol.addView(empty)
+                    background = roundedBg(steamCardLocked, steamBorder, 12, 1)
+                    setPadding(dp(activity, 16), dp(activity, 20), dp(activity, 16), dp(activity, 20))
+                })
                 return
             }
 
@@ -843,53 +1023,103 @@ object SteamUiController {
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = pillBg(
-                        if (item.unlocked) steamCard else steamCardLocked,
-                        if (item.unlocked) steamGold else steamBorder,
-                        10
+                    background = focusableBg(
+                        roundedBg(
+                            when {
+                                item.unlocked -> steamCard
+                                isHiddenMasked -> steamCardHidden
+                                else -> steamCardLocked
+                            },
+                            when {
+                                item.unlocked -> steamGold
+                                isHiddenMasked -> Color.parseColor("#385068")
+                                else -> steamBorder
+                            },
+                            12,
+                            if (item.unlocked) 2 else 1,
+                            dashed = isHiddenMasked
+                        ),
+                        roundedBg(Color.parseColor("#243950"), steamGold, 12, 2)
                     )
-                    setPadding(dp(activity, 10), dp(activity, 9), dp(activity, 12), dp(activity, 9))
-                    alpha = if (item.unlocked) 1f else if (isHiddenMasked) 0.78f else 0.88f
+                    setPadding(dp(activity, 11), dp(activity, 10), dp(activity, 13), dp(activity, 10))
+                    isFocusable = item.hidden && !item.unlocked
                 }
 
-                val badge = TextView(activity).apply {
-                    text = when {
-                        item.unlocked -> "\uD83C\uDFC6"
-                        isHiddenMasked -> "\uD83D\uDC41"
-                        else -> "\uD83D\uDD12"
-                    }
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                    background = pillBg(
-                        if (item.unlocked) Color.parseColor("#2A2312") else Color.parseColor("#0D131B"),
+                // Official Steam Achievement Artwork Badge (54dp rounded frame)
+                val iconWrap = android.widget.FrameLayout(activity).apply {
+                    background = roundedBg(
+                        if (item.unlocked) Color.parseColor("#2A2212") else Color.parseColor("#0D141D"),
                         if (item.unlocked) steamGold else steamBorder,
-                        8
+                        10,
+                        if (item.unlocked) 2 else 1
                     )
+                    val bp = dp(activity, 2)
+                    setPadding(bp, bp, bp, bp)
                 }
-                row.addView(badge, LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)).apply {
-                    rightMargin = dp(activity, 10)
+                val iconView = ImageView(activity).apply {
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
+                            o.setRoundRect(0, 0, v.width, v.height, dp(activity, 8).toFloat())
+                        }
+                    }
+                    clipToOutline = true
+                }
+                val iconKey = if (isHiddenMasked) "" else {
+                    if (item.unlocked) item.icon else item.iconGray.ifEmpty { item.icon }
+                }
+                val cachedBmp = if (iconKey.isNotEmpty()) SteamIconCache.getCachedBitmap(activity, iconKey) else null
+                if (cachedBmp != null) {
+                    iconView.scaleType = ImageView.ScaleType.CENTER_CROP
+                    iconView.setImageBitmap(cachedBmp)
+                    if (!item.unlocked && item.iconGray.isEmpty()) iconView.alpha = 0.55f
+                } else {
+                    val fp = dp(activity, 10)
+                    iconView.setPadding(fp, fp, fp, fp)
+                    iconView.scaleType = ImageView.ScaleType.FIT_CENTER
+                    iconView.setImageResource(
+                        when {
+                            item.unlocked -> R.drawable.ic_steam_trophy
+                            isHiddenMasked -> R.drawable.ic_steam_hidden
+                            else -> R.drawable.ic_steam_lock
+                        }
+                    )
+                    if (iconKey.isNotEmpty()) {
+                        iconView.tag = iconKey
+                        SteamIconCache.loadBitmapAsync(activity, iconKey) { bmp ->
+                            if (bmp != null && !activity.isFinishing && iconView.tag == iconKey) {
+                                iconView.setPadding(0, 0, 0, 0)
+                                iconView.scaleType = ImageView.ScaleType.CENTER_CROP
+                                iconView.setImageBitmap(bmp)
+                                if (!item.unlocked && item.iconGray.isEmpty()) iconView.alpha = 0.55f
+                            }
+                        }
+                    }
+                }
+                iconWrap.addView(iconView, android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+                row.addView(iconWrap, LinearLayout.LayoutParams(dp(activity, 54), dp(activity, 54)).apply {
+                    rightMargin = dp(activity, 12)
                 })
 
                 val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-                val titleView = TextView(activity).apply {
+                col.addView(TextView(activity).apply {
                     text = if (isHiddenMasked) activity.getString(R.string.ach_hidden_title) else item.displayName
+                    typeface = strongFont
                     setTextColor(if (item.unlocked) steamGold else steamText)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                }
-                col.addView(titleView)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                })
 
-                val descStr = if (isHiddenMasked) {
-                    activity.getString(R.string.ach_hidden_tap)
-                } else {
-                    item.description
-                }
+                val descStr = if (isHiddenMasked) activity.getString(R.string.ach_hidden_tap) else item.description
                 if (descStr.isNotEmpty()) {
                     col.addView(TextView(activity).apply {
                         text = descStr
-                        setTextColor(steamMuted)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    })
+                        typeface = bodyFont
+                        setTextColor(if (isHiddenMasked) Color.parseColor("#7D97B0") else steamMuted)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
+                    }, LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(activity, 2) })
                 }
 
                 if (!isHiddenMasked && item.progressMax > 0) {
@@ -897,33 +1127,32 @@ object SteamUiController {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
-                    val pBar = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-                        max = item.progressMax
-                        progress = item.progressCur
-                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#0C1219"))
-                        progressTintList = android.content.res.ColorStateList.valueOf(if (item.unlocked) steamGold else steamBlue)
-                    }
+                    val (pTrack, pFill) = makeRoundedBar(8)
+                    setBarFill(pTrack, pFill, item.progressCur.toFloat() / item.progressMax.toFloat(), item.unlocked)
                     val pTxt = TextView(activity).apply {
                         text = "${item.progressCur} / ${item.progressMax}"
+                        typeface = strongFont
                         setTextColor(if (item.unlocked) steamGold else steamBlue)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
                     }
-                    pWrap.addView(pBar, LinearLayout.LayoutParams(0, dp(activity, 7), 1f).apply {
-                        rightMargin = dp(activity, 8)
+                    pWrap.addView(pTrack, LinearLayout.LayoutParams(0, dp(activity, 8), 1f).apply {
+                        rightMargin = dp(activity, 9)
                     })
                     pWrap.addView(pTxt)
                     col.addView(pWrap, LinearLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(activity, 4) })
+                    ).apply { topMargin = dp(activity, 6) })
                 }
 
                 if (item.unlocked && item.unlockTime > 0) {
                     col.addView(TextView(activity).apply {
                         text = activity.getString(R.string.ach_unlocked_on, dateFmt.format(Date(item.unlockTime.toLong() * 1000L)))
-                        setTextColor(Color.parseColor("#7FA8C9"))
+                        typeface = bodyFont
+                        setTextColor(Color.parseColor("#7FB6DC"))
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    })
+                    }, LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(activity, 3) })
                 }
 
                 row.addView(col, LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -936,7 +1165,7 @@ object SteamUiController {
                 }
                 listCol.addView(row, LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(activity, 6) })
+                ).apply { bottomMargin = dp(activity, 7) })
             }
         }
 
@@ -957,7 +1186,7 @@ object SteamUiController {
                     syncBtn.text = "↻ " + activity.getString(R.string.ach_btn_refresh)
                     syncBtn.isEnabled = true
                     reloadFromCache()
-                    onChanged?.run()
+                    onSummaryChanged?.run()
                 }
             }
         }
@@ -965,17 +1194,16 @@ object SteamUiController {
         tabAll.setOnClickListener { filterMode = 0; renderList() }
         tabUnl.setOnClickListener { filterMode = 1; renderList() }
         tabLock.setOnClickListener { filterMode = 2; renderList() }
+        sortDefault.setOnClickListener { sortMode = 0; renderList() }
+        sortProgress.setOnClickListener { sortMode = 1; renderList() }
+        sortRecent.setOnClickListener { sortMode = 2; renderList() }
         syncBtn.setOnClickListener { triggerLiveRefresh() }
 
-        reloadFromCache()
+        renderList()
         if (currentList.isEmpty() && session.isValid) {
             triggerLiveRefresh()
         }
-
-        AlertDialog.Builder(activity)
-            .setView(root)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        return root
     }
 
     private fun dp(activity: Activity, v: Int): Int =

@@ -655,9 +655,9 @@ int w64_load(const char *exe_path)
         uint32_t vsz = u32at(s0 + 8), va = u32at(s0 + 12), rsz = u32at(s0 + 16);
         int n = mew_find_natives((const uint8_t *)img + va, rsz < vsz || !vsz ? rsz : vsz, base + va, &found);
         int guards = found.hooks[MEW_MAKE_SOUND] && found.hooks[MEW_PLAY_SOUND];
-        if (n || found.hooks[MEW_MAKE_SOUND] || found.hooks[MEW_PLAY_SOUND]) mew_fast = &found;
-        w64_log("[load] unknown build (ts %#x): %d of %d fast functions found by code signature, null guards %s",
-                u32at(f + pe + 8), n, MEW_NATIVES, guards ? "found" : "not found");
+        if (n || found.hooks[MEW_MAKE_SOUND] || found.hooks[MEW_PLAY_SOUND] || found.hooks[MEW_CLASSES]) mew_fast = &found;
+        w64_log("[load] unknown build (ts %#x): %d of %d fast functions found by code signature, null guards %s, collars %s",
+                u32at(f + pe + 8), n, MEW_NATIVES, guards ? "found" : "not found", found.hooks[MEW_CLASSES] ? "found" : "not found");
     }
     es3_eh_image_base = base;
     g_image_delta = 0;

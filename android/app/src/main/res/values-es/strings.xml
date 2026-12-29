@@ -284,4 +284,11 @@
     <string name="ach_hidden_title">Logro oculto</string>
     <string name="ach_hidden_tap">Toca para revelar los detalles</string>
     <string name="ach_unlocked_on">Desbloqueado el %1$s</string>
+    <string name="weather_label">Clima ligero (eco)</string>
+    <string name="weather_help">Menos partículas en lluvia, nieve, viento y tormentas de arena. Los efectos de juego no cambian; ayuda a mantener FPS estables y menor consumo.</string>
+    <string name="ach_sort_label">Orden:</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Progreso</string>
+    <string name="ach_sort_recent">Recientes</string>
+    <string name="ach_in_progress_count">%1$d en progreso</string>
 </resources>

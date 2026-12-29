@@ -293,4 +293,11 @@
     <string name="ach_hidden_title">Succès caché</string>
     <string name="ach_hidden_tap">Toucher pour révéler les détails</string>
     <string name="ach_unlocked_on">Débloqué le %1$s</string>
+    <string name="weather_label">Météo légère (éco)</string>
+    <string name="weather_help">Moins de particules de pluie, neige, vent et tempête de sable. Les effets de jeu restent identiques ; stabilise les FPS et réduit la consommation.</string>
+    <string name="ach_sort_label">Tri :</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Progression</string>
+    <string name="ach_sort_recent">Récents</string>
+    <string name="ach_in_progress_count">%1$d en cours</string>
 </resources>

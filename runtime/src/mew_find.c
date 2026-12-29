@@ -41,6 +41,9 @@ static const struct { size_t at; uint32_t len, first; uint64_t hash; int nskip; 
       312, 355, 388, 467, 483, 495, 511, 538, 551 } },
     { offsetof(MewBuild, hooks[MEW_PLAY_SOUND]), 984, 0x48c48b48, 0x2032a352f4a2a3d2ull, 25, { 67, 128, 149, 183, 219, 254,
       267, 291, 296, 312, 323, 371, 406, 419, 443, 448, 495, 552, 632, 661, 678, 831, 914, 925, 980 } },
+    /* the list of classes (mew_collars.c), not counted either */
+    { offsetof(MewBuild, hooks[MEW_CLASSES]), 1244, 0x245c8948, 0xf6dff2c8be9333e4ull, 16, { 237, 258, 444, 454, 589, 916, 981, 1066,
+      1102, 1114, 1133, 1189, 1221, 1227, 1233, 1239 } },
 };
 
 #define IS_TESS(k) (k_sig[k].at >= offsetof(MewBuild, tess_add) && k_sig[k].at <= offsetof(MewBuild, tess_cross))

@@ -177,4 +177,8 @@ const TX = {
   "Pendientes": "Locked",
   "Sin logros en caché todavía": "No cached achievements yet",
   "Toca para revelar los detalles": "Tap to reveal details",
+  "Orden": "Sort",
+  "Progreso": "Progress",
+  "Recientes": "Recent",
+  "Steam": "Steam",
 };

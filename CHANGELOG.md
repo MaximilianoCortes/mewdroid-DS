@@ -6,6 +6,29 @@ Versions prior to `1.0.0` preserve the upstream history from `mewdroid-duo` (`es
 ## [Unreleased]
 - Future roadmap: per-slot cloud conflict granularity, custom controller profiles, and multi-device verification beyond AYN Thor Pro.
 
+## MewDroid DS 1.2.3 — 2026-12-28
+**Steam Achievements Polish (Official Artwork Cache + Native Launcher Page + Redesigned Bottom-Screen HUD) & Upstream `v0.7.0` Engine/Combat Fixes**:
+
+### Official Steam Achievement Artwork & Serious-Product UI Craft
+- **Offline Official Steam Artwork Cache (`SteamIconCache.kt`, `SteamClientService.kt`, `MewPanel.java`, `MewActivity.java`):**
+  - Fetches official Steam 64×64 achievement artwork (color when unlocked, monochrome gray when locked) from Steam's public CDN with fallback mirror into `filesDir/steam_icons/` + 192-entry `LruCache`, serving icons 100% offline to the Launcher, bottom-screen `#steamHud` (via `WebViewClient.shouldInterceptRequest` on `/steam-icon/`), and top-screen unlock toast.
+  - Replaced all raw system emojis across the Launcher, bottom-screen Steam HUD, and top-screen unlock toast with crisp custom vector drawables/SVGs (`ic_steam_trophy`, `ic_steam_lock`, `ic_steam_hidden`) as instant fallbacks when offline.
+- **Native Integrated Launcher Achievements Page (`SteamUiController.kt`, `Launcher.java`):**
+  - Replaced the cramped Android `AlertDialog` with a full-viewport `PAGE_ACHIEVEMENTS` integrated directly into the Launcher's torn-parchment right sheet, featuring a Steam Deck-styled completion hero card, rounded progress bars, 3 spacious filter tabs (`All` / `Unlocked` / `Locked`), sort chips (`Steam` / `Progress` / `Recent`), 54 dp framed official icons, tap-to-reveal hidden achievements, and a native signed-out state card.
+- **Redesigned Bottom-Screen `#steamHud` & Visual Audit Fixes (`panel-web/index.html`, `panel.css`, `panel.js`):**
+  - Redesigned the 3.92" (`1240×1080`) Steam HUD with a Steam SVG badge header, live online / amber-beta status indicator, circular refresh & gold test-toast buttons, 1-tap sort toggle (`Steam` / `Progress` / `Recent`), strictly **3 wide thumb-friendly filter tabs** (~388 px each), and 2-column cards with 76×76 artwork badges, razor-straight gold unlock strips, and official progress bars.
+  - Fixed AMOLED active tab contrast (`#66c0f4` pill with dark ink on `#000000` AMOLED background), End Turn `+mana`/`+HP` regen pill positioning (`.fin > span[data-pz]` specificity fix so regen pills stay neatly centered inside the arrow sign), and balanced the 5 bottom-right combat utility buttons (`||`, `🔍`, `◇`, `📺`, `⚙`) so icons have generous parchment margins and zero right-edge clipping.
+
+### Upstream `v0.7.0` Engine, Mod Safety & Combat Panel Fixes (Vanilla-First — No Bundled Class Mod Bloat)
+- **Lighter Weather Particles (`W64_WEATHER=light` · `w64_weather.c`, `w64_readahead.c`, `k32_file.c`, `Launcher.java`, `MewActivity.java`):**
+  - Optional toggle in **Launcher → More options** that reduces rain, snow, and sand particle counts on the fly while reading weather definitions out of `resources.gpak` (saving GPU overdraw in heavy-weather maps without changing the base files).
+- **Pause-Menu Crash Fix for >14 Modded Classes (`mew_collars.c`, `mew_build.c`, `mew_find.c`, `w64_jit.c`, `core.c`, `jit/src/cache.rs`):**
+  - Ported the dynamic collar-menu expansion hook so players who install extra class mods via the Mod Manager never crash the pause menu (while keeping the APK lean and 100% vanilla without bundling third-party class ZIPs). Bumped `CACHE_VERSION = 9` so the JIT cache refreshes cleanly on first boot.
+- **RTTI Player-Control Detection, Familiars, Mech Suits & Bigger Combat Row (`android_main.c`, `panel-web/`):**
+  - Replaced name/faction heuristics with live MSVC RTTI brain inspection (`PlayerBrain` / `MountBrain` + AI-takeover passives like Charm, Madness, Rabies, Possessed, Zombie, and `SharkySmellsBlood`) so familiars and Mech Suit mounts show their real cards & portraits, while AI-controlled player cats switch immediately to the allied-green spectator view with mid-turn handover smoothing.
+  - Enlarged the combat bottom action row (`bolsa ×1.1`, `mover ×1.07`, `final ×1.05`), added hyphenated label fitting, and fixed empty item slot rendering (`"None"`).
+- **7-Language Translations:** Updated all 7 Android `strings.xml` locales (`en`, `es`, `de`, `fr`, `it`, `pt`, `ru`) and all 6 panel translation bundles (`de`, `en`, `fr`, `it`, `pt`, `ru`) with 0 missing keys.
+
 ## MewDroid DS 1.2.2 — 2026-12-28
 **Steam-Native Full Achievements Screen (with Official Progress Bars), Always-On GL/RAM/NEON Efficiency Optimizations, and Optional Eco Toggles (`FP16` Shaders + `Skip Identical Frames`)**:
 

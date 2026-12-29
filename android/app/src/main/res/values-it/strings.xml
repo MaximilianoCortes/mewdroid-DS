@@ -293,4 +293,11 @@
     <string name="ach_hidden_title">Obiettivo nascosto</string>
     <string name="ach_hidden_tap">Tocca per rivelare i dettagli</string>
     <string name="ach_unlocked_on">Sbloccato il %1$s</string>
+    <string name="weather_label">Meteo leggero (eco)</string>
+    <string name="weather_help">Meno particelle per pioggia, neve, vento e tempeste di sabbia. Gli effetti di gioco restano identici; aiuta a tenere FPS stabili e consumi bassi.</string>
+    <string name="ach_sort_label">Ordine:</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Progresso</string>
+    <string name="ach_sort_recent">Recenti</string>
+    <string name="ach_in_progress_count">%1$d in corso</string>
 </resources>

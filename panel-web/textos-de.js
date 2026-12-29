@@ -391,4 +391,8 @@ const TX = {
   "Pendientes": "Offen",
   "Sin logros en caché todavía": "Noch keine Erfolge im Cache",
   "Toca para revelar los detalles": "Tippen, um Details anzuzeigen",
+  "Orden": "Sortieren",
+  "Progreso": "Fortschritt",
+  "Recientes": "Neueste",
+  "Steam": "Steam",
 };

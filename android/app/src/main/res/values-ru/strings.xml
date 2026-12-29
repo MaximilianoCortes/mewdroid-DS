@@ -293,4 +293,11 @@
     <string name="ach_hidden_title">Скрытое достижение</string>
     <string name="ach_hidden_tap">Нажмите, чтобы раскрыть детали</string>
     <string name="ach_unlocked_on">Получено %1$s</string>
+    <string name="weather_label">Облегчённая погода (эко)</string>
+    <string name="weather_help">Меньше частиц дождя, снега, ветра и песчаной бури. Игровые эффекты не меняются; помогает держать стабильный FPS и экономит заряд.</string>
+    <string name="ach_sort_label">Сортировка:</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Прогресс</string>
+    <string name="ach_sort_recent">Недавние</string>
+    <string name="ach_in_progress_count">%1$d в процессе</string>
 </resources>

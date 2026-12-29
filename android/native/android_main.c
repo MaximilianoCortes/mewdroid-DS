@@ -447,6 +447,109 @@ static void est_json(jbuf *b, uint64_t u)
     jb(b, "]");
 }
 
+/* ¿Es de la clase «cl» o de una que desciende de ella? Con el RTTI, como el juego: vtable−8 → localizador, +0x10 → jerarquía
+ * (+8 cuántas, +0xc → lista de clases base), cada una con su nombre («.?AVPlayerBrain@glaiel@@»). */
+static int es_clase(uint64_t vt, const char *cl)
+{
+    const uint64_t im = 0x140000000ull;
+    if (vt < im || vt >= im + 0x2000000) return 0;
+    uint64_t col = rd_q(vt - 8); int je = 0, k = 0, l = 0, si = 0; char q[80];
+    if (!col || !rd_i(col + 0x10, &je) || !rd_i(im + (uint32_t)je + 8, &k) || !rd_i(im + (uint32_t)je + 0xc, &l)) return 0;
+    snprintf(q, sizeof q, ".?AV%s@glaiel@@", cl);
+    for (int i = 0; i < k && i < 32 && !si; i++) {
+        int b = 0, td = 0; char nom[80] = "";
+        if (rd_i(im + (uint32_t)l + 4 * (uint64_t)i, &b) && rd_i(im + (uint32_t)b, &td) && vol_read(im + (uint32_t)td + 0x10, nom, sizeof nom - 1)) si = !strcmp(nom, q);
+    }
+    return si;
+}
+static int desciende(uint64_t vt, const char *cl)           /* lo mismo, recordando lo ya mirado (son pocos cerebros) */
+{
+    static struct { uint64_t vt; const char *cl; int si; } v[128]; static int n;
+    for (int i = 0; i < n; i++) if (v[i].vt == vt && v[i].cl == cl) return v[i].si;
+    int si = es_clase(vt, cl);
+    if (n < 128) { v[n].vt = vt; v[n].cl = cl; v[n++].si = si; }
+    return si;
+}
+static const char CEREBRO_JUGADOR[] = "PlayerBrain", CEREBRO_MONTURA[] = "MountBrain";
+/* ¿Lo maneja quien juega? Lo que mira el propio juego al pedir la jugada:
+ *   - su cerebro (Character+0x68) desciende de PlayerBrain. Al que no es del bando del jugador se lo cambia el juego por
+ *     uno de la IA (0x1401057d0), y ReplaceBrain también lo cambia: por eso vale siempre el que tenga ahora;
+ *   - una montura (MountBrain, 0x14077c950) hace lo que el cerebro de quien va encima: glaiel::Mount +0xc8, serie en +0xd0;
+ *   - una pasiva que elige la jugada por él aunque el cerebro sea de jugador: juega_sola. */
+static int cerebro_jugador(uint64_t u, uint64_t *vt)
+{
+    uint64_t br = is_char(u) ? rd_q(u + 0x68) : 0;
+    return br && rd_q(br + 0x38) == u && (*vt = rd_q(br)) && desciende(*vt, CEREBRO_JUGADOR);
+}
+/* SharkySmellsBlood (0x1407dbf80; beta 0x1407f8320) apunta los números de los turnos extra que da: +0xe0 → lista, +0xdc cuántos.
+ * ¿Es uno de ellos el de ahora? El del gestor de turnos: +0x128 → nodo, +0x28 su número. */
+static int el_turno(uint64_t x)
+{
+    uint64_t turn_vt = mew_build ? mew_build->turn_vt : mew_syms.vt_turn_control;
+    uint64_t tc = (g_nivel.p && turn_vt) ? unico(g_nivel.p, T_TURNCONTROL, turn_vt) : 0, nodo = tc ? rd_q(tc + 0x128) : 0, l = rd_q(x + 0xe0);
+    int n = 0, yo = 0, v = 0;
+    if (!nodo || !l || nodo == rd_q(tc + 0x118) || !rd_i(nodo + 0x28, &yo) || !rd_i(x + 0xdc, &n)) return 0;
+    for (int i = 0; i < n && i < 256; i++) if (rd_i(l + 4 * (uint64_t)i, &v) && v == yo) return 1;
+    return 0;
+}
+/* ¿Esta pasiva le da el turno entero a la IA? El juego se lo pregunta a todas (ranura 0x380 de su vtable) y la contestan 29.
+ * Aquí van las que juegan el turno completo, con su condición, igual en la estable y en la beta. Las demás no cuentan: unas
+ * solo lo mueven y luego sigue quien juega (CoinGreed, TagGreed, Fear, Attraction, Move…) y otras lo saltan (Stun, Sleep…). */
+static int juega_sola(uint64_t x, uint64_t u)
+{
+    static const struct { const char *cl; int en, tam; } S[] = {      /* en = 0: siempre; si no, el dato que tiene que no ser 0 */
+        { "Uncontrollable" }, { "Charmed" }, { "TempCharmed" }, { "ProbeCharmed" }, { "PetrifyCharmed" },
+        { "Madness" }, { "TempMadness" }, { "PermanentMadness" }, { "DybbukPossessed" },
+        { "Rabies" },                                /* con la inteligencia, Character+0x5c8, a 0 o menos */
+        { "Possessed", 0x76, 1 },                    /* y Character+0xdf0 */
+        { "AIControlNextTurn", 0x76, 1 }, { "TakeBonusTurnWithAIControl", 0xf4, 1 },
+        { "SharkySmellsBlood" },                     /* solo en los turnos extra que da: el_turno */
+        { "Zombie", 0xf0, 2 },                       /* de qué bando es: 1, el de quien juega; 5, aliado; ninguno de los dos es de la IA */
+    };
+    static struct { uint64_t vt; int i; } v[1024]; static int nv;   /* de cada tipo de pasiva se mira el nombre una sola vez */
+    uint64_t vt = rd_q(x); int i = -1, k = 0, n = 0; uint16_t c = 0;
+    while (k < nv && v[k].vt != vt) k++;
+    if (k < nv) i = v[k].i;
+    else {
+        for (int j = 0; j < (int)(sizeof S / sizeof *S) && i < 0; j++) if (es_clase(vt, S[j].cl)) i = j;
+        if (nv < 1024) { v[nv].vt = vt; v[nv++].i = i; }
+    }
+    if (i < 0) return 0;
+    if (S[i].en && (!vol_read(x + (uint64_t)S[i].en, &c, (size_t)S[i].tam) || !c)) return 0;
+    if (!strcmp(S[i].cl, "SharkySmellsBlood")) return el_turno(x);
+    if (!strcmp(S[i].cl, "Rabies")) return rd_i(u + 0x5c8, &n) && n <= 0;
+    if (!strcmp(S[i].cl, "Zombie")) return c != 1 && c != 5;
+    return strcmp(S[i].cl, "Possessed") || (rd_i(u + 0xdf0, &n) && n);
+}
+static int maneja_jugador(uint64_t u)
+{
+    uint64_t vt = 0, l = rd_q(u + 0xe78); int n = 0;
+    if (!cerebro_jugador(u, &vt)) return 0;
+    if (rd_i(u + 0xe74, &n) && l) for (int i = 0; i < n && i < 256; i++) {
+        uint64_t x = rd_q(l + 8 * (uint64_t)i);
+        if (vol_ptr(x) && rd_q(x + 0x38) == u && juega_sola(x, u)) return 0;
+    }
+    if (!desciende(vt, CEREBRO_MONTURA)) return 1;
+    if (!mew_build || !mew_build->mount_vt) return 0;
+    uint64_t m = unico(u, (int)mew_build->mount, mew_build->mount_vt), j = m ? rd_q(m + 0xc8) : 0, s1 = 0, s2 = 1;
+    return j && vol_read(m + 0xd0, &s1, 8) && vol_read(j - 8, &s2, 8) && s1 == s2 && cerebro_jugador(j, &vt);
+}
+
+/* Al acabar un turno poseído el estado se va medio segundo antes que el turno: si la IA lo llevaba, no se dan las cartas hasta
+ * que quien juega lo tenga más de un segundo seguido. Lo contrario (pasa a la IA) se dice al momento. */
+static int maneja_firme(uint64_t u)
+{
+    static uint64_t de, desde; static int ia;
+    int j = maneja_jugador(u); uint64_t t = vol_now_ms();
+    if (de != u) { de = u; ia = 0; }
+    if (!j) { ia = 1; desde = 0; return 0; }
+    if (!ia) return 1;
+    if (!desde) desde = t;
+    if (t - desde < 1200) return 0;
+    ia = 0;
+    return 1;
+}
+
 /* Ficha completa de una unidad; full=0 solo lo que hace falta para el equipo y el orden de turnos. */
 static void unit_json(jbuf *b, uint64_t u, int full)
 {
@@ -485,8 +588,8 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         rd_i(u + 0x960, &mr); rd_i(u + 0x964, &hr);
         if (mr < 0 || mr > 999) mr = 0;
         if (hr < 0 || hr > 999) hr = 0;
-        jb(b, ",\"mr\":%d,\"hr\":%d,\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
-           mr, hr, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
+        jb(b, ",\"j\":%d,\"mr\":%d,\"hr\":%d,\"base\":[%d,%d,%d,%d,%d,%d,%d],\"st\":[%d,%d,%d,%d,%d,%d,%d],\"basico\":",
+           maneja_firme(u), mr, hr, st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
         hab_json(b, u, rd_q(u + 0xd8));
         int n = 0; rd_i(u + 0xe8, &n);
         if (n < 0 || n > 8) n = 0;
@@ -506,14 +609,14 @@ static void unit_json(jbuf *b, uint64_t u, int full)
         }
         jb(b, "]");
         /* Habilidad elegida ahora en el juego (la que se está apuntando): Character+0x68 → PlayerBrain
-         * (vtable 0x140f8aac8, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
+         * (o derivada por RTTI, su +0x38 es el personaje) y PlayerBrain+0x3d8 → habilidad, 0 = ninguna
          * (la pone a 0 la función 0x14077b2b0). El panel la sigue: así se entera de B, Esc o de elegir arriba.
          * "sel": "no" nada · "mov" moverse · "bas" ataque básico · "h0".."h7" hueco · "?" otra cosa.
          * Lo que se usa en uno mismo (comida, «Hacerse el muerto»…) no pasa por aquí: la primera pulsación de su tecla lo
          * deja «preparado» (se ilumina el retrato) con "sel" en "no", y la segunda lo usa. Ese estado es
          * PlayerBrain+0x3f8 (1 = preparado): "prep". Sacado comparando volcados con y sin algo preparado (18-dic). */
         uint64_t br = rd_q(u + 0x68), vt = 0;
-        if (br && mew_syms.vt_player_brain && vol_read(br, &vt, 8) && (vt & 0x00FFFFFFFFFFFFFFull) == mew_syms.vt_player_brain && rd_q(br + 0x38) == u) {
+        if (br && vol_read(br, &vt, 8) && desciende(vt & 0x00FFFFFFFFFFFFFFull, CEREBRO_JUGADOR) && rd_q(br + 0x38) == u) {
             uint64_t s = rd_q(br + (mew_build ? mew_build->selection : 0x3d8u));
             int prep = 0; rd_i(br + (mew_build ? mew_build->prepared : 0x3f8u), &prep);
             jb(b, ",\"prep\":%d", prep == 1);

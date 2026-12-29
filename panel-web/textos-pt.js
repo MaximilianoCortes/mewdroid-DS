@@ -391,4 +391,8 @@ const TX = {
   "Pendientes": "Pendentes",
   "Sin logros en caché todavía": "Nenhuma conquista em cache ainda",
   "Toca para revelar los detalles": "Toque para revelar os detalhes",
+  "Orden": "Ordem",
+  "Progreso": "Progresso",
+  "Recientes": "Recentes",
+  "Steam": "Steam",
 };

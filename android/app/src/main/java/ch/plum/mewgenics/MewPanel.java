@@ -239,6 +239,24 @@ final class MewPanel extends Presentation {
                         "if(window.mew&&mew.setPanelPower)mew.setPanelPower("
                                 + JSONObject.quote(panelProfile) + "," + amoledBg + "," + dimSecs + ")", null);
             }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest r) {
+                try {
+                    android.net.Uri u = r != null ? r.getUrl() : null;
+                    String p = u != null ? u.getPath() : null;
+                    int idx = p != null ? p.indexOf("/steam-icon/") : -1;
+                    if (idx >= 0) {
+                        String name = p.substring(idx + "/steam-icon/".length());
+                        File f = ch.plum.mewgenics.steam.SteamIconCache.cachedFile(act, name);
+                        if (f != null) {
+                            return new android.webkit.WebResourceResponse(
+                                    ch.plum.mewgenics.steam.SteamIconCache.mimeTypeFor(f.getName()),
+                                    null,
+                                    new java.io.FileInputStream(f));
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                return super.shouldInterceptRequest(v, r);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
         });
         setContentView(web);
@@ -524,6 +542,7 @@ final class MewPanel extends Presentation {
                         ch.plum.mewgenics.steam.SteamClientService.getAchievementsList(act);
                 int unlocked = 0;
                 org.json.JSONArray arr = new org.json.JSONArray();
+                java.util.List<String> toPrefetch = new java.util.ArrayList<>();
                 for (ch.plum.mewgenics.steam.SteamAchievementEntry a : all) {
                     if (a.getUnlocked()) unlocked++;
                     org.json.JSONObject item = new org.json.JSONObject();
@@ -533,11 +552,29 @@ final class MewPanel extends Presentation {
                     item.put("u", a.getUnlocked());
                     item.put("h", a.getHidden());
                     item.put("t", a.getUnlockTime());
+                    String rawIc = a.getUnlocked()
+                            ? a.getIcon()
+                            : (!a.getIconGray().isEmpty() ? a.getIconGray() : a.getIcon());
+                    String safeIc = ch.plum.mewgenics.steam.SteamIconCache.sanitizeName(rawIc);
+                    if (!safeIc.isEmpty()) {
+                        if (ch.plum.mewgenics.steam.SteamIconCache.cachedFile(act, safeIc) != null) {
+                            item.put("ic", safeIc);
+                        } else {
+                            toPrefetch.add(rawIc);
+                        }
+                    }
                     if (a.getProgressMax() > 0) {
                         item.put("pc", a.getProgressCur());
                         item.put("pm", a.getProgressMax());
                     }
                     arr.put(item);
+                }
+                if (!toPrefetch.isEmpty()) {
+                    ch.plum.mewgenics.steam.SteamIconCache.prefetchIconsAsync(act, toPrefetch, () -> {
+                        if (web != null && ready) {
+                            web.evaluateJavascript("if(window.mew&&mew.refreshSteam)mew.refreshSteam()", null);
+                        }
+                    });
                 }
                 org.json.JSONObject j = new org.json.JSONObject();
                 j.put("loggedIn", s.isValid());

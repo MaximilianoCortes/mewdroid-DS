@@ -293,4 +293,11 @@
     <string name="ach_hidden_title">Hidden achievement</string>
     <string name="ach_hidden_tap">Tap to reveal details</string>
     <string name="ach_unlocked_on">Unlocked on %1$s</string>
+    <string name="weather_label">Lighter weather (eco)</string>
+    <string name="weather_help">Fewer rain, snow, wind and sandstorm particles. Gameplay effects stay identical; helps hold steady FPS and lower wattage during storms.</string>
+    <string name="ach_sort_label">Sort:</string>
+    <string name="ach_sort_default">Steam</string>
+    <string name="ach_sort_progress">Progress</string>
+    <string name="ach_sort_recent">Recent</string>
+    <string name="ach_in_progress_count">%1$d in progress</string>
 </resources>
